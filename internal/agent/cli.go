@@ -474,12 +474,13 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	// A new token starts clean: queued events may belong to another person.
-	// The same token (adding a tool) keeps the queue and session state.
+	// The same token (adding a tool) keeps the queue. The state always
+	// resets, which also clears a "token rejected" mark.
 	if old == nil || old.Token != token || old.Server != server {
 		clearQueueLocked(dir)
-		_ = os.Remove(filepath.Join(dir, stateFile))
-		_ = os.Remove(filepath.Join(dir, namesFile))
 	}
+	_ = os.Remove(filepath.Join(dir, stateFile))
+	_ = os.Remove(filepath.Join(dir, namesFile))
 
 	fmt.Fprintf(stdout, "Joined %s as %s (%d repos on the server's list).\n", server, name, len(cfg.Repos))
 	if workerName != "" {
