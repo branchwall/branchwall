@@ -1,0 +1,83 @@
+# Browser checks
+
+Checks that run the real pages in headless Chromium. Neither is part of
+`go test ./...` on its own; both need Node and a Chromium.
+
+| Script | What | How it runs |
+|---|---|---|
+| [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-16k` CI jobs |
+| [`updates.js`](updates.js) | the settings page's agent update parts | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
+
+## Setup (once)
+
+```
+npm ci --prefix tools/uitest                                # playwright-core, pinned in package-lock.json
+npx --prefix tools/uitest playwright-core install chromium  # the Chromium build that version expects
+```
+
+Any other Chromium or Chrome works too: pass `CHROME=/path/to/chrome` (or
+`--chrome`). On Linux without a desktop, `install --with-deps chromium` also
+installs the system libraries it needs.
+
+## TV page at many screen sizes
+
+```
+make tv-sizes                  # every size but 16K, both styles (about 4 minutes)
+make tv-sizes SIZES=fast       # 720p, 1080p, 4K, 3440x1440, portrait 1080, 4K at DPR 2, 1080p at DPR 1.5
+make tv-sizes SIZES=16k        # 15360x8640 alone
+make tv-sizes SIZES=every      # all of them
+make tv-sizes SIZES=1440p,8k   # by name (the list is SIZES in the script)
+```
+
+`make tv-sizes` builds `bin/branchwall-server`, and the script starts it on
+`127.0.0.1:18370` with `--state-file web/tv/sample-state.json` and a throw-away
+data directory, then stops it. Without make:
+
+```
+go build -o /tmp/bw-server ./cmd/branchwall-server
+node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] [--sizes all] [--port 18370] [--json out.json]
+```
+
+At each size (CSS viewport and device pixel ratio) and in both styles it opens
+`/tv/` three ways:
+
+- **office**: the server's sample state, frozen (`now=state&t=3.3`).
+- **pages**: twelve repos (the sample's four, three times), the pages layout. The
+  page clock is faked and moved on 20 s per page until every page has shown.
+- **scroll**: the same twelve repos with `layout=scroll`; the clock runs through
+  the automatic scroll from the top to the bottom.
+
+It checks the page's own layout, not pixels. An init script records where the
+page draws text (common.js `T` and `T2`), follows those boxes through every
+`drawImage` onto the visible canvas, and keeps each renderer's scene; nothing is
+drawn differently. For every view:
+
+| Check | Passes when |
+|---|---|
+| scroll, viewport, centre | the page has no scrollbars; the canvas is inside the window and centred |
+| fill | the canvas fills at least 82% of the window in its limiting direction (a 16:9 scene cannot fill an ultrawide or portrait screen both ways; 82% is fitCanvas's own limit for keeping a whole-number scale) |
+| crisp | `image-rendering` is pixelated, scene pixels are square, and the device pixels per scene pixel are a whole number whenever the window allows one (a whole-number scale that fills at least 82%, counted in device pixels) or the canvas is zoomed out |
+| text | the smallest text line is at least 1/75 of the screen's short side (1/80 below 1080 device pixels), see below |
+| labels | every text box is inside the visible canvas and not cut off (in the scroll layout the window's edges may cut lane text: that is the scrolling) |
+| header, ticker | there is text in the header band and in the footer below the lanes |
+| lanes | the page's lanes end inside the canvas, and the footer keeps at least its usual height |
+| pages | the sample's four repos fit on one page; with twelve, every repo shows on exactly one page and the header shows `1/n` |
+| scroll | in the scroll layout every lane is in the column, and the automatic scroll reaches both ends, so every lane comes into view |
+| paint | a strip of the screen is not one flat colour (the browser really composited a frame at that size) |
+| console | no console error, page error or failed request |
+
+**Why 1/75.** The design keeps the 9-pixel font on a canvas at most 540 scene
+pixels tall, 1/60 of the screen. Whole-number scaling may leave up to 18% of
+the screen empty, so the floor is 1/60 × 0.82 ≈ 1/75. HFES 100 gives 16 minutes
+of arc as the minimum character height; 1/75 of the screen meets it from about
+2.9 screen heights away: 2 m from a 55" TV, 2.7 m from a 75", 3 m from an 85".
+Smaller screens (under 1080 device pixels) zoom out to ×1 by design, so text
+there may be 1/80.
+
+**Known gaps** (`KNOWN` in the script) are failures the run expects at some
+sizes, each with its reason. They print as `known` and do not fail the run; a
+listed gap that no longer happens prints a note, so the list can be trimmed.
+
+**Cost.** Each size takes 10 to 60 s (8K about 60 s) and the browser stays
+under about 750 MB. 16K (15360×8640) takes about 2 minutes and 1.1 GB, which is
+why it is its own CI job, run only on pushes to `main`.

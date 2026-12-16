@@ -9,6 +9,9 @@
 #   make release VERSION=vX.Y.Z
 #                 check everything, then create the annotated tag (never pushes)
 #   make docker   the server image (deploy/Dockerfile)
+#   make tv-sizes [SIZES=fast|all|every|16k] [CHROME=<chrome>]
+#                 the TV page at screen sizes from 720p to 16K in headless Chromium
+#                 (tools/uitest/README.md; needs node and npm ci --prefix tools/uitest)
 #   make clean
 #
 # Version, commit and build source live in pkg/buildinfo and are set here
@@ -48,7 +51,7 @@ GOFLAGS_SRV := -trimpath -buildvcs=false -tags timetzdata -ldflags "$(LDFLAGS)"
 AGENT_TARGETS  := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 SERVER_TARGETS := linux/amd64 linux/arm64
 
-.PHONY: all build test vet agents server checksums dist licenses check-vars go-version verify-reproducible release docker clean
+.PHONY: all build test vet tv-sizesagents server checksums dist licenses check-vars go-version verify-reproducible release docker clean
 
 all: build
 
@@ -62,6 +65,12 @@ test:
 
 vet:
 	$(GO) vet ./...
+
+# SIZES and CHROME reach the script as environment variables, never spliced into
+# the recipe's text (see check-vars).
+export SIZES CHROME
+tv-sizes: build
+	node tools/uitest/tv-resolutions.js --server bin/branchwall-server --sizes "$${SIZES:-all}" $${CHROME:+--chrome "$$CHROME"}
 
 # VERSION: letters, digits and . _ + - (a tag, `git describe` output or dev).
 # COMMIT: empty or a hex commit hash.

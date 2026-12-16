@@ -36,7 +36,7 @@ shellcheck -s sh deploy/install-agent.sh deploy/tv/setup-pi-kiosk.sh tools/repro
 
 It also builds the Docker image from [`deploy/Dockerfile`](deploy/Dockerfile) without pushing it.
 
-The TV and settings pages are plain JavaScript with no build step: edit the files in `web/` and reload. Docs for each part are listed in [docs/README.md](docs/README.md).
+The TV and settings pages are plain JavaScript with no build step: edit the files in `web/` and reload. Docs for each part are listed in [docs/README.md](docs/README.md). After a change to the TV page's layout, zoom or text, run `make tv-sizes` (the page at screen sizes from 720p to 8K, ultrawide, portrait and high DPR in headless Chromium; CI runs it too); [tools/uitest/README.md](tools/uitest/README.md) says how to set it up.
 
 ## Pull requests
 

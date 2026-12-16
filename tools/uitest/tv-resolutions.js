@@ -1,0 +1,429 @@
+#!/usr/bin/env node
+"use strict";
+// Opens the TV page (web/tv/) in headless Chromium at many screen sizes and
+// device pixel ratios, from 720p to a 16K-class panel, and checks the layout
+// through the page's own scene and drawing calls (no pixel comparison).
+// See tools/uitest/README.md.
+//
+//   go build -o /tmp/bw-server ./cmd/branchwall-server
+//   npm ci --prefix tools/uitest && npx --prefix tools/uitest playwright-core install chromium   # once
+//   node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] \
+//     [--sizes fast|all|every|name,name] [--port 18370] [--json <file>]
+// or: make tv-sizes [SIZES=...] [CHROME=...]
+//
+// It starts its own server (--state-file web/tv/sample-state.json, a throw-away
+// data directory) and stops it at the end. Exit status 1 if any check fails.
+
+const { chromium } = require("playwright-core");
+const { spawn, execFileSync } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const args = process.argv.slice(2);
+const opt = (name, def) => { const i = args.indexOf("--" + name); return i >= 0 ? args[i + 1] : def; };
+const ROOT = path.join(__dirname, "..", "..");
+// --chrome: any Chromium or Chrome; by default the one `npx playwright-core install
+// chromium` downloads for the pinned playwright-core (tools/uitest/package.json).
+const SERVER = opt("server", ""), CHROME = opt("chrome", "") || (() => { try { const p = chromium.executablePath(); return fs.existsSync(p) ? p : ""; } catch (e) { return ""; } })();
+const PORT = Number(opt("port", "18370"));
+const BASE = `http://127.0.0.1:${PORT}`;
+const JSON_OUT = opt("json", "");
+if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|16k|names] [--port N] [--json file]"); process.exit(2); }
+
+// ---------------------------------------------------------------- what is checked
+// Screens: CSS viewport and device pixel ratio. "fast" is the subset the required CI
+// job runs; "all" adds the rest; 16k is its own job (memory, see README).
+const SIZES = [
+  { name: "720p", w: 1280, h: 720, dpr: 1, fast: true },
+  { name: "1080p", w: 1920, h: 1080, dpr: 1, fast: true },
+  { name: "1440p", w: 2560, h: 1440, dpr: 1 },
+  { name: "4k", w: 3840, h: 2160, dpr: 1, fast: true },
+  { name: "8k", w: 7680, h: 4320, dpr: 1 },
+  { name: "16k", w: 15360, h: 8640, dpr: 1, heavy: true },
+  { name: "ultrawide-3440", w: 3440, h: 1440, dpr: 1, fast: true },
+  { name: "ultrawide-5120", w: 5120, h: 1440, dpr: 1 },
+  { name: "portrait-1080", w: 1080, h: 1920, dpr: 1, fast: true },
+  { name: "portrait-4k", w: 2160, h: 3840, dpr: 1 },
+  { name: "4k-dpr2", w: 1920, h: 1080, dpr: 2, fast: true },
+  { name: "1080p-dpr1.5", w: 1280, h: 720, dpr: 1.5, fast: true },
+  { name: "1080p-dpr1.25", w: 1536, h: 864, dpr: 1.25 },
+];
+const STYLES = ["pipes", "rail"];
+
+// Text must be at least this fraction of the screen's short side (its height on a
+// landscape TV). The page's design target is the 9-pixel font on a canvas at most
+// 540 scene pixels tall (1/60); whole-number scaling may leave up to 18% of the
+// screen empty (fitCanvas's 0.82 rule), so the floor is 1/60 x 0.82, about 1/75.
+// At 16 minutes of arc (the HFES 100 minimum character height) that is readable from
+// about 2.9 screen heights: 2 m from a 55" TV, 2.7 m from a 75", 3 m from an 85".
+// Screens under 1080 device pixels are monitors read up close, and the zoom goes to
+// x1 on them by design (web/tv/README.md, Zoom): there the floor is 1/80, x1 on 720p.
+const MIN_TEXT = 1 / 75, MIN_TEXT_SMALL = 1 / 80;
+
+// Known gaps: failures expected at some sizes, with the reason. They are reported
+// as "known" and do not fail the run; one that no longer happens is reported too,
+// so it can be taken off the list. size, style: names or "*"; match: the message.
+const KNOWN = [
+  // A 16:9 scene on a 9:16 screen fits the screen's width, so its text is sized by the
+  // width: 1/80 to 1/120 of it. Needs a portrait layout (an owner decision), not a fix.
+  { size: "portrait-1080", style: "*", check: "text", why: "portrait: the 16:9 scene fits the width" },
+  { size: "portrait-4k", style: "*", check: "text", why: "portrait: the 16:9 scene fits the width" },
+  // The TV page names no icon, so the browser asks for /favicon.ico and logs the 404.
+  { size: "*", style: "*", check: "console", match: /favicon\.ico/, why: "the TV page has no icon (fixed separately)" },
+  // fitCanvas picks its whole-number scale in CSS pixels, so at 125% scaling the
+  // Pipeworks canvas is 2.5 device pixels per scene pixel instead of 3.
+  { size: "1080p-dpr1.25", style: "pipes", check: "crisp", why: "fitCanvas ignores devicePixelRatio (fixed separately)" },
+  // The auto zoom floor rounds down: on 1440-pixel-tall screens it zooms out to x2, a
+  // 1280x720 canvas, not the "at most 960x540" its comment promises: text 1/80.
+  { size: "1440p|ultrawide-3440|ultrawide-5120", style: "*", check: "text", why: "auto zoom floor rounds down on 1440p (fixed separately)" },
+];
+const isKnown = (size, style, check, msg) => KNOWN.find(k => (k.size === "*" || k.size.split("|").includes(size)) &&
+  (k.style === "*" || k.style === style) && k.check === check && (!k.match || k.match.test(msg)));
+
+function pickSizes(v) {
+  if (v === "all") return SIZES.filter(s => !s.heavy);
+  if (v === "fast") return SIZES.filter(s => s.fast);
+  if (v === "every") return SIZES;
+  const want = v.split(",");
+  const out = SIZES.filter(s => want.includes(s.name));
+  if (out.length !== want.length) { console.error("unknown size in --sizes; known: " + SIZES.map(s => s.name).join(", ")); process.exit(2); }
+  return out;
+}
+const sizes = pickSizes(opt("sizes", "all"));
+
+// ---------------------------------------------------------------- states
+const sample = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/sample-state.json"), "utf8"));
+// Twelve repos: the sample's four, three times over under other names. More than
+// fit on one page at any size, so pages rotate (or the scroll layout pans).
+function manyState() {
+  const s = JSON.parse(JSON.stringify(sample));
+  const out = [];
+  for (let k = 0; k < 3; k++) for (const r of sample.repos) {
+    const c = JSON.parse(JSON.stringify(r));
+    if (k) {
+      c.id = r.id + "-" + k; c.name = r.name + "-" + k; c.nick = "";
+      for (const x of c.sessions || []) { x.repo = c.id; x.id = x.id + "-" + k; }
+    }
+    out.push(c);
+  }
+  s.repos = out;
+  return s;
+}
+const MANY = manyState();
+
+// ---------------------------------------------------------------- page instrumentation
+// Runs in the page before its scripts. Records, per canvas, where text is drawn
+// (common.js T and T2) and follows those boxes through drawImage onto the visible
+// canvas; keeps each renderer's scene; counts frames. Nothing is drawn differently.
+function instrument() {
+  const lists = new WeakMap();
+  const B = window.__bw = { frames: 0, active: null, blits: [], lists };
+  const list = c => { let l = lists.get(c); if (!l) { l = []; lists.set(c, l); } return l; };
+  const map = (m, x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+  const box = (m, x, y, w, h) => {
+    const p = [map(m, x, y), map(m, x + w, y), map(m, x, y + h), map(m, x + w, y + h)];
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  };
+  const covers = (c, b) => b.x <= 0 && b.y <= 0 && b.x + b.w >= c.width && b.y + b.h >= c.height;
+  const P = CanvasRenderingContext2D.prototype, fillRect = P.fillRect, drawImage = P.drawImage;
+  P.fillRect = function (x, y, w, h) {
+    if (covers(this.canvas, box(this.getTransform(), x, y, w, h))) lists.set(this.canvas, []);
+    return fillRect.apply(this, arguments);
+  };
+  P.drawImage = function (src) {
+    const a = Array.prototype.slice.call(arguments, 1);
+    let sx = 0, sy = 0, sw = src.width, sh = src.height, dx, dy, dw, dh;
+    if (a.length === 2) { dx = a[0]; dy = a[1]; dw = sw; dh = sh; }
+    else if (a.length === 4) { dx = a[0]; dy = a[1]; dw = a[2]; dh = a[3]; }
+    else { sx = a[0]; sy = a[1]; sw = a[2]; sh = a[3]; dx = a[4]; dy = a[5]; dw = a[6]; dh = a[7]; }
+    const m = this.getTransform(), dest = box(m, dx, dy, dw, dh), c = this.canvas;
+    if (covers(c, dest) && !(src === c)) lists.set(c, []);
+    const from = src instanceof HTMLCanvasElement ? lists.get(src) : null;
+    if (from && from.length && sw > 0 && sh > 0) {
+      const to = list(c), kx = dw / sw, ky = dh / sh;
+      for (const t of from) {
+        if (t.x + t.w <= sx || t.x >= sx + sw || t.y + t.h <= sy || t.y >= sy + sh) continue; // not in the copied part
+        const clipped = t.clipped || t.x < sx || t.y < sy || t.x + t.w > sx + sw || t.y + t.h > sy + sh;
+        const b = box(m, dx + (t.x - sx) * kx, dy + (t.y - sy) * ky, t.w * kx, t.h * ky);
+        to.push(Object.assign(b, { s: t.s, clipped }));
+      }
+    }
+    if (c.id === "c" && src instanceof HTMLCanvasElement && src.width === c.width && src.height !== c.height && B.blits.length < 100000) B.blits.push(sy);
+    return drawImage.apply(this, arguments);
+  };
+  // common.js's text functions, wrapped as soon as it has loaded (before any other script).
+  document.addEventListener("load", e => { // capture: a script's load does not reach window
+    if (!e.target || !/\/common\.js$/.test(e.target.src || "")) return;
+    const T0 = window.T, T20 = window.T2;
+    /* global g, FONT */
+    const rec = (s, x, y, w, h) => { if (w > 0 && g) list(g.canvas).push(Object.assign(box(g.getTransform(), Math.round(x), Math.round(y), w, h), { s })); };
+    window.T = function (s, x, y) { const w = T0.apply(this, arguments); rec(String(s), x, y, w, FONT.h); return w; };
+    window.T2 = function (s, x, y) { const w = T20.apply(this, arguments); rec(String(s), x, y, w, FONT.h * 2); return w; };
+  }, true);
+  // Each renderer (pipes.js, rail.js): its scene, and which one drew last.
+  window.RENDERERS = new Proxy({}, {
+    set(t, k, make) {
+      t[k] = function () {
+        const r = make.apply(this, arguments), set = r.setScene, render = r.render;
+        r.setScene = sc => { r.sc = sc; return set(sc); };
+        r.render = function (ctx) { B.frames++; B.active = r; return render.apply(this, arguments); };
+        return r;
+      };
+      return true;
+    },
+  });
+  B.inspect = () => {
+    const cv = document.getElementById("c"), r = B.active, sc = r && r.sc, de = document.documentElement;
+    const rect = cv.getBoundingClientRect(), off = r && r.W === cv.width && r.H !== cv.height;
+    return {
+      inner: [innerWidth, innerHeight], dpr: devicePixelRatio,
+      scroll: [de.scrollWidth, de.scrollHeight, document.body.scrollWidth, document.body.scrollHeight],
+      rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height }, cv: [cv.width, cv.height],
+      rendering: getComputedStyle(cv).imageRendering,
+      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null },
+      composite: !!off,
+      sc: sc && { page: sc.page, pages: sc.pages, repoCount: sc.repoCount, lanes: sc.lanes.map(l => l.id), hidden: sc.lanes.reduce((n, l) => n + (l.hidden || 0), 0) },
+      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x, y: t.y, w: t.w, h: t.h, clipped: !!t.clipped })),
+      fontH: typeof FONT !== "undefined" ? FONT.h : 0, frames: B.frames, zoom: window.BWTV ? BWTV.zoomNow() : 0,
+    };
+  };
+}
+
+// ---------------------------------------------------------------- checks
+const EPS = 0.51; // half a CSS pixel: layout rounding
+function layoutChecks(v, size, fail, opts) {
+  const [iw, ih] = v.inner, dpr = v.dpr;
+  if (!v.r || !v.sc) { fail("page", "no scene drawn"); return {}; }
+  // No scrollbars, nothing outside the window.
+  if (Math.max(v.scroll[0], v.scroll[2]) > iw || Math.max(v.scroll[1], v.scroll[3]) > ih) fail("scroll", `page scrolls: ${v.scroll} in ${iw}x${ih}`);
+  const R = v.rect;
+  if (R.x < -EPS || R.y < -EPS || R.x + R.w > iw + EPS || R.y + R.h > ih + EPS) fail("viewport", `canvas ${JSON.stringify(R)} outside ${iw}x${ih}`);
+  // Fills the screen in its limiting direction (a 16:9 scene cannot fill an ultrawide
+  // both ways). fitCanvas keeps a whole-number scale while it fills at least 82%.
+  const fill = Math.max(R.w / iw, R.h / ih);
+  if (fill < 0.82 - 1e-6) fail("fill", `canvas fills ${(fill * 100).toFixed(1)}% of the screen`);
+  // Centred.
+  if (Math.abs(R.x + R.w / 2 - iw / 2) > 1 || Math.abs(R.y + R.h / 2 - ih / 2) > 1) fail("centre", `canvas not centred: ${JSON.stringify(R)}`);
+  // Device pixels per scene pixel. Crisp: image-rendering pixelated, the same scale
+  // both ways, and a whole number whenever the window allows one (the zoom's own
+  // rule: a whole-number scale that fills at least 82% of the window, in device pixels).
+  const kx = R.w * dpr / v.cv[0], ky = R.h * dpr / v.cv[1], k = kx;
+  if (Math.abs(kx - ky) > 0.02) fail("aspect", `scene pixels not square: ${kx.toFixed(3)} x ${ky.toFixed(3)}`);
+  if (k >= 1 && !/pixelated|crisp-edges/.test(v.rendering)) fail("crisp", `image-rendering is ${v.rendering}`);
+  const fitD = Math.min(iw * dpr / v.r.W0, ih * dpr / v.r.H0), whole = Math.floor(fitD) >= 1 && Math.floor(fitD) / fitD > 0.82;
+  const intended = whole || v.r.W !== v.r.W0; // a zoomed-out canvas is always at a whole number
+  const isWhole = Math.abs(k - Math.round(k)) < 0.01;
+  if (intended && !isWhole) fail("crisp", `${k.toFixed(3)} device pixels per scene pixel, not a whole number (the window allows ${Math.floor(fitD)})`);
+  // Text size against the screen's short side, in device pixels.
+  const texts = v.texts.filter(t => t.s.trim());
+  if (!texts.length) fail("text", "no text drawn");
+  const short = Math.min(iw, ih) * dpr, cell = Math.min(...texts.map(t => t.h)) * k;
+  const frac = cell / short, min = short < 1080 ? MIN_TEXT_SMALL : MIN_TEXT;
+  if (frac < min - 1e-9) fail("text", `text ${cell.toFixed(1)} px is 1/${Math.round(1 / frac)} of the screen (minimum 1/${Math.round(1 / min)})`);
+  // Every label inside the canvas (so inside the window), none cut off. In the scroll
+  // layout lane labels may be cut by the window's edge: that is what scrolling shows.
+  const W = v.cv[0], H = v.cv[1];
+  const out = texts.filter(t => t.x < -0.01 || t.y < -0.01 || t.x + t.w > W + 0.01 || t.y + t.h > H + 0.01 || (!opts.scroll && t.clipped));
+  if (out.length) fail("labels", `${out.length} labels outside the screen or cut: ${out.slice(0, 4).map(t => JSON.stringify(t.s) + "@" + Math.round(t.x) + "," + Math.round(t.y)).join(" ")}`);
+  // Header and ticker: text in the header band, and in the footer below the lanes.
+  const foot = opts.scroll ? H - (v.r.H - v.r.foot) : v.r.foot;
+  if (!texts.some(t => t.y + t.h <= v.r.header + 1)) fail("header", "no header text");
+  if (!texts.some(t => t.y >= foot)) fail("ticker", "no ticker text below the lanes");
+  // Lanes: all of the page's lanes end above the footer, and the footer keeps at least
+  // its usual height (pages: the lanes end within the canvas).
+  if (!opts.scroll) {
+    if (v.r.foot > H) fail("lanes", `lanes end at ${v.r.foot}, below the canvas (${H})`);
+    if (H - v.r.foot < v.r.foot0 - 1) fail("lanes", `footer squeezed to ${H - v.r.foot} px (usual ${v.r.foot0})`);
+  }
+  return { k, frac, fill };
+}
+
+// ---------------------------------------------------------------- server and browser
+let srv = null, dataDir = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function startServer() {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bw-tvres-"));
+  const env = Object.assign({}, process.env);
+  for (const k of Object.keys(env)) if (k.startsWith("BRANCHWALL_")) delete env[k];
+  srv = spawn(SERVER, ["--listen", `127.0.0.1:${PORT}`, "--data", dataDir, "--state-file", path.join(ROOT, "web/tv/sample-state.json"), "--update-check=false"], { env, stdio: ["ignore", "ignore", "pipe"] });
+  let errText = ""; srv.stderr.on("data", d => { errText += d; });
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(BASE + "/healthz")).ok) return; } catch (e) { /* not up yet */ }
+    if (srv.exitCode != null) break;
+    await sleep(100);
+  }
+  throw new Error("server did not start on " + BASE + "\n" + errText);
+}
+async function stopServer() {
+  if (!srv) return;
+  if (srv.exitCode == null) { srv.kill("SIGTERM"); await new Promise(r => srv.once("exit", r)); }
+  srv = null;
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}
+
+// Resident memory of the browser and its children, in MB: every process under this
+// one except the server (Linux and macOS ps; 0 where ps is missing).
+function browserRSS() {
+  try {
+    const out = execFileSync("ps", ["-e", "-o", "pid=,ppid=,rss="], { encoding: "utf8" });
+    const rows = out.trim().split("\n").map(l => l.trim().split(/\s+/).map(Number));
+    const kids = new Map(); for (const [p, pp] of rows) { if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(p); }
+    const rss = new Map(rows.map(r => [r[0], r[2]]));
+    let sum = 0; const stack = (kids.get(process.pid) || []).filter(p => !srv || p !== srv.pid);
+    while (stack.length) { const p = stack.pop(); sum += rss.get(p) || 0; for (const c of kids.get(p) || []) stack.push(c); }
+    return Math.round(sum / 1024);
+  } catch (e) { return 0; }
+}
+
+async function openTV(browser, size, query, opts) {
+  opts = opts || {};
+  const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("console", m => { if (m.type() === "error") errors.push(`console: ${m.text()} (${m.location().url || "?"})`); });
+  page.on("pageerror", e => errors.push("pageerror: " + e.message));
+  page.on("response", r => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
+  await page.addInitScript(instrument);
+  if (opts.state) {
+    const body = JSON.stringify(opts.state);
+    await page.route("**/tv/__state.json*", r => r.fulfill({ contentType: "application/json", body }));
+  }
+  if (opts.clock) await page.clock.install({ time: new Date(opts.clock) });
+  await page.goto(`${BASE}/tv/?${query}`);
+  return { ctx, page, errors };
+}
+const settle = async (page, clock) => {
+  // Wait until the scene is drawn: a renderer has a scene and has drawn at least once.
+  for (let i = 0; i < 200; i++) {
+    if (clock) await page.clock.runFor(100); else await sleep(50);
+    const ok = await page.evaluate(() => !!(window.__bw && __bw.active && __bw.active.sc && __bw.frames > 1));
+    if (ok) return;
+  }
+  throw new Error("the TV page never drew a scene");
+};
+
+// ---------------------------------------------------------------- scenarios
+// office: the server's own state (--state-file), frozen at t=3.3: every layout check.
+async function office(browser, size, style, fail, note) {
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&now=state&t=3.3`);
+  try {
+    await settle(page);
+    await sleep(300);
+    const v = await page.evaluate(() => __bw.inspect());
+    const r = layoutChecks(v, size, fail, {});
+    if (v.sc.pages !== 1 || v.sc.lanes.length !== sample.repos.length) fail("pages", `sample state: ${v.sc.lanes.length} of ${v.sc.repoCount} lanes on page 1 of ${v.sc.pages}`);
+    // The browser really paints at this size: a strip of the header is not all one colour.
+    const R = v.rect, h = Math.max(4, Math.floor(R.h * 0.04));
+    const png = await page.screenshot({ clip: { x: Math.max(0, Math.floor(R.x)), y: Math.max(0, Math.floor(R.y)), width: Math.min(400, Math.floor(R.w)), height: h }, scale: "css" });
+    const painted = await page.evaluate(async b64 => {
+      const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data, seen = new Set();
+      for (let i = 0; i < d.length && seen.size < 3; i += 4) seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]);
+      return seen.size;
+    }, png.toString("base64"));
+    if (painted < 2) fail("paint", "the screen shows one flat colour: nothing painted");
+    note(`k=${r.k != null ? +r.k.toFixed(3) : "?"} canvas=${v.cv.join("x")} fill=${r.fill ? Math.round(r.fill * 100) : "?"}% text=1/${r.frac ? Math.round(1 / r.frac) : "?"}`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
+// pages: twelve repos, the pages layout. Pages rotate every 20 s; across them every
+// repo appears exactly once, and every page passes the layout checks.
+async function pages(browser, size, style, fail, note) {
+  const at = Date.parse(MANY.generated_at);
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&state=__state.json&now=state&t=3.3`, { state: MANY, clock: at });
+  try {
+    await settle(page, true);
+    const first = await page.evaluate(() => __bw.inspect());
+    const n = first.sc.pages, seen = [];
+    if (first.sc.repoCount !== MANY.repos.length) fail("pages", `repoCount ${first.sc.repoCount}`);
+    for (let p = 0; p < n; p++) {
+      const v = p === 0 ? first : await page.evaluate(() => __bw.inspect());
+      layoutChecks(v, size, (k, m) => fail(k, `page ${v.sc.page + 1}/${n}: ${m}`), {});
+      seen.push(...v.sc.lanes);
+      await page.clock.runFor(20000);
+      await page.clock.runFor(200);
+    }
+    const want = MANY.repos.map(r => r.id);
+    if (JSON.stringify(seen.slice().sort()) !== JSON.stringify(want.slice().sort())) fail("pages", `repos seen across ${n} pages: ${seen.length} of ${want.length}`);
+    if (n > 1 && !first.texts.some(t => t.s.includes("1/" + n))) fail("pages", `no "1/${n}" page counter in the header`);
+    note(`${n} page${n > 1 ? "s" : ""}, ${first.sc.lanes.length} lanes on the first`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
+// scroll: twelve repos, the scroll layout. Every lane is in the one column; the
+// automatic scroll pans from the top to the bottom, so every lane comes into view.
+async function scroll(browser, size, style, fail, note) {
+  const at = Date.parse(MANY.generated_at);
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&layout=scroll&state=__state.json&now=state`, { state: MANY, clock: at });
+  try {
+    await settle(page, true);
+    const v = await page.evaluate(() => __bw.inspect());
+    layoutChecks(v, size, fail, { scroll: true });
+    if (!v.composite) fail("scroll", "not drawn as a scrolling column");
+    if (v.sc.lanes.length !== MANY.repos.length) fail("scroll", `${v.sc.lanes.length} of ${MANY.repos.length} lanes in the column`);
+    const hdr = v.r.header, fh = v.r.H - v.r.foot, win = v.cv[1] - hdr - fh, travel = Math.max(0, v.r.foot - hdr - win);
+    if (win < 40) fail("scroll", `lanes window only ${win} scene px tall`);
+    // 12 s pause, then the pan (18 CSS px a second), then 12 s at the bottom.
+    const css = v.rect.h / v.cv[1], secs = 12 + travel * css / 18 + 3;
+    await page.evaluate(() => { __bw.blits = []; });
+    for (let s = 0; s < secs; s += 5) await page.clock.runFor(5000);
+    const ys = (await page.evaluate(() => __bw.blits)).filter(y => y >= hdr && y < v.r.foot); // the lanes part of each frame (not the header or footer)
+    const lo = Math.min(...ys) - hdr, hi = Math.max(...ys) - hdr;
+    if (travel > 0 && (lo > 0.5 || hi < travel - 0.5)) fail("scroll", `scrolled ${lo.toFixed(0)}..${hi.toFixed(0)} of 0..${travel}: some lanes never shown`);
+    if (travel === 0 && hi > 0.5) fail("scroll", "scrolls although everything fits");
+    note(`column ${v.r.foot - hdr} px, window ${win} px, travel ${travel} px`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
+// ---------------------------------------------------------------- run
+(async () => {
+  const results = [];
+  let failed = 0, known = 0, gone = 0;
+  const t0 = Date.now();
+  await startServer();
+  const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+  try {
+    for (const size of sizes) {
+      const ts = Date.now(), hit = new Set();
+      let peak = 0;
+      console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)`);
+      for (const style of STYLES) for (const [name, fn] of [["office", office], ["pages", pages], ["scroll", scroll]]) {
+        const msgs = [], notes = [];
+        const fail = (check, msg) => msgs.push({ check, msg });
+        try { await fn(browser, size, style, fail, s => notes.push(s)); }
+        catch (e) { fail("run", e.message.split("\n")[0]); }
+        peak = Math.max(peak, browserRSS());
+        let bad = 0;
+        for (const m of msgs) {
+          const k = isKnown(size.name, style, m.check, m.msg);
+          if (k) { known++; hit.add(k); m.known = k.why; console.log(`  known  ${style} ${name} ${m.check}: ${m.msg} [${k.why}]`); }
+          else { failed++; bad++; console.log(`  FAIL   ${style} ${name} ${m.check}: ${m.msg}`); }
+        }
+        if (!bad) console.log(`  ok     ${style} ${name}  ${notes.join(" ")}`);
+        results.push({ size: size.name, style, scenario: name, fails: msgs, notes });
+      }
+      for (const k of KNOWN) if (k.size !== "*" && k.size.split("|").includes(size.name) && !hit.has(k)) { gone++; console.log(`  note   known gap "${k.why}" did not happen at ${size.name}: take it off KNOWN once it is fixed everywhere`); }
+      console.log(`  ${((Date.now() - ts) / 1000).toFixed(1)} s, browser peak ${peak} MB`);
+      results.push({ size: size.name, seconds: (Date.now() - ts) / 1000, peakMB: peak });
+    }
+  } finally {
+    await browser.close();
+    await stopServer();
+  }
+  if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
+  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x 3 scenarios in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
+  process.exit(failed ? 1 : 0);
+})().catch(async e => { console.error(e); await stopServer(); process.exit(1); });
