@@ -13,7 +13,7 @@ import (
 // by someone on the server's network, points its own name at the server's
 // address and then reads the TV state or drives the settings page as
 // "itself". Browsers send the page's name in Host, so the pages and APIs a
-// browser uses (TV, state, stream, settings, admin API) answer only to
+// browser uses (TV, state, stream, pack files, settings, admin API) answer only to
 // names the server knows: the --public-url host, the --listen host,
 // localhost, IP addresses, single-label names (bare hostnames such as
 // "branchwall", which an outside site cannot point anywhere) and the names
@@ -137,7 +137,8 @@ func hostChecked(path string) bool {
 	switch {
 	case path == "/", path == "/api/v1/state", path == "/api/v1/stream":
 		return true
-	case strings.HasPrefix(path, "/tv/"), strings.HasPrefix(path, "/settings/"), strings.HasPrefix(path, "/admin/"):
+	case strings.HasPrefix(path, "/tv/"), strings.HasPrefix(path, "/settings/"), strings.HasPrefix(path, "/admin/"),
+		strings.HasPrefix(path, "/packs/"):
 		return true
 	}
 	return false

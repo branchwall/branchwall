@@ -80,7 +80,7 @@ func main() {
 ### Mounting
 
 - **Mount `Handler()` at `/` of a host, not under a path prefix.** The TV page fetches `/api/v1/stream` and `/api/v1/state`, the admin cookie has `Path=/admin/api/`, and pack files are at `/packs/`. For many workspaces, give each one a host (`acme.example.com`) and choose the `Server` by host.
-- **Name your hosts.** `GET /`, the TV page, state, stream, settings page and admin API answer only to the `Host` names the server knows: `Config.PublicURL`'s host, `Config.Listen`'s host, `localhost`, IP addresses, single-label names, and `Config.AllowedHosts` (`"acme.example.com"`, `"*.example.com"`, or `"*"` to turn the check off when your own front end already checks `Host`). Other names get 403. This stops DNS rebinding on a LAN; see [`--allowed-hosts`](protocol.md#server-configuration). A hosted service with one host per workspace sets that workspace's host (or `"*.example.com"`) in its `Config`.
+- **Name your hosts.** `GET /`, the TV page, state, stream, pack files, settings page and admin API answer only to the `Host` names the server knows: `Config.PublicURL`'s host, `Config.Listen`'s host, `localhost`, IP addresses, single-label names, and `Config.AllowedHosts` (`"acme.example.com"`, `"*.example.com"`, or `"*"` to turn the check off when your own front end already checks `Host`). Other names get 403. This stops DNS rebinding on a LAN; see [`--allowed-hosts`](protocol.md#server-configuration). A hosted service with one host per workspace sets that workspace's host (or `"*.example.com"`) in its `Config`.
 - Your own routes can sit beside it on the same mux. Go's `ServeMux` picks the most specific pattern, so `/auth/...` wins over `/`.
 - `PublicHandler()` serves only `/healthz`, the agent API, `POST /api/v1/join`, the install scripts and the GitHub webhook, for a listener exposed to the internet ([routes](protocol.md#routes)).
 - An embedder that receives one GitHub App's webhooks for every workspace mounts its own receiver instead of each `Server`'s `/github/webhook` (leave `Options.Webhook` nil; that route then answers 404). See [GitHub webhooks for many workspaces](#github-webhooks-for-many-workspaces).
@@ -380,7 +380,7 @@ func (s *Server) DisconnectDisplay(id string) int
 ```
 
 - The credential arrives the same ways as the TV key: `?key=<credential>` (the server then sets the cookie) or the `bw_tv` cookie. `SetTVCookie` sets that cookie from your own routes, so a display link (`/d/<secret>` on your mux: set the cookie, redirect to `/tv/`) or a device-code pairing never leaves the secret in the address bar.
-- `Display` is called on every TV page, state and stream request, and again every minute for each open stream: a good place to record "last seen". Scope it by `WorkspaceFrom(ctx)` like a `Store`, store only a hash of the credential, and compare in constant time or by hash lookup. Credentials over 256 bytes are refused without asking.
+- `Display` is called on every TV page, state, stream and pack file request, and again every minute for each open stream: a good place to record "last seen". Scope it by `WorkspaceFrom(ctx)` like a `Store`, store only a hash of the credential, and compare in constant time or by hash lookup. Credentials over 256 bytes are refused without asking.
 - Wrong credentials count against the same per-address limit as wrong TV keys (10 a minute, then 429), and a blocked address is not passed to `Display`. Errors are answered like `Store` errors (503 for `ErrUnavailable`, a `UserError`'s status and text); an error on a stream's re-check keeps the stream open.
 - **Revoking:** after revoking a display in your store, call `srv.DisconnectDisplay(id)` to end its open streams at once. A revocation the server is not told about (another process) still ends the stream at the next re-check, within a minute. The TV's reconnects get 401 and its cookie is dropped.
 - The settings page's previews (`POST /admin/api/tv-pass`) get a random 12-hour pass of the server's own (`bwpv_…`), kept in memory and never sent to `Display`; a preview is not a display.
@@ -404,7 +404,7 @@ type PackStore interface {
 }
 ```
 
-Validate uploads with `packs.ReadZip` and `packs.Check` whatever the storage is: pack files are served to TVs and must never be anything but PNG or JSON.
+Validate uploads with `packs.ReadZip` and `packs.Check` whatever the storage is: pack files are served to TVs and must never be anything but PNG or JSON. The server serves them at `/packs/{id}/{file}` behind the same TV credential check as the state (`Config.TVKey`, or `Options.Displays`), so a `PackStore` of your own needs no access check of its own; `Open` is only called for a request that passed it.
 
 ### RepoSource
 

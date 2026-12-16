@@ -66,7 +66,7 @@ There is no history of sessions, no per-person activity log and no export.
 
 | Who | Sees |
 |---|---|
-| The TV, and anyone who can open it (with the TV key, when one is set) | live sessions, branches and the ticker, after the privacy settings below |
+| The TV, and anyone who can open it (with the TV key, when one is set) | live sessions, branches and the ticker, after the privacy settings below, and the installed art packs' files |
 | Admins, on the settings page | real names, tokens (labels, last use, agent versions), each person's agent last-seen time, the number of live sessions, and all settings |
 | Each person | their own machine's state: `branchwall-agent status` |
 | The public listener (`--public-listen`) | nothing: it serves only the agent API, join codes, install scripts and the GitHub webhook |
@@ -116,4 +116,4 @@ The TV's status chips (`health` in the state) carry no person data and no names:
 - **Branch names in an unhidden repo.** Only names that match a pattern are hidden.
 - **Ticker lines without a recorded person** (from a data store that does not keep it) are recognised by the person's current name at the start of the line. A line about someone renamed or deleted since is left out when the default mode hides names, and shown as it was saved otherwise. Lines also keep the person's name as it was in the data store: the privacy settings change what the TV is sent, not what is stored.
 - **State-file mode** (`--state-file`) serves a JSON file as it is; the privacy settings do not apply there.
-- **The TV key.** Without one, anyone who can reach the server's main address can open the TV and its state.
+- **The TV key.** Without one, anyone who can reach the server's main address can open the TV, its state and the art pack files.

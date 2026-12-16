@@ -26,8 +26,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/state", s.tvGuard(http.HandlerFunc(s.handleState)))
 	mux.Handle("GET /api/v1/stream", s.tvGuard(http.HandlerFunc(s.handleStream)))
 
-	// Art pack files: pictures only, no TV key (like the TV's scripts).
-	mux.HandleFunc("GET /packs/{id}/{file}", s.servePackFile)
+	// Art pack files: the TV's, so behind the same TV credential check as
+	// the state (not the TV page's, which may redirect to pairing).
+	mux.Handle("GET /packs/{id}/{file}", s.tvGuard(http.HandlerFunc(s.servePackFile)))
 
 	s.adminRoutes(mux)
 	s.staticRoutes(mux)

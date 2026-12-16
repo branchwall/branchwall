@@ -94,9 +94,12 @@ func (s *Server) rescanPacks(w http.ResponseWriter, r *http.Request) {
 // ------------------------------------------------------------------ files
 
 // servePackFile serves pack.json and the PNGs of valid installed packs at
-// /packs/{id}/{file}. Like the TV's scripts it needs no TV key: packs hold
-// pictures, no names or state. The headers keep a browser from treating a
-// file as anything but an image or JSON.
+// /packs/{id}/{file}. The route is behind tvGuard: a custom pack is the
+// team's own work, and pack.json names it, so only a TV (or the settings
+// page, through POST /admin/api/tv-pass) may read it, and a request
+// without the key gets 401 before the pack is looked up, so it cannot tell
+// which packs exist. The headers keep a browser from treating a file as
+// anything but an image or JSON, and shared caches from keeping it.
 func (s *Server) servePackFile(w http.ResponseWriter, r *http.Request) {
 	if s.packs == nil {
 		httpError(w, http.StatusNotFound, "no such pack file")
@@ -117,7 +120,7 @@ func (s *Server) servePackFile(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	h.Set("Cache-Control", "no-cache")
+	h.Set("Cache-Control", "private, no-cache")
 	h.Set("ETag", `"`+hash+`"`)
 	http.ServeContent(w, r, path.Base(name), time.Time{}, f)
 }

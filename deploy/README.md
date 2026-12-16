@@ -92,7 +92,7 @@ Use the office LAN if every agent machine, the TV and the server share one netwo
 Use this only if neither of the above works, for example cloud SSH boxes where you can't install Tailscale.
 
 - Put the server behind a TLS reverse proxy on a public name, and set that name with `--public-url https://<name>` (or `--allowed-hosts <name>`). The proxy must pass the browser's `Host` header on (Caddy does; in nginx, `proxy_set_header Host $host;`), or send the upstream address, which is an IP address and always accepted.
-- Agents authenticate with per-person tokens, and the settings page with the admin password (rate-limited). Set `--tv-key` so the TV page, state and stream need `?key=…`, because without it anyone could watch the board.
+- Agents authenticate with per-person tokens, and the settings page with the admin password (rate-limited). Set `--tv-key` so the TV page, state, stream and art pack files need `?key=…`, because without it anyone could watch the board.
 - Use a long random admin password. Consider restricting `/settings/` and `/admin/` to office IPs at the proxy.
 - Webhooks work directly.
 

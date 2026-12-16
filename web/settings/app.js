@@ -1013,6 +1013,8 @@ ${run}
   // rebuilds every picker that lists them.
   async function refreshDesigns() {
     try { await loadPackList(); } catch (e) { if (e instanceof AuthError) throw e; console.warn(e); packList = packList || []; }
+    // Pack files are behind the TV key, like the TV page: get its cookie first.
+    if (validPacks().some(p => p.workers)) await tvPass();
     try {
       designs = await BWPreview.designs(validPacks());
     } catch (ex) {
