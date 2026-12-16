@@ -114,7 +114,7 @@
   // canvas is 16:9, the largest that fits the window at that scale.
   // ?zoom=N forces N device pixels per scene pixel (0.25 to 8 in quarter steps) (never a canvas smaller than the style's
   // own). ?zoom=auto (the default) tries the usual look, then each smaller scale down to the
-  // floor (a canvas of at most 960x540: x2 on 1080p, x4 on 4K, x1 on smaller screens),
+  // floor (a canvas of at most 960x540: x2 on 1080p, x3 on 1440p, x4 on 4K, x1 on smaller screens),
   // and takes the first whose lanes fit on one page; if none does, the one with the
   // fewest pages (the larger scale on a tie). It decides again only when the window, the
   // style or the shape of the lanes (count, extra rows per page) changes.
@@ -142,8 +142,10 @@
     const ZQ = zoomPick();
     if (ZQ) return [at(ZQ) || (ZQ / dpr <= fit ? Object.assign({}, native, { css: ZQ / dpr, scale: ZQ }) : native)];
     // Auto never goes below the scale that keeps the canvas at most 960x540 scene pixels
-    // (x2 on 1080p, x4 on 4K), so text stays the same size on any TV; ?zoom= can go lower.
-    const floor = Math.max(1, Math.floor(Math.min(dw / 960, dh / 540)));
+    // (x2 on 1080p, x3 on 1440p, x4 on 4K), so text stays the same size on any TV; ?zoom=
+    // can go lower. Rounded up: rounding down gave x2 on 1440p, a 1280x720 canvas and
+    // text two thirds the size. Screens below 1080p (r < 2) go down to x1, as before.
+    const r = Math.min(dw / 960, dh / 540), floor = r < 2 ? 1 : Math.ceil(r - 1e-9);
     const out = [native];
     for (let n = Math.ceil(native.scale - 1e-9) - 1; n >= floor; n--) { const z = at(n); if (z) out.push(z); }
     return out;
