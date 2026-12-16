@@ -357,6 +357,22 @@ type Identity struct {
 
 Sign out still posts to `/admin/api/logout` (your `Logout`), then the page asks `me` again and shows whatever the 401 offers. `PasswordAuth` has neither, so the self-hosted page is unchanged.
 
+**Per-route authorisation.** `Check` alone is all or nothing: whoever passes it may use every admin route. An Auth that admits more than admins (team members who may only manage their own machines, say) also implements `Authorizer`:
+
+```go
+type Authorizer interface {
+	Authorize(r *http.Request, a AdminAction) bool // false: 403
+}
+
+type AdminAction struct {
+	Route  string // the route's pattern, e.g. "POST /admin/api/people/{id}/tokens"
+	Write  bool   // the route changes something
+	Person string // the {id} of a people route, or the owner of a tokens/{id} route's token ("" if none)
+}
+```
+
+The server calls it after `Check` and, on writes, the `X-Branchwall: 1` check, for every admin route except `GET /admin/api/me` and `POST /admin/api/logout`. For `/admin/api/tokens/{id}` routes it looks the token's person up in the `Store` first, so "only their own tokens" is one comparison; an unknown token has no person, so refuse it unless the caller may do anything (an admin then gets the route's own 404). Match on `Route`, not on the request path. The stock settings page doesn't hide what a role can't do: a refused action shows the 403's text. `PasswordAuth` has no `Authorizer`, so self-hosted servers are unchanged.
+
 ### PackStore
 
 The installed art packs. `DiskPacks` (`OpenDiskPacks(dir)`) is the default. Unlike `Store` it takes no context: a `PackStore` belongs to one `Server`, so one workspace.

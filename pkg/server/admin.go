@@ -28,32 +28,32 @@ var (
 func (s *Server) adminRoutes(mux *http.ServeMux) {
 	const p = "/admin/api/"
 	mux.HandleFunc("POST "+p+"login", s.handleLogin)
-	mux.HandleFunc("POST "+p+"logout", s.admin(true, s.auth.Logout))
-	mux.HandleFunc("GET "+p+"me", s.admin(false, s.getMe))
-	mux.HandleFunc("GET "+p+"display", s.admin(false, s.getDisplay))
-	mux.HandleFunc("PUT "+p+"display", s.admin(true, s.putDisplay))
-	mux.HandleFunc("GET "+p+"repos", s.admin(false, s.getRepos))
-	mux.HandleFunc("PUT "+p+"repos", s.admin(true, s.putRepos))
-	mux.HandleFunc("GET "+p+"people", s.admin(false, s.getPeople))
-	mux.HandleFunc("PUT "+p+"people/{id}", s.admin(true, s.putPerson))
-	mux.HandleFunc("DELETE "+p+"people/{id}", s.admin(true, s.deletePerson))
-	mux.HandleFunc("POST "+p+"people/{id}/tokens", s.admin(true, s.createToken))
-	mux.HandleFunc("PUT "+p+"tokens/{id}", s.admin(true, s.putToken))
-	mux.HandleFunc("DELETE "+p+"tokens/{id}", s.admin(true, s.deleteToken))
-	mux.HandleFunc("POST "+p+"tokens/{id}/code", s.admin(true, s.createJoinCode))
-	mux.HandleFunc("GET "+p+"privacy", s.admin(false, s.getPrivacy))
-	mux.HandleFunc("PUT "+p+"privacy", s.admin(true, s.putPrivacy))
-	mux.HandleFunc("GET "+p+"status", s.admin(false, s.getStatus))
-	mux.HandleFunc("GET "+p+"agent-update", s.admin(false, s.getAgentUpdate))
-	mux.HandleFunc("PUT "+p+"agent-update", s.admin(true, s.putAgentUpdate))
-	mux.HandleFunc("GET "+p+"notices", s.admin(false, s.getNotices))
-	mux.HandleFunc("POST "+p+"notices", s.admin(true, s.postNotice))
-	mux.HandleFunc("DELETE "+p+"notices/{id}", s.admin(true, s.deleteNotice))
-	mux.HandleFunc("POST "+p+"tv-pass", s.admin(true, s.postTVPass))
-	mux.HandleFunc("GET "+p+"packs", s.admin(false, s.withPacks(s.getPacks)))
-	mux.HandleFunc("POST "+p+"packs", s.admin(true, s.withPacks(s.postPack)))
-	mux.HandleFunc("POST "+p+"packs/rescan", s.admin(true, s.withPacks(s.rescanPacks)))
-	mux.HandleFunc("DELETE "+p+"packs/{id}", s.admin(true, s.withPacks(s.deletePack)))
+	s.adminRoute(mux, "POST "+p+"logout", true, s.auth.Logout)
+	s.adminRoute(mux, "GET "+p+"me", false, s.getMe)
+	s.adminRoute(mux, "GET "+p+"display", false, s.getDisplay)
+	s.adminRoute(mux, "PUT "+p+"display", true, s.putDisplay)
+	s.adminRoute(mux, "GET "+p+"repos", false, s.getRepos)
+	s.adminRoute(mux, "PUT "+p+"repos", true, s.putRepos)
+	s.adminRoute(mux, "GET "+p+"people", false, s.getPeople)
+	s.adminRoute(mux, "PUT "+p+"people/{id}", true, s.putPerson)
+	s.adminRoute(mux, "DELETE "+p+"people/{id}", true, s.deletePerson)
+	s.adminRoute(mux, "POST "+p+"people/{id}/tokens", true, s.createToken)
+	s.adminRoute(mux, "PUT "+p+"tokens/{id}", true, s.putToken)
+	s.adminRoute(mux, "DELETE "+p+"tokens/{id}", true, s.deleteToken)
+	s.adminRoute(mux, "POST "+p+"tokens/{id}/code", true, s.createJoinCode)
+	s.adminRoute(mux, "GET "+p+"privacy", false, s.getPrivacy)
+	s.adminRoute(mux, "PUT "+p+"privacy", true, s.putPrivacy)
+	s.adminRoute(mux, "GET "+p+"status", false, s.getStatus)
+	s.adminRoute(mux, "GET "+p+"agent-update", false, s.getAgentUpdate)
+	s.adminRoute(mux, "PUT "+p+"agent-update", true, s.putAgentUpdate)
+	s.adminRoute(mux, "GET "+p+"notices", false, s.getNotices)
+	s.adminRoute(mux, "POST "+p+"notices", true, s.postNotice)
+	s.adminRoute(mux, "DELETE "+p+"notices/{id}", true, s.deleteNotice)
+	s.adminRoute(mux, "POST "+p+"tv-pass", true, s.postTVPass)
+	s.adminRoute(mux, "GET "+p+"packs", false, s.withPacks(s.getPacks))
+	s.adminRoute(mux, "POST "+p+"packs", true, s.withPacks(s.postPack))
+	s.adminRoute(mux, "POST "+p+"packs/rescan", true, s.withPacks(s.rescanPacks))
+	s.adminRoute(mux, "DELETE "+p+"packs/{id}", true, s.withPacks(s.deletePack))
 	mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "no such admin route")
 	})
@@ -80,8 +80,17 @@ func csrfOK(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// admin wraps a route with the availability, session and (for writes) CSRF checks.
-func (s *Server) admin(write bool, h http.HandlerFunc) http.HandlerFunc {
+// adminRoute registers an admin route behind s.admin.
+func (s *Server) adminRoute(mux *http.ServeMux, pattern string, write bool, h http.HandlerFunc) {
+	mux.HandleFunc(pattern, s.admin(pattern, write, h))
+}
+
+// admin wraps a route with the availability, session, (for writes) CSRF
+// and, when the Auth is an Authorizer, per-route checks.
+func (s *Server) admin(pattern string, write bool, h http.HandlerFunc) http.HandlerFunc {
+	_, route, _ := strings.Cut(pattern, " ")
+	// Who is signed in, and signing out, are open to every session.
+	everyone := route == "/admin/api/me" || route == "/admin/api/logout"
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.adminAvailable(w) {
 			return
@@ -93,8 +102,42 @@ func (s *Server) admin(write bool, h http.HandlerFunc) http.HandlerFunc {
 		if write && !csrfOK(w, r) {
 			return
 		}
+		if az, ok := s.auth.(Authorizer); ok && !everyone {
+			a := AdminAction{Route: pattern, Write: write}
+			if strings.Contains(route, "/tokens/{id}") {
+				person, err := s.tokenPerson(r, r.PathValue("id"))
+				if err != nil {
+					s.storeError(w, "read people", err)
+					return
+				}
+				a.Person = person
+			} else if strings.Contains(route, "/people/{id}") {
+				a.Person = r.PathValue("id")
+			}
+			if !az.Authorize(r, a) {
+				httpError(w, http.StatusForbidden, "your role in this workspace does not allow this")
+				return
+			}
+		}
 		h(w, r)
 	}
+}
+
+// tokenPerson returns the person a token belongs to, or "" when there is
+// no such token.
+func (s *Server) tokenPerson(r *http.Request, tokenID string) (string, error) {
+	people, err := s.store.People(s.storeCtx(r))
+	if err != nil {
+		return "", err
+	}
+	for _, p := range people {
+		for _, t := range p.Tokens {
+			if t.ID == tokenID {
+				return p.ID, nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // postTVPass serves POST /admin/api/tv-pass: it gives a signed-in browser the TV
