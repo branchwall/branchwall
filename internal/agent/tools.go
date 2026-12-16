@@ -197,7 +197,6 @@ func homeDirExists(name string) bool {
 	return err == nil && fi.IsDir()
 }
 
-
 // HookFiles returns the hooks file per tool from the saved config. Configs
 // written before multi-tool support only have Settings (Claude Code).
 func (c *Config) HookFiles() map[protocol.Agent]string {
