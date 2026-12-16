@@ -36,11 +36,8 @@ var codexTool = &Tool{
 	Label:       "Codex",
 	Events:      codexEvents,
 	DefaultPath: func() (string, error) { return codexHomeFile("hooks.json") },
-	Detect: func() bool {
-		if os.Getenv("CODEX_HOME") != "" {
-			return true
-		}
-		return homeDirExists(".codex") || onPath("codex")
+	Detect: func() string {
+		return detect("CODEX_HOME", ".codex", "codex")
 	},
 	Merge: func(orig []byte, exe, goos string) ([]byte, error) {
 		return mergeGrouped(orig, exe, goos, codexGrouped)

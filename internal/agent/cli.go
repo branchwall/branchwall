@@ -41,13 +41,18 @@ Usage:
   branchwall-agent hook [--tool <tool>] <EventName>   (run by the tool; prints nothing)
 
 join checks the token, saves it in a file only you can read and adds hooks
-to every supported tool it finds (or only those named by --tool, a comma
-list of claude-code, codex, copilot):
+to every supported tool it finds installed (or only those named by --tool,
+a comma list of claude-code, codex, copilot). It says why it picked each
+tool and which it skipped. A tool counts as installed when its folder
+variable is set, its folder is in your home directory, or its command is
+on PATH:
   claude-code  $CLAUDE_CONFIG_DIR/settings.json or ~/.claude/settings.json
                (--settings picks another file)
   codex        $CODEX_HOME/hooks.json or ~/.codex/hooks.json
   copilot      $COPILOT_HOME/hooks/branchwall.json or ~/.copilot/hooks/branchwall.json
-The token can also be given in BRANCHWALL_TOKEN. Instead of a token,
+The token can also be given in BRANCHWALL_TOKEN; a machine already joined
+to that server reuses its saved token, so join <server> --tool codex adds a
+tool later. Instead of a token,
 --code takes a one-use join code from the settings page (it expires after
 30 minutes); join swaps it for the token. --dry-run with --code checks the
 code without using it. leave removes exactly
@@ -216,7 +221,7 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if len(f.positional) != 1 {
-		fmt.Fprint(stderr, "usage: branchwall-agent join <server-url> (--token <token> | --code <join-code>) [--tool <tools>] [--name <name>] [--settings <path>] [--dry-run]\n")
+		fmt.Fprint(stderr, "usage: branchwall-agent join <server-url> [--token <token> | --code <join-code>] [--tool <tools>] [--name <name>] [--settings <path>] [--dry-run]\n")
 		return 2
 	}
 	dryRun := f.bools["dry-run"]
@@ -255,10 +260,9 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		}
 	case token == "":
 		token = os.Getenv("BRANCHWALL_TOKEN")
-		if token == "" {
-			fmt.Fprintln(stderr, "a token is needed: --token <token> (or BRANCHWALL_TOKEN), or a join code: --code <code>")
-			return 2
-		}
+		// Still empty: a machine already joined to this server reuses its
+		// saved token (checked below), so `join <server> --tool codex`
+		// adds a tool without a new token or code.
 	}
 	if strings.HasPrefix(server, "http://") {
 		fmt.Fprintln(stderr, "warning: plain http sends your token unencrypted; use https unless this is a private network or tunnel.")
@@ -279,21 +283,43 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	old, _ := LoadConfig(dir)
+	if token == "" && !codeGiven {
+		if old == nil || old.Token == "" || old.Server != server {
+			fmt.Fprintln(stderr, "a token is needed: --token <token> (or BRANCHWALL_TOKEN), or a join code: --code <code>")
+			return 2
+		}
+		token = old.Token
+	}
+	// why says, per tool, why join hooks it; skipped lists the tools it
+	// leaves out. Both are printed, so nobody has to guess.
+	why := map[*Tool]string{}
+	var skipped []*Tool
 	if tools == nil {
 		// Every tool that looks installed, plus any hooked by an earlier
 		// join, so a re-join keeps them all up to date.
-		tools = DetectTools()
+		tools, why = detectTools()
 		if old != nil {
 			for id := range old.HookFiles() {
 				if t := ToolByID(string(id)); t != nil && !containsTool(tools, t) {
 					tools = append(tools, t)
+					why[t] = "hooked by an earlier join"
 				}
 			}
 		}
 		if f.values["settings"] != "" && !containsTool(tools, claudeTool) {
 			tools = append(tools, claudeTool)
+			why[claudeTool] = "--settings given"
 		}
 		tools = sortTools(tools)
+		for _, t := range Tools {
+			if !containsTool(tools, t) {
+				skipped = append(skipped, t)
+			}
+		}
+	} else {
+		for _, t := range tools {
+			why[t] = "--tool"
+		}
 	}
 
 	// Check every hooks file first, so a broken file fails before anything
@@ -392,11 +418,12 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		}
 		for _, c := range changes {
 			if c.change.Changed() {
-				fmt.Fprintf(stdout, "%s: changes to %s:\n%s\n", c.tool.Label, c.change.Path, c.change.Diff())
+				fmt.Fprintf(stdout, "%s (%s): changes to %s:\n%s\n", c.tool.Label, why[c.tool], c.change.Path, c.change.Diff())
 			} else {
-				fmt.Fprintf(stdout, "%s: %s already has the hooks; no change.\n", c.tool.Label, c.change.Path)
+				fmt.Fprintf(stdout, "%s (%s): %s already has the hooks; no change.\n", c.tool.Label, why[c.tool], c.change.Path)
 			}
 		}
+		printSkipped(stdout, skipped)
 		return 0
 	}
 
@@ -447,9 +474,12 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	// A new token starts clean: queued events may belong to another person.
-	clearQueueLocked(dir)
-	_ = os.Remove(filepath.Join(dir, stateFile))
-	_ = os.Remove(filepath.Join(dir, namesFile))
+	// The same token (adding a tool) keeps the queue and session state.
+	if old == nil || old.Token != token || old.Server != server {
+		clearQueueLocked(dir)
+		_ = os.Remove(filepath.Join(dir, stateFile))
+		_ = os.Remove(filepath.Join(dir, namesFile))
+	}
 
 	fmt.Fprintf(stdout, "Joined %s as %s (%d repos on the server's list).\n", server, name, len(cfg.Repos))
 	if workerName != "" {
@@ -462,14 +492,23 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 			code = 1
 			continue
 		}
-		fmt.Fprintf(stdout, "%s: hooks installed in %s. New sessions appear on the TV. %s\n", c.tool.Label, c.change.Path, c.tool.Reload)
+		fmt.Fprintf(stdout, "%s (%s): hooks installed in %s. New sessions appear on the TV. %s\n", c.tool.Label, why[c.tool], c.change.Path, c.tool.Reload)
 		if old != nil {
 			if was := old.HookFiles()[c.tool.Agent]; was != "" && was != c.change.Path {
 				fmt.Fprintf(stdout, "Note: hooks from an earlier join may still be in %s; run leave --tool %s --settings %s to remove them.\n", was, c.tool.Agent, was)
 			}
 		}
 	}
+	printSkipped(stdout, skipped)
 	return code
+}
+
+// printSkipped lists the supported tools join left alone, and how to hook
+// one anyway.
+func printSkipped(w io.Writer, skipped []*Tool) {
+	for _, t := range skipped {
+		fmt.Fprintf(w, "%s: skipped, not installed (%s). To hook it later: branchwall-agent join <server> --tool %s.\n", t.Label, notFound(t), t.Agent)
+	}
 }
 
 type toolChange struct {

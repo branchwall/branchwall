@@ -5,6 +5,9 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 ## Unreleased
 
+### Changed
+- `branchwall-agent join` says why it hooks each tool (for example "found ~/.claude") and lists the supported tools it skipped as not installed. `join <server> --tool codex` on a machine already joined to that server adds the tool with the saved token, without a new token or code, and keeps queued events. ([#12](https://github.com/branchwall/branchwall/issues/12))
+
 ### Fixed
 - `branchwall-agent update` moves a pre-release or development build to its release (`v0.1.0-dev.…` → `v0.1.0`), and `update --version vX.Y.Z` replaces a self-built binary with the official build of the same version. The settings page and the server's own update notice use the same order. ([#17](https://github.com/branchwall/branchwall/issues/17))
 

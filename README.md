@@ -98,7 +98,7 @@ curl -fsSL https://<server>/install.sh | sh -s BWJ-XXXX-XXXX-XXXX
 
 The `BWJ-…` part is a one-use join code: it expires after 30 minutes, and the agent's token is never shown. The script served by your server already knows the server's address. The panel also has the PowerShell version for Windows, and a prompt you can paste into an AI chat instead.
 
-The install scripts never need root or admin rights, and they check the download against the release's signed checksums. `join` adds hooks to every supported tool it finds on the machine. Run `branchwall-agent status` to check it is connected, and `branchwall-agent leave` to remove the hooks and the saved token. More: [Adding a machine](deploy/README.md#adding-a-machine) and [internal/agent/README.md](internal/agent/README.md).
+The install scripts never need root or admin rights, and they check the download against the release's signed checksums. `join` adds hooks to every supported tool it finds installed on the machine, and lists any it skipped. Run `branchwall-agent status` to check it is connected, and `branchwall-agent leave` to remove the hooks and the saved token. More: [Adding a machine](deploy/README.md#adding-a-machine) and [internal/agent/README.md](internal/agent/README.md).
 
 ### 5. Open the TV
 

@@ -23,8 +23,9 @@ type Tool struct {
 	Events []HookEvent
 	// DefaultPath is the user-level hooks file.
 	DefaultPath func() (string, error)
-	// Detect reports whether the tool looks installed on this machine.
-	Detect func() bool
+	// Detect says why the tool looks installed on this machine (e.g.
+	// "found ~/.claude"), or "" when it does not.
+	Detect func() string
 	// Merge returns the file with our hooks removed and, when exe is not
 	// empty, added back. It never changes anything else in the file.
 	Merge func(orig []byte, exe, goos string) ([]byte, error)
@@ -44,11 +45,8 @@ var claudeTool = &Tool{
 	Label:       "Claude Code",
 	Events:      HookEvents,
 	DefaultPath: DefaultSettingsPath,
-	Detect: func() bool {
-		if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
-			return true
-		}
-		return homeDirExists(".claude") || onPath("claude")
+	Detect: func() string {
+		return detect("CLAUDE_CONFIG_DIR", ".claude", "claude")
 	},
 	Merge:  MergeHooks,
 	Count:  CountOurHooks,
@@ -108,16 +106,53 @@ func parseTools(v string) ([]*Tool, error) {
 // DetectTools lists the tools that look installed. When none does, Claude
 // Code is assumed, as before multi-tool support.
 func DetectTools() []*Tool {
-	var out []*Tool
+	out, _ := detectTools()
+	return out
+}
+
+// detectTools is DetectTools with the reasons: why is the tool's reason
+// for each tool picked and "" for each one left out.
+func detectTools() (out []*Tool, why map[*Tool]string) {
+	why = map[*Tool]string{}
 	for _, t := range Tools {
-		if t.Detect() {
+		why[t] = t.Detect()
+		if why[t] != "" {
 			out = append(out, t)
 		}
 	}
 	if len(out) == 0 {
 		out = []*Tool{claudeTool}
+		why[claudeTool] = "no supported tool found, so Claude Code by default"
 	}
-	return out
+	return out, why
+}
+
+// detect is a tool's Detect: its config-folder variable set, its folder in
+// the home directory, or its command on PATH, checked in that order.
+func detect(envVar, homeDir, command string) string {
+	if os.Getenv(envVar) != "" {
+		return envVar + " is set"
+	}
+	if homeDirExists(homeDir) {
+		return "found ~/" + homeDir
+	}
+	if p, err := exec.LookPath(command); err == nil {
+		return "found " + p
+	}
+	return ""
+}
+
+// notFound says what detect looked for, for a tool it did not find.
+func notFound(t *Tool) string {
+	switch t {
+	case claudeTool:
+		return "no ~/.claude, no claude on PATH, CLAUDE_CONFIG_DIR not set"
+	case codexTool:
+		return "no ~/.codex, no codex on PATH, CODEX_HOME not set"
+	case copilotTool:
+		return "no ~/.copilot, no copilot on PATH, COPILOT_HOME not set"
+	}
+	return "not found"
 }
 
 func sortTools(ts []*Tool) []*Tool {
@@ -162,10 +197,6 @@ func homeDirExists(name string) bool {
 	return err == nil && fi.IsDir()
 }
 
-func onPath(name string) bool {
-	_, err := exec.LookPath(name)
-	return err == nil
-}
 
 // HookFiles returns the hooks file per tool from the saved config. Configs
 // written before multi-tool support only have Settings (Claude Code).

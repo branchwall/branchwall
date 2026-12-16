@@ -46,11 +46,8 @@ var copilotTool = &Tool{
 		}
 		return filepath.Join(home, "hooks", copilotFile), nil
 	},
-	Detect: func() bool {
-		if os.Getenv("COPILOT_HOME") != "" {
-			return true
-		}
-		return homeDirExists(".copilot") || onPath("copilot")
+	Detect: func() string {
+		return detect("COPILOT_HOME", ".copilot", "copilot")
 	},
 	Merge:  mergeCopilot,
 	Count:  countFlat,

@@ -781,6 +781,58 @@ func TestJoinToolFlagOnly(t *testing.T) {
 	}
 }
 
+// join hooks only the tools it finds, says why for each, and lists the
+// ones it skipped; a later join with --tool and no token adds one using
+// the saved token, keeping the queue (issue #12).
+func TestJoinSkipsMissingToolsAndAddsOneLater(t *testing.T) {
+	f := newFake(t)
+	s := newSandbox(t)
+	noTools := s.env("PATH=" + t.TempDir()) // no codex or copilot command
+	r := s.run("", noTools, "join", f.URL, "--token", f.token)
+	if r.code != 0 {
+		t.Fatalf("join: %+v", r)
+	}
+	for _, want := range []string{
+		"Claude Code (CLAUDE_CONFIG_DIR is set): hooks installed",
+		"Codex: skipped, not installed (no ~/.codex, no codex on PATH, CODEX_HOME not set)",
+		"GitHub Copilot CLI: skipped, not installed",
+		"--tool codex",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Fatalf("join output lacks %q:\n%s", want, r.stdout)
+		}
+	}
+	for _, d := range []string{".codex", ".copilot"} {
+		if _, err := os.Stat(filepath.Join(s.home, d)); err == nil {
+			t.Fatalf("join created ~/%s for a tool that is not installed", d)
+		}
+	}
+
+	// Something queued must survive adding a tool with the same token.
+	queued := filepath.Join(s.cfgDir, "queue.jsonl")
+	os.WriteFile(queued, []byte("{}\n"), 0o600)
+
+	codexHome := filepath.Join(s.home, ".codex")
+	os.MkdirAll(codexHome, 0o700)
+	r = s.run("", noTools, "join", f.URL, "--tool", "codex")
+	if r.code != 0 || !strings.Contains(r.stdout, "Codex (--tool): hooks installed") {
+		t.Fatalf("join --tool codex without a token: %+v", r)
+	}
+	if b, _ := os.ReadFile(filepath.Join(codexHome, "hooks.json")); !bytes.Contains(b, []byte("--tool codex")) {
+		t.Fatalf("codex hooks.json:\n%s", b)
+	}
+	if sb, _ := os.ReadFile(s.settings); !bytes.Contains(sb, []byte("branchwall-agent")) {
+		t.Fatal("adding codex removed the Claude Code hooks")
+	}
+	if _, err := os.Stat(queued); err != nil {
+		t.Fatal("adding a tool with the same token cleared the queue")
+	}
+	// Without a saved token for that server, a token is still needed.
+	if r = s.run("", noTools, "join", "http://127.0.0.1:1", "--tool", "codex"); r.code != 2 || !strings.Contains(r.stderr, "a token is needed") {
+		t.Fatalf("join to another server without a token: %+v", r)
+	}
+}
+
 func jsonPath(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
 
 // Hooks are recognised by the binary's name, so join refuses a binary that
