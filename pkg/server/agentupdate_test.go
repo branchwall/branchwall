@@ -118,6 +118,29 @@ func TestAgentUpdateEndpoint(t *testing.T) {
 	if _, u, _ = d.update("os=linux&arch=amd64&version=dev", nil); !u.Update {
 		t.Fatal("dev build not offered the release")
 	}
+	// A pre-release or development build of a release is older than it
+	// (issue #17); a build made after the tag is newer.
+	for _, v := range []string{"v0.5.0-dev.775d43a", "v0.5.0-rc.1", "v0.4.0-3-gabc1234"} {
+		if _, u, body = d.update("os=linux&arch=amd64&version="+v+"&source=self-built", nil); !u.Update || u.Version != "v0.5.0" {
+			t.Fatalf("%s not offered v0.5.0: %s", v, body)
+		}
+	}
+	for _, v := range []string{"v0.5.0-3-gabc1234", "v0.5.0-dirty", "v0.5.0-1-gabc1234-dirty"} {
+		if _, u, body = d.update("os=linux&arch=amd64&version="+v+"&source=self-built", nil); u.Update {
+			t.Fatalf("%s (after the tag) told to update: %s", v, body)
+		}
+	}
+	// The same version: asking for it by name installs the official build
+	// over a self-built one, but not over the official build itself.
+	if _, u, body = d.update("os=linux&arch=amd64&version=v0.5.0&source=self-built&want=v0.5.0", nil); !u.Update || u.Version != "v0.5.0" {
+		t.Fatalf("self-built v0.5.0 asking for the official v0.5.0: %s", body)
+	}
+	if _, u, body = d.update("os=linux&arch=amd64&version=v0.5.0&source=official&want=v0.5.0", nil); u.Update {
+		t.Fatalf("official v0.5.0 asking for v0.5.0: %s", body)
+	}
+	if _, u, body = d.update("os=linux&arch=amd64&version=v0.5.0&source=self-built", nil); u.Update {
+		t.Fatalf("self-built v0.5.0 offered v0.5.0 without asking: %s", body)
+	}
 	// Asking for a version, older or a pre-release, works; one that is
 	// not loaded (unsigned, bad signature, tampered) does not exist.
 	if _, u, body = d.update("os=linux&arch=amd64&version=v0.5.0&want=v0.4.0", nil); !u.Update || u.Version != "v0.4.0" {
@@ -672,5 +695,34 @@ func TestOneLineInstallFromServer(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "branchwall-agent")); err == nil {
 		t.Fatal("installed although the join could not happen")
+	}
+}
+
+func TestCompareAgent(t *testing.T) {
+	for _, c := range []struct {
+		cur, rel string
+		want     int
+		ok       bool
+	}{
+		{"v0.5.0", "v0.5.0", 0, true},
+		{"0.5.0", "v0.5.0", 0, true},
+		{"v0.4.9", "v0.5.0", -1, true},
+		{"v0.5.1", "v0.5.0", 1, true},
+		{"v0.5.0-dev.775d43a", "v0.5.0", -1, true},
+		{"v0.5.0-rc.1", "v0.5.0", -1, true},
+		{"v0.5.0-rc.1", "v0.5.0-rc.2", -1, true},
+		{"v0.5.0-rc.2", "v0.5.0-rc.1", 1, true},
+		{"v0.5.0-3-gabc1234", "v0.5.0", 1, true},
+		{"v0.5.0-dirty", "v0.5.0", 1, true},
+		{"v0.5.0-1-gabc1234-dirty", "v0.5.0", 1, true},
+		{"v0.4.0-3-gabc1234", "v0.5.0", -1, true},
+		{"v0.6.0-3-gabc1234", "v0.5.0", 1, true},
+		{"dev", "v0.5.0", 0, false},
+		{"abc1234", "v0.5.0", 0, false},
+	} {
+		got, ok := compareAgent(c.cur, c.rel)
+		if got != c.want || ok != c.ok {
+			t.Errorf("compareAgent(%q, %q) = %d, %v; want %d, %v", c.cur, c.rel, got, ok, c.want, c.ok)
+		}
 	}
 }
