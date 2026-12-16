@@ -3,7 +3,9 @@
 All notable changes to Branchwall. Versions follow [semantic versioning](https://semver.org/);
 each release's entry becomes its GitHub release notes (see [docs/releasing.md](docs/releasing.md)).
 
-## v0.1.0
+## Unreleased
+
+## v0.1.0 (2026-12-16)
 
 The first release.
 
@@ -40,3 +42,4 @@ The first release.
 
 ### Releases
 - Reproducible builds, signed `checksums.txt` (`checksums.txt.sig`) and GitHub build provenance for every binary and the image.
+- Apache License 2.0. Every release and the image include `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.txt` (the licences of everything built into the binaries).
