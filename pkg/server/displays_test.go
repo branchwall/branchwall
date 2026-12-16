@@ -297,7 +297,7 @@ func TestSetTVCookie(t *testing.T) {
 	// An embedder's display link route: set the cookie, then go to /tv/.
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /d/{secret}", func(w http.ResponseWriter, r *http.Request) {
-		SetTVCookie(w, r, r.PathValue("secret"))
+		SetTVCookie(w, r.PathValue("secret"), r.TLS != nil)
 		http.Redirect(w, r, "/tv/", http.StatusSeeOther)
 	})
 	mux.Handle("/", f.srv.Handler())
