@@ -1,0 +1,307 @@
+# On a v* tag (made by `make release`, see docs/releasing.md):
+#   tag       check the tag is a plain vX.Y.Z[-pre] version; every job needs it
+#   build     test, cross-compile the agent and server (make dist OFFICIAL=1),
+#             write checksums.txt and the release notes, and upload them as
+#             workflow artifacts. Read-only token, no secrets.
+#   sign      in the `release` environment: sign checksums.txt into
+#             checksums.txt.sig with the BW_RELEASE_SIGNING_KEY secret, check
+#             that signature against deploy/release-key.pub, upload the
+#             signed set. Runs nothing from the build but the files it made.
+#   image     build and push the server image to GHCR (marked official). No
+#             secrets.
+#   attest    attest build provenance for every binary and the image. The
+#             only job that can mint provenance (id-token, attestations).
+#   draft     attach the signed files to a DRAFT GitHub Release
+#   publish   publish the draft, once everything above has succeeded
+#   dispatch-cloud  optionally ask the hosted service to deploy the release
+# With no signing secret the sign job fails: nothing is published unsigned.
+#
+# Why the split: `go test ./...` and `make dist` run code from every
+# dependency. A job that runs them could write to $GITHUB_ENV or $GITHUB_PATH
+# and so get code into any later step of the same job, so neither the signing
+# key nor the id-token permission is in a job that runs them.
+#
+# Asset names match deploy/install-agent.sh and deploy/install-agent.ps1:
+#   branchwall-agent_<os>_<arch>[.exe], branchwall-server_linux_<arch>,
+#   checksums.txt, checksums.txt.sig
+#
+# Third-party actions are pinned to full commit SHAs (version in the comment).
+#
+# Provenance attestations need a public repo (or GitHub Enterprise Cloud for a
+# private one). In a private repo (a fork) they are skipped with a warning;
+# set the repository variable BW_ATTEST=true to force them on.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Every other job needs this one. The tag name reaches shell steps, make and
+  # docker build args, so only a plain vX.Y.Z[-pre] name gets past here (the
+  # same form tools/release accepts, without build metadata).
+  tag:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: the tag is a plain semver version
+        run: |
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$GITHUB_REF_NAME" =~ $re ]]; then
+            echo "::error title=Bad tag::Release tags must match $re; nothing was built."
+            exit 1
+          fi
+
+  build:
+    needs: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false   # a release never builds from a cache other runs wrote
+      - name: release notes from CHANGELOG.md
+        run: |
+          mkdir -p "$RUNNER_TEMP/notes"
+          {
+            go run ./tools/release notes "$GITHUB_REF_NAME"
+            echo
+            echo "---"
+            echo "**Verify a download** ([docs/releasing.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/releasing.md#verifying-a-download)):"
+            echo "\`sha256sum --check --ignore-missing checksums.txt\`, the Ed25519 signature in \`checksums.txt.sig\`,"
+            echo "and \`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`. Built from commit ${GITHUB_SHA} with Go $(go env GOVERSION)."
+          } > "$RUNNER_TEMP/notes/notes.md"
+          cat "$RUNNER_TEMP/notes/notes.md"
+      - name: test
+        run: go test -race ./...
+      - name: THIRD_PARTY_LICENSES.txt is current
+        run: go run ./tools/licenses -check
+      - name: build
+        run: |
+          make dist OFFICIAL=1 VERSION="$GITHUB_REF_NAME" COMMIT="$GITHUB_SHA"
+          ls -l dist
+          cat dist/checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    # The signing key is read here and nowhere else. It works as a repository
+    # secret today; once the repo is public, move it into this environment and
+    # give the environment protection rules (docs/releasing.md, One-time setup).
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: signing key is set
+        env:
+          BW_RELEASE_SIGNING_KEY: ${{ secrets.BW_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$BW_RELEASE_SIGNING_KEY" ]; then
+            echo "::error title=No signing key::The BW_RELEASE_SIGNING_KEY secret is not set. Releases are never published unsigned; see docs/releasing.md, One-time setup."
+            exit 1
+          fi
+      # Only tools/sign (the standard library and pkg/buildinfo only) is built here; nothing the
+      # build job made is run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: checksums.txt lists exactly the binaries
+        working-directory: dist
+        run: |
+          sha256sum --check --strict checksums.txt
+          diff <(printf '%s\n' branchwall-* | LC_ALL=C sort) <(awk '{print $2}' checksums.txt | LC_ALL=C sort)
+      - name: sign checksums.txt
+        env:
+          BW_RELEASE_SIGNING_KEY: ${{ secrets.BW_RELEASE_SIGNING_KEY }}
+        run: go run ./tools/sign -version "$GITHUB_REF_NAME" dist/checksums.txt
+      - name: check the signature against deploy/release-key.pub
+        run: |
+          go run ./tools/sign -verify -key deploy/release-key.pub -version "$GITHUB_REF_NAME" dist/checksums.txt
+          # The same check the install scripts make, with openssl.
+          printf -- '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA%s\n-----END PUBLIC KEY-----\n' "$(cat deploy/release-key.pub)" > "$RUNNER_TEMP/release-key.pem"
+          tr -d " \r\n" < dist/checksums.txt.sig | openssl base64 -d -A > "$RUNNER_TEMP/checksums.sig.bin"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/release-key.pem" -rawin -in dist/checksums.txt -sigfile "$RUNNER_TEMP/checksums.sig.bin"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write       # push to ghcr.io
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/branchwall/branchwall
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      # The Dockerfile cross-compiles on the build platform, so arm64 needs no
+      # QEMU. No build cache: a release image is built from scratch. The
+      # Dockerfile pins golang to go.mod's Go version by digest.
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+            SOURCE=official
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # Provenance for the binaries the build job made and the image the image job
+  # pushed. No checkout, no repo code, no secrets.
+  attest:
+    needs: [build, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # sign the provenance attestations (Sigstore)
+      attestations: write   # store them
+      packages: write       # push the image attestation next to the image
+    steps:
+      - name: no provenance (private repo)
+        if: ${{ !(github.event.repository.visibility == 'public' || vars.BW_ATTEST == 'true') }}
+        run: echo "::warning title=No provenance::Build provenance attestations were skipped because the repo is private (see the comment at the top of release.yml)."
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event.repository.visibility == 'public' || vars.BW_ATTEST == 'true'
+        with:
+          name: dist
+          path: dist
+      - name: attest build provenance
+        if: github.event.repository.visibility == 'public' || vars.BW_ATTEST == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/branchwall-*
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event.repository.visibility == 'public' || vars.BW_ATTEST == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: attest image provenance
+        if: github.event.repository.visibility == 'public' || vars.BW_ATTEST == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/branchwall/branchwall
+          subject-digest: ${{ needs.image.outputs.digest }}
+          push-to-registry: true
+
+  draft:
+    needs: [tag, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+      - name: create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes/notes.md" \
+            --verify-tag --draft $prerelease
+
+  publish:
+    needs: [draft, image, attest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+
+  dispatch-cloud:
+    # Ask the hosted service's repo to deploy this release once it is
+    # published (not for pre-releases). That repo is named by the repository
+    # variable CLOUD_DISPATCH_REPO (owner/name); the token is the
+    # CLOUD_DISPATCH_TOKEN secret (a fine-grained PAT on that repo only:
+    # Contents and Actions read/write). Without either, this job only leaves
+    # a notice: the release still stands.
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Ask the hosted service to deploy this release
+        env:
+          GH_TOKEN: ${{ secrets.CLOUD_DISPATCH_TOKEN }}
+          REPO: ${{ vars.CLOUD_DISPATCH_REPO }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$REPO" ]; then
+            echo "::notice::CLOUD_DISPATCH_REPO or CLOUD_DISPATCH_TOKEN not set: the hosted service was not asked to deploy $VERSION"
+            exit 0
+          fi
+          if ! [[ "$REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::CLOUD_DISPATCH_REPO must be owner/name"
+            exit 1
+          fi
+          gh api "repos/$REPO/dispatches" \
+            -f event_type=branchwall-release -f "client_payload[version]=$VERSION"
+          echo "::notice::the hosted service was asked to deploy $VERSION"

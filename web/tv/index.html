@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Branchwall</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070d; overflow: hidden; cursor: none; }
+  /* app.js: display.show_cursor shows the pointer; the scroll layout top-aligns the canvas and pans it. */
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<button id="gear" type="button" title="Quick settings" aria-label="Quick settings" aria-expanded="false" aria-controls="quick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+<script>
+"use strict";
+// Load the scripts in order. Every worker design loads first (workers-loader.js),
+// so the renderers can switch design per session from display.workers.
+// ?workers=peg|bolt|digby or a pack id draws every session with one design (testing).
+// Art packs (docs/packs.md) are loaded later, from state.packs, by app.js.
+(() => {
+  const load = src => new Promise(ok => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = () => { console.error("branchwall: could not load " + src); ok(); };
+    document.head.appendChild(s);
+  });
+  (async () => {
+    await load("common.js");
+    await load("workers-loader.js");
+    await BWWorkers.load("");
+    await load("scene-packs.js"); // art packs are fetched by app.js once the state lists them
+    await load("snow.js");
+    await load("demolish.js");
+    for (const src of ["adapter.js", "motion.js", "pipes.js", "rail.js", "stream.js", "status.js", "app.js", "quick.js"]) await load(src);
+  })();
+})();
+</script>
+</body>
+</html>

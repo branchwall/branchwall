@@ -1,0 +1,75 @@
+package server
+
+import "github.com/branchwall/branchwall/pkg/packs"
+
+// Limits are a Server's own limits (Options.Limits). A zero field takes its
+// default from DefaultLimits, so Limits{MaxRepos: 3} changes only that.
+type Limits struct {
+	// MaxRepos is the longest repo list PUT /admin/api/repos accepts.
+	MaxRepos int
+	// MaxStreams is how many state streams (open TVs) may be connected at
+	// once; more get 503.
+	MaxStreams int
+	// MaxStreamsPerClient is how many of those one client address (an
+	// IPv6 /64 counts as one) may hold; a new stream past it closes that
+	// client's oldest, so one client cannot take every slot.
+	MaxStreamsPerClient int
+	// TickerKeep is how many ticker events the server keeps in memory and
+	// asks the Store for at start. sqlitestore.Store keeps 200 whatever this is.
+	TickerKeep int
+	// AgentRate (requests a second) and AgentBurst limit each agent token.
+	AgentRate  float64
+	AgentBurst int
+	// JoinPerMinute limits POST /api/v1/join per client address (an IPv6
+	// /64 counts as one), JoinGlobalPerMinute the failed ones (bad, used or
+	// expired codes) from all addresses together.
+	JoinPerMinute       int
+	JoinGlobalPerMinute int
+	// MaxPacks is how many art packs the default PackStore (DiskPacks in
+	// <DataDir>/packs) holds. A PackStore of your own enforces its own.
+	MaxPacks int
+	// WebhookFailuresPerMinute is how many deliveries with a bad or missing
+	// signature POST /github/webhook takes per client address; beyond it
+	// the route answers 429 without reading the body.
+	WebhookFailuresPerMinute int
+}
+
+// DefaultLimits are the limits of a self-hosted server.
+func DefaultLimits() Limits {
+	return Limits{
+		MaxRepos:                 100,
+		MaxStreams:               50,
+		MaxStreamsPerClient:      4,
+		TickerKeep:               200,
+		AgentRate:                20,
+		AgentBurst:               100,
+		JoinPerMinute:            10,
+		JoinGlobalPerMinute:      60,
+		MaxPacks:                 packs.MaxPacks,
+		WebhookFailuresPerMinute: 10,
+	}
+}
+
+// withDefaults fills zero (or negative) fields from DefaultLimits.
+func (l Limits) withDefaults() Limits {
+	d := DefaultLimits()
+	pick := func(v, def int) int {
+		if v <= 0 {
+			return def
+		}
+		return v
+	}
+	l.MaxRepos = pick(l.MaxRepos, d.MaxRepos)
+	l.MaxStreams = pick(l.MaxStreams, d.MaxStreams)
+	l.MaxStreamsPerClient = pick(l.MaxStreamsPerClient, d.MaxStreamsPerClient)
+	l.TickerKeep = pick(l.TickerKeep, d.TickerKeep)
+	if l.AgentRate <= 0 {
+		l.AgentRate = d.AgentRate
+	}
+	l.AgentBurst = pick(l.AgentBurst, d.AgentBurst)
+	l.JoinPerMinute = pick(l.JoinPerMinute, d.JoinPerMinute)
+	l.JoinGlobalPerMinute = pick(l.JoinGlobalPerMinute, d.JoinGlobalPerMinute)
+	l.MaxPacks = pick(l.MaxPacks, d.MaxPacks)
+	l.WebhookFailuresPerMinute = pick(l.WebhookFailuresPerMinute, d.WebhookFailuresPerMinute)
+	return l
+}

@@ -1,0 +1,12 @@
+{
+  "token": "ghs_testinstallationtoken",
+  "expires_at": "2026-12-10T13:00:00Z",
+  "permissions": {
+    "checks": "read",
+    "contents": "read",
+    "metadata": "read",
+    "pull_requests": "read",
+    "statuses": "read"
+  },
+  "repository_selection": "selected"
+}

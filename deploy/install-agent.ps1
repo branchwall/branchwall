@@ -1,0 +1,319 @@
+<#
+.SYNOPSIS
+  Install branchwall-agent for the current Windows user. Never needs admin.
+
+.DESCRIPTION
+  Downloads branchwall-agent_windows_amd64.exe from the GitHub Releases of
+  branchwall/branchwall (or from -From), checks it against the release's
+  checksums.txt (SHA-256), installs it to
+  %LOCALAPPDATA%\Programs\branchwall\branchwall-agent.exe, adds that folder
+  to the user PATH and prints the join command.
+
+  Given a join code from the settings page (the first argument, or -Code),
+  it runs branchwall-agent join with it after installing, so the machine is
+  connected in one step. The code works once and expires after 30 minutes;
+  the agent's token is never shown. Served by a Branchwall server
+  (/install.ps1), the script knows that server's address: the server writes
+  it into the $ServedBy line below, the only line that differs from the
+  repo's copy, and the download then also comes from the server when it
+  serves agent releases (as -From). -Server and -From still win.
+
+  checksums.txt is signed by the release workflow (checksums.txt.sig,
+  Ed25519). After the SHA-256 check the script checks that signature against
+  the release key built into it ($ReleaseKey below, the same as
+  deploy/release-key.pub), using openssl.exe: from PATH, or the copy that
+  ships with Git for Windows. A signature is required for every source,
+  -From included; -NoRequireSignature is the only way to install without
+  one. A signature that is present and wrong always stops the install.
+  Without a usable openssl.exe: install Git for Windows (or OpenSSL 3), or
+  check the files by hand (docs/releasing.md) and pass -NoRequireSignature.
+  The signed checksums.txt names its release ("# version: vX.Y.Z"), which
+  must match -Version when given.
+
+  -From should be an https:// URL. A plain http:// one works, with a
+  warning: the signature check still catches a changed binary.
+
+  Where the binary comes from, in order:
+    1. -From <url>               no GitHub access needed; fetches <url>/<asset>,
+                                 <url>/checksums.txt and <url>/checksums.txt.sig
+                                 (a mirror, or a Branchwall server that
+                                 serves the release files)
+    2. $env:GH_TOKEN / GITHUB_TOKEN   sent as an Authorization header to the
+                                 GitHub API (for a private fork, or to avoid
+                                 GitHub's rate limit on shared addresses)
+    3. gh CLI, if installed and logged in (gh auth login)
+    4. GitHub Releases, anonymously (the usual case)
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File install-agent.ps1
+.EXAMPLE
+  $env:GH_TOKEN = "github_pat_..."; .\install-agent.ps1 -Version v0.3.0 -Server https://branchwall.example -Token bw_...
+.EXAMPLE
+  .\install-agent.ps1 -From https://branchwall.example/download
+.EXAMPLE
+  # straight from a Branchwall server, in one line, joining with a code (it never prompts)
+  & ([scriptblock]::Create((irm https://branchwall.example/install.ps1))) BWJ-XXXX-XXXX-XXXX
+.EXAMPLE
+  # remove: runs branchwall-agent leave, deletes the binary, takes the folder off PATH
+  .\install-agent.ps1 -Uninstall
+#>
+[CmdletBinding(PositionalBinding = $false)]
+param(
+  [Parameter(Position = 0)]
+  [string]$Code = "",
+  [string]$Version = "",
+  [string]$Dir = (Join-Path $env:LOCALAPPDATA "Programs\branchwall"),
+  [string]$From = "",
+  [string]$Server = "<server-url>",
+  [string]$Token = "<token>",
+  [switch]$Uninstall,
+  [switch]$RequireSignature,
+  [switch]$NoRequireSignature
+)
+
+$ErrorActionPreference = "Stop"
+$ServedBy = ''; $ServedDist = ''  # filled in by the server that serves this script
+$ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is very slow with the progress bar
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+$Repo = "branchwall/branchwall"
+$Api = "https://api.github.com/repos/$Repo"
+# Ed25519 public key that signs checksums.txt: deploy/release-key.pub.
+$ReleaseKey = "Pv4gMkEXK5aKo05q313k5J+sFwHKNKIz7rCg2ndthzk="
+
+# throw, not exit: run from a scriptblock (the one-line install), exit would
+# close the user's PowerShell window. Run with -File, it still exits 1.
+function Fail($msg) { Write-Host "install-agent: $msg" -ForegroundColor Red; throw "install-agent: $msg" }
+
+if ($Uninstall) {
+  $dest = Join-Path $Dir "branchwall-agent.exe"
+  if (Test-Path $dest) {
+    & $dest leave
+    if ($LASTEXITCODE -ne 0) { Write-Host "note: leave reported a problem (see above); removing the binary anyway" }
+    Remove-Item -Force $dest
+    # Left by branchwall-agent update (the old binary, and a failed download).
+    Remove-Item -Force -ErrorAction SilentlyContinue "$dest.previous", (Join-Path $Dir "branchwall-agent.new.exe")
+    Write-Host "removed $dest"
+  } else {
+    Write-Host "no branchwall-agent.exe in $Dir (use -Dir if you installed it elsewhere)"
+  }
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if ($userPath -and (($userPath -split ";") -contains $Dir)) {
+    [Environment]::SetEnvironmentVariable("Path", (($userPath -split ";") | Where-Object { $_ -and $_ -ne $Dir }) -join ";", "User")
+    Write-Host "removed $Dir from your user PATH"
+  }
+  return
+}
+
+# Served by a Branchwall server: join that server, and download from it
+# when it serves agent releases. -Server and -From still win.
+if ($ServedBy) {
+  if ($Server -eq "<server-url>") { $Server = $ServedBy }
+  if (-not $From -and $ServedDist -eq "1") {
+    $From = "$ServedBy/api/v1/agent/download/" + $(if ($Version) { $Version } else { "latest" })
+  }
+}
+if ($Code) {
+  if ($Code -notmatch '^[A-Za-z0-9-]+$') { Fail "that does not look like a join code: $Code" }
+  if ($Server -eq "<server-url>") { Fail "a join code needs the server's address: add -Server https://<your-server>" }
+}
+
+if ($From) {
+  if ($From -match '^http://') {
+    Write-Host "warning: -From $From is plain http: anyone on the way can see and change the download. The release signature is still checked, so a changed binary is refused." -ForegroundColor Yellow
+  } elseif ($From -notmatch '^https://') {
+    Fail "-From needs an https:// (or http://) URL"
+  }
+}
+
+# ---------------------------------------------------------------- platform
+$arch = $env:PROCESSOR_ARCHITEW6432
+if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+switch ($arch) {
+  "AMD64" { $goarch = "amd64" }
+  "ARM64" { $goarch = "amd64"; Write-Host "note: no native arm64 build yet; using amd64 (runs under emulation)." }
+  default { Fail "unsupported CPU $arch" }
+}
+$Asset = "branchwall-agent_windows_$goarch.exe"
+Write-Host "platform: windows/$goarch"
+
+$Tmp = Join-Path ([IO.Path]::GetTempPath()) ("branchwall-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $Tmp | Out-Null
+$BinTmp = Join-Path $Tmp $Asset
+$SumTmp = Join-Path $Tmp "checksums.txt"
+$SigTmp = Join-Path $Tmp "checksums.txt.sig"
+# Required for every source unless -NoRequireSignature (-RequireSignature
+# is the default, kept for old command lines).
+$sigRequired = -not $NoRequireSignature
+
+try {
+  # ---------------------------------------------------------------- download
+  $ghToken = if ($env:GH_TOKEN) { $env:GH_TOKEN } elseif ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { "" }
+  $ghOk = $false
+  if (Get-Command gh -ErrorAction SilentlyContinue) {
+    # Windows PowerShell turns native stderr into errors; don't let that stop us.
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    try { & gh auth status *> $null; $ghOk = ($LASTEXITCODE -eq 0) } catch { $ghOk = $false }
+    $ErrorActionPreference = $eap
+  }
+
+  if ($From) {
+    $base = $From.TrimEnd("/")
+    Write-Host "downloading from $base"
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$Asset" -OutFile $BinTmp
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile $SumTmp
+    try { Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt.sig" -OutFile $SigTmp }
+    catch { Remove-Item -Force $SigTmp -ErrorAction SilentlyContinue }
+  }
+  elseif ($ghToken) {
+    Write-Host "downloading from GitHub with GH_TOKEN"
+    $h = @{ Authorization = "Bearer $ghToken"; Accept = "application/vnd.github+json"; "User-Agent" = "branchwall-install" }
+    $rel = if ($Version) { "$Api/releases/tags/$Version" } else { "$Api/releases/latest" }
+    try { $release = Invoke-RestMethod -Uri $rel -Headers $h } catch { Fail "could not read the release from GitHub (check the token can read $Repo): $_" }
+    $a = $release.assets | Where-Object { $_.name -eq $Asset } | Select-Object -First 1
+    $s = $release.assets | Where-Object { $_.name -eq "checksums.txt" } | Select-Object -First 1
+    if (-not $a) { Fail "the release has no $Asset" }
+    if (-not $s) { Fail "the release has no checksums.txt" }
+    $h.Accept = "application/octet-stream"
+    # The API answers with a redirect to signed storage; Invoke-WebRequest
+    # does not resend Authorization to the other host.
+    Invoke-WebRequest -UseBasicParsing -Uri $a.url -Headers $h -OutFile $BinTmp
+    Invoke-WebRequest -UseBasicParsing -Uri $s.url -Headers $h -OutFile $SumTmp
+    $g = $release.assets | Where-Object { $_.name -eq "checksums.txt.sig" } | Select-Object -First 1
+    if ($g) { Invoke-WebRequest -UseBasicParsing -Uri $g.url -Headers $h -OutFile $SigTmp }
+  }
+  elseif ($ghOk) {
+    Write-Host "downloading from GitHub with the gh CLI"
+    $ghArgs = @("release", "download")
+    if ($Version) { $ghArgs += $Version }
+    $ghArgs += @("--repo", $Repo, "--dir", $Tmp, "--pattern", $Asset, "--pattern", "checksums.txt")
+    & gh @ghArgs
+    if ($LASTEXITCODE -ne 0) { Fail "gh release download failed" }
+    # Separately, so a release without a signature gets the clear message below.
+    $ghArgs = @("release", "download")
+    if ($Version) { $ghArgs += $Version }
+    $ghArgs += @("--repo", $Repo, "--dir", $Tmp, "--pattern", "checksums.txt.sig")
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    try { & gh @ghArgs *> $null } catch { }
+    $ErrorActionPreference = $eap
+  }
+  else {
+    Write-Host "downloading from GitHub Releases"
+    $base = if ($Version) { "https://github.com/$Repo/releases/download/$Version" } else { "https://github.com/$Repo/releases/latest/download" }
+    try {
+      Invoke-WebRequest -UseBasicParsing -Uri "$base/$Asset" -OutFile $BinTmp
+      Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile $SumTmp
+    } catch {
+      Fail "download from GitHub failed. Check the network and the version (-Version), or use -From <url> to download from your Branchwall server. A private fork needs `$env:GH_TOKEN (a token that can read it) or 'gh auth login'."
+    }
+    try { Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt.sig" -OutFile $SigTmp }
+    catch { Remove-Item -Force $SigTmp -ErrorAction SilentlyContinue }
+  }
+
+  # ---------------------------------------------------------------- verify
+  $want = $null
+  foreach ($line in Get-Content $SumTmp) {
+    $parts = $line.Trim() -split "\s+", 2
+    if ($parts.Count -eq 2 -and $parts[1].TrimStart("*") -eq $Asset) { $want = $parts[0].ToLowerInvariant(); break }
+  }
+  if (-not $want) { Fail "checksums.txt has no entry for $Asset" }
+  $got = (Get-FileHash -Algorithm SHA256 -Path $BinTmp).Hash.ToLowerInvariant()
+  if ($want -ne $got) { Fail "checksum mismatch for $Asset (want $want, got $got); not installing" }
+  Write-Host "checksum ok"
+
+  # ---------------------------------------------------------------- signature
+  # Run openssl with arguments; true if it exits 0. Native stderr must not
+  # become a terminating error under Windows PowerShell.
+  function Invoke-OpenSsl($exe, [string[]]$opensslArgs) {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    try { & $exe @opensslArgs *> $null; return ($LASTEXITCODE -eq 0) } catch { return $false }
+    finally { $ErrorActionPreference = $eap }
+  }
+  # An Ed25519 public key in PEM: a fixed 12-byte DER prefix (16 base64
+  # characters, so the strings join) and the 32-byte key.
+  function Write-Pem($path, $keyB64) {
+    [IO.File]::WriteAllText($path, "-----BEGIN PUBLIC KEY-----`nMCowBQYDK2VwAyEA$keyB64`n-----END PUBLIC KEY-----`n", [Text.Encoding]::ASCII)
+  }
+  # Can this openssl check Ed25519 over raw input? Tried on RFC 8032's test
+  # vector 2 (message 0x72), so a failure on checksums.txt means a bad signature.
+  function Test-OpenSsl($exe) {
+    $pem = Join-Path $Tmp "probe.pem"; $msg = Join-Path $Tmp "probe.msg"; $sig = Join-Path $Tmp "probe.sig"
+    Write-Pem $pem "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="
+    [IO.File]::WriteAllBytes($msg, [byte[]]@(0x72))
+    [IO.File]::WriteAllBytes($sig, [Convert]::FromBase64String("kqAJqfDUyrhyDoILX2QlQKKye1QWUD+Ps3YiI+vbadoIWsHkPhWZbkWPNhPQ8R2MOHsurrQwKu6wDSkWErsMAA=="))
+    return (Invoke-OpenSsl $exe @("pkeyutl", "-verify", "-pubin", "-inkey", $pem, "-rawin", "-in", $msg, "-sigfile", $sig))
+  }
+  $openssl = $null
+  $candidates = @()
+  $onPath = Get-Command openssl -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($onPath) { $candidates += $onPath.Source }
+  foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA "Programs"))) {
+    if ($root) { $candidates += @((Join-Path $root "Git\usr\bin\openssl.exe"), (Join-Path $root "Git\mingw64\bin\openssl.exe")) }
+  }
+  foreach ($c in $candidates) {
+    if ((Test-Path $c) -and (Test-OpenSsl $c)) { $openssl = $c; break }
+  }
+
+  if (Test-Path $SigTmp) {
+    if ($openssl) {
+      $pem = Join-Path $Tmp "release-key.pem"; $sigBin = Join-Path $Tmp "checksums.sig.bin"
+      Write-Pem $pem $ReleaseKey
+      try { [IO.File]::WriteAllBytes($sigBin, [Convert]::FromBase64String((Get-Content -Raw $SigTmp).Trim())) }
+      catch { Fail "checksums.txt.sig is not valid base64; not installing" }
+      if (-not (Invoke-OpenSsl $openssl @("pkeyutl", "-verify", "-pubin", "-inkey", $pem, "-rawin", "-in", $SumTmp, "-sigfile", $sigBin))) {
+        Fail "SIGNATURE CHECK FAILED: checksums.txt is not signed by the Branchwall release key; not installing"
+      }
+      Write-Host "signature ok (checksums.txt is signed by the release key)"
+    }
+    elseif ($sigRequired) {
+      Fail "cannot check checksums.txt.sig: no openssl.exe with Ed25519 support found. Install Git for Windows (it includes one) or OpenSSL 3 and run this again, or check the download by hand (docs/releasing.md) and pass -NoRequireSignature."
+    }
+    else { Write-Host "warning: signature NOT checked (no openssl.exe with Ed25519 support); SHA-256 only" -ForegroundColor Yellow }
+  }
+  elseif ($sigRequired) {
+    Fail "the release has no checksums.txt.sig, and a signature is required. Pass -NoRequireSignature to install with the SHA-256 check only."
+  }
+  else { Write-Host "note: no checksums.txt.sig to check; SHA-256 only" }
+
+  # The release checksums.txt names its version, under the signature.
+  $signedVer = @(Get-Content $SumTmp | Where-Object { $_ -like "# version: *" } | ForEach-Object { $_.Substring(11).Trim() })
+  if ($signedVer.Count -gt 1) { Fail "checksums.txt names more than one version; not installing" }
+  $signedVer = if ($signedVer.Count -eq 1) { $signedVer[0] } else { "" }
+  if ($Version -and ($signedVer.TrimStart("v") -ne $Version.TrimStart("v"))) {
+    $have = if ($signedVer) { $signedVer } else { "no version" }
+    Fail "asked for $Version, but checksums.txt is for $have; not installing"
+  }
+  if ($signedVer) { Write-Host "release: $signedVer" }
+
+  # ---------------------------------------------------------------- install
+  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+  $dest = Join-Path $Dir "branchwall-agent.exe"
+  try { Move-Item -Force -Path $BinTmp -Destination $dest }
+  catch { Fail "could not replace $dest (is branchwall-agent running? close its tray icon and retry): $_" }
+  Write-Host "installed $dest"
+
+  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  $onPath = ($userPath -split ";") -contains $Dir
+  if (-not $onPath) {
+    $new = if ($userPath) { "$userPath;$Dir" } else { $Dir }
+    [Environment]::SetEnvironmentVariable("Path", $new, "User")
+    $env:Path = "$env:Path;$Dir"
+    Write-Host "added $Dir to your user PATH (open a new terminal to pick it up)"
+  }
+
+  if ($Code) {
+    Write-Host "joining $Server"
+    & $dest join $Server --code $Code
+    if ($LASTEXITCODE -ne 0) { Fail "the agent is installed, but join failed (see above). Get a new code from the settings page and run: branchwall-agent join $Server --code <code>" }
+  } else {
+    Write-Host ""
+    Write-Host "Next, connect this machine (get a token from the settings page, People):"
+    Write-Host ""
+    Write-Host "  branchwall-agent join $Server --token $Token" -ForegroundColor Yellow
+    Write-Host ""
+  }
+  Write-Host "To remove it later: branchwall-agent leave, then delete $dest (or run this script with -Uninstall)."
+}
+finally {
+  Remove-Item -Recurse -Force -Path $Tmp -ErrorAction SilentlyContinue
+}

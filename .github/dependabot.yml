@@ -1,0 +1,44 @@
+# Dependabot opens pull requests for dependency updates. Security updates
+# (enabled in the repository settings) come as soon as an advisory exists;
+# the schedule below is for routine version updates, grouped to keep the
+# number of PRs small. Every PR runs CI like any other change.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned by commit SHA with the version in a comment;
+  # Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # deploy/Dockerfile's base images are pinned by digest, with the tag in the
+  # same FROM line; Dependabot refreshes the digest and moves golang's tag.
+  # A new golang tag must match the go line in go.mod (the image build stops
+  # otherwise), so update go.mod in the same pull request.
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: docker

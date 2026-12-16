@@ -1,0 +1,65 @@
+{
+  "total_count": 2,
+  "check_runs": [
+    {
+      "id": 17230712,
+      "head_sha": "d000002000000000000000000000000000000000",
+      "node_id": "CR_kwDO",
+      "external_id": "",
+      "url": "",
+      "html_url": "",
+      "details_url": "",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-07T16:01:00Z",
+      "completed_at": "2026-12-07T16:05:00Z",
+      "output": {
+        "title": null,
+        "summary": null,
+        "text": null,
+        "annotations_count": 0,
+        "annotations_url": ""
+      },
+      "name": "build",
+      "check_suite": {
+        "id": 7001
+      },
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      },
+      "pull_requests": []
+    },
+    {
+      "id": 628575795,
+      "head_sha": "d000002000000000000000000000000000000000",
+      "node_id": "CR_kwDO",
+      "external_id": "",
+      "url": "",
+      "html_url": "",
+      "details_url": "",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-07T16:01:00Z",
+      "completed_at": "2026-12-07T16:01:00Z",
+      "output": {
+        "title": null,
+        "summary": null,
+        "text": null,
+        "annotations_count": 0,
+        "annotations_url": ""
+      },
+      "name": "lint",
+      "check_suite": {
+        "id": 7001
+      },
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      },
+      "pull_requests": []
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "id": "christmas",
+  "name": "Christmas",
+  "author": "Branchwall",
+  "description": "Pipeworks in the snow: snowy roofs, twinkling lights, wreaths, a Santa-hatted snowman and falling snow.",
+  "scene": {
+    "pipes": {
+      "weather": "snow",
+      "station": {
+        "sheet": "scene-pipes.png",
+        "at": [
+          0,
+          0
+        ],
+        "cell": [
+          34,
+          48
+        ],
+        "frames": 20,
+        "fps": 7,
+        "origin": [
+          2,
+          47
+        ]
+      },
+      "snowman": {
+        "sheet": "scene-pipes.png",
+        "at": [
+          0,
+          48
+        ],
+        "cell": [
+          23,
+          31
+        ],
+        "origin": [
+          0,
+          30
+        ]
+      },
+      "birdhouse": {
+        "sheet": "scene-pipes.png",
+        "at": [
+          0,
+          79
+        ],
+        "cell": [
+          20,
+          19
+        ],
+        "origin": [
+          0,
+          18
+        ]
+      },
+      "rocket": {
+        "sheet": "scene-pipes.png",
+        "at": [
+          0,
+          98
+        ],
+        "cell": [
+          21,
+          23
+        ],
+        "origin": [
+          0,
+          22
+        ]
+      },
+      "edge": {
+        "sheet": "scene-pipes.png",
+        "at": [
+          0,
+          121
+        ],
+        "cell": [
+          192,
+          8
+        ],
+        "origin": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

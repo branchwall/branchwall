@@ -1,0 +1,32 @@
+[
+  {
+    "name": "v1.2.0",
+    "zipball_url": "https://api.github.com/repos/acme/widgets/zipball/refs/tags/v1.2.0",
+    "tarball_url": "https://api.github.com/repos/acme/widgets/tarball/refs/tags/v1.2.0",
+    "commit": {
+      "sha": "c000007000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/c000007000000000000000000000000000000000"
+    },
+    "node_id": "REF_kwDOv1.2.0"
+  },
+  {
+    "name": "v1.1.0",
+    "zipball_url": "https://api.github.com/repos/acme/widgets/zipball/refs/tags/v1.1.0",
+    "tarball_url": "https://api.github.com/repos/acme/widgets/tarball/refs/tags/v1.1.0",
+    "commit": {
+      "sha": "c000002000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/c000002000000000000000000000000000000000"
+    },
+    "node_id": "REF_kwDOv1.1.0"
+  },
+  {
+    "name": "v0.9.0",
+    "zipball_url": "https://api.github.com/repos/acme/widgets/zipball/refs/tags/v0.9.0",
+    "tarball_url": "https://api.github.com/repos/acme/widgets/tarball/refs/tags/v0.9.0",
+    "commit": {
+      "sha": "0ffffff000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/0ffffff000000000000000000000000000000000"
+    },
+    "node_id": "REF_kwDOv0.9.0"
+  }
+]

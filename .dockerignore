@@ -1,0 +1,21 @@
+# Keep the build context small: the image only needs go.mod, go.sum and the Go
+# and web sources.
+.git
+.github
+.scratch-*
+**/node_modules
+bin
+dist
+data
+docs
+deploy
+!deploy/embed.go
+!deploy/install-agent.sh
+!deploy/install-agent.ps1
+web/settings/shots
+*.md
+*.log
+.env
+*.pem
+.DS_Store
+Thumbs.db

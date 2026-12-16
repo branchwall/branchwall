@@ -1,0 +1,6 @@
+{
+  "zen": "Keep it logically awesome.",
+  "hook_id": 470001,
+  "hook": {"type": "App", "id": 470001, "name": "web", "active": true, "events": ["check_run", "push"], "config": {"content_type": "json", "insecure_ssl": "0", "url": "https://branchwall.example.com/github/webhook"}, "app_id": 77},
+  "sender": {"login": "acme-admin", "id": 2001, "type": "User"}
+}

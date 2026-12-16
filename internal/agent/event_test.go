@@ -1,0 +1,137 @@
+package agent
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/branchwall/branchwall/pkg/protocol"
+)
+
+func testEnv(goos, home string, gi GitInfo, isRepo bool, env map[string]string) Env {
+	return Env{
+		GOOS:    goos,
+		Home:    home,
+		Getenv:  func(k string) string { return env[k] },
+		ReadGit: func(string) (GitInfo, bool) { return gi, isRepo },
+		Now:     func() time.Time { return time.Date(2026, 12, 10, 14, 32, 5, 0, time.UTC) },
+	}
+}
+
+var testCfg = &Config{Salt: strings.Repeat("ab", 32), Repos: []string{"github.com/acme/storefront"}}
+
+func TestMapKind(t *testing.T) {
+	cases := []struct {
+		event, ntype, agent string
+		want                protocol.Kind
+		ok                  bool
+	}{
+		{"SessionStart", "", "", protocol.KindSessionStart, true},
+		{"UserPromptSubmit", "", "", protocol.KindPrompt, true},
+		{"PreToolUse", "", "", protocol.KindTool, true},
+		{"PostToolUse", "", "", protocol.KindTool, true},
+		{"PostToolUseFailure", "", "", protocol.KindTool, true},
+		{"PermissionRequest", "", "", protocol.KindPermission, true},
+		{"Notification", "permission_prompt", "", protocol.KindPermission, true},
+		{"Notification", "idle_prompt", "", protocol.KindStop, true},
+		{"Notification", "auth_success", "", "", false},
+		{"Notification", "", "", "", false},
+		{"Stop", "", "", protocol.KindStop, true},
+		{"StopFailure", "", "", protocol.KindStop, true},
+		{"SubagentStart", "", "Explore", protocol.KindSubagentStart, true},
+		{"SubagentStop", "", "Explore", protocol.KindSubagentStop, true},
+		{"SubagentStop", "", "", "", false},
+		{"SessionEnd", "", "", protocol.KindSessionEnd, true},
+		{"PreCompact", "", "", "", false},
+		{"", "", "", "", false},
+	}
+	for _, c := range cases {
+		k, ok := MapKind(c.event, &HookInput{NotificationType: c.ntype, AgentType: c.agent})
+		if k != c.want || ok != c.ok {
+			t.Errorf("%s/%s: got %q %v", c.event, c.ntype, k, ok)
+		}
+	}
+}
+
+func TestBuildEventRepoOnList(t *testing.T) {
+	in := &HookInput{SessionID: "abc123", Cwd: "/home/alex/code/frontend"}
+	env := testEnv("linux", "/home/alex", GitInfo{Origin: "git@github.com:Acme/Storefront.git", Branch: "feat/product-list"}, true,
+		map[string]string{"SSH_CONNECTION": "1.2.3.4 5 6.7.8.9 22"})
+	e, ok := BuildEvent("PreToolUse", in, testCfg, env)
+	if !ok {
+		t.Fatal("dropped")
+	}
+	want := protocol.Event{
+		Session: SessionHash(testCfg.Salt, "abc123"), Kind: protocol.KindTool,
+		Repo: "github.com/acme/storefront", Branch: "feat/product-list",
+		Agent: protocol.AgentClaudeCode, OS: protocol.OSLinux, Remote: true, At: env.Now(),
+	}
+	if e != want {
+		t.Fatalf("got %+v\nwant %+v", e, want)
+	}
+	if len(e.Session) != 64 || e.Session == SessionHash("other", "abc123") {
+		t.Fatal("session hash must depend on the salt")
+	}
+}
+
+func TestBuildEventFolderFallbacks(t *testing.T) {
+	cases := []struct {
+		name, goos, home, cwd string
+		gi                    GitInfo
+		isRepo                bool
+		wantFolder, wantBr    string
+		wantOS                protocol.OS
+	}{
+		{"repo not on list", "linux", "/home/a", "/home/a/work/secret-project", GitInfo{Origin: "https://github.com/acme/secret.git", Branch: "main"}, true, "secret-project", "main", protocol.OSLinux},
+		{"not a repo", "darwin", "/Users/a", "/Users/a/notes", GitInfo{}, false, "notes", "", protocol.OSMacOS},
+		{"home dir", "linux", "/home/a", "/home/a/", GitInfo{}, false, "~", "", protocol.OSLinux},
+		{"windows path", "windows", `C:\Users\a`, `C:\Users\a\Projects\Thing`, GitInfo{}, false, "Thing", "", protocol.OSWindows},
+		{"windows home", "windows", `C:\Users\a`, `c:\users\A\`, GitInfo{}, false, "~", "", protocol.OSWindows},
+		{"control chars", "linux", "/h", "/tmp/bad\x01name", GitInfo{}, false, "bad_name", "", protocol.OSLinux},
+		{"long name", "linux", "/h", "/tmp/" + strings.Repeat("é", 100), GitInfo{}, false, strings.Repeat("é", 64), "", protocol.OSLinux},
+		{"root", "linux", "/h", "/", GitInfo{}, false, "", "", protocol.OSLinux},
+		{"bad branch dropped", "linux", "/h", "/x/y", GitInfo{Branch: "has space"}, true, "y", "", protocol.OSLinux},
+	}
+	for _, c := range cases {
+		e, ok := BuildEvent("Stop", &HookInput{SessionID: "s", Cwd: c.cwd}, testCfg, testEnv(c.goos, c.home, c.gi, c.isRepo, nil))
+		if !ok {
+			t.Errorf("%s: dropped", c.name)
+			continue
+		}
+		if e.Repo != "" || e.Folder != c.wantFolder || e.Branch != c.wantBr || e.OS != c.wantOS || e.Remote {
+			t.Errorf("%s: got %+v", c.name, e)
+		}
+		if err := e.Validate(); err != nil {
+			t.Errorf("%s: invalid: %v", c.name, err)
+		}
+	}
+	// SSH_TTY alone also means remote.
+	e, _ := BuildEvent("Stop", &HookInput{SessionID: "s"}, testCfg, testEnv("linux", "", GitInfo{}, false, map[string]string{"SSH_TTY": "/dev/pts/1"}))
+	if !e.Remote {
+		t.Fatal("SSH_TTY")
+	}
+	// No session id: dropped.
+	if _, ok := BuildEvent("Stop", &HookInput{}, testCfg, testEnv("linux", "", GitInfo{}, false, nil)); ok {
+		t.Fatal("no session id must drop")
+	}
+}
+
+func TestDecodeHookInput(t *testing.T) {
+	full := `{"session_id":"s1","transcript_path":"/x/t.jsonl","cwd":"/w","hook_event_name":"Notification",
+	  "tool_input":{"a":[1,{"b":"c"}]},"message":"Claude needs your permission","notification_type":"permission_prompt","agent_type":"Explore"}`
+	in, err := decodeHookInput([]byte(full))
+	if err != nil || *in != (HookInput{"s1", "/w", "Notification", "permission_prompt", "Explore", "/x/t.jsonl", ""}) {
+		t.Fatalf("%+v %v", in, err)
+	}
+	// Truncated input: fields before the cut survive.
+	trunc := `{"session_id":"s2","cwd":"/w","hook_event_name":"PostToolUse","tool_response":{"output":"` + strings.Repeat("x", 100)
+	in, err = decodeHookInput([]byte(trunc))
+	if err != nil || in.SessionID != "s2" || in.Cwd != "/w" {
+		t.Fatalf("truncated: %+v %v", in, err)
+	}
+	for _, bad := range []string{"", "[]", "nonsense", `{"cwd":"/w"}`, `{"session_id":5}`} {
+		if _, err := decodeHookInput([]byte(bad)); err == nil {
+			t.Errorf("%q: want error", bad)
+		}
+	}
+}

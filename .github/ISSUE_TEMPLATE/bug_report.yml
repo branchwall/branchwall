@@ -1,0 +1,79 @@
+name: Bug report
+description: Something in the server, the agent, the TV page or the install scripts does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to the private route in [SECURITY.md](https://github.com/branchwall/branchwall/blob/main/SECURITY.md), not here.
+
+        **This issue is public.** Don't paste tokens (`bw_…`), join codes (`BWJ-…`), the admin password, webhook secrets or private repo names. Replace them with something like `<token>` or `owner/private-repo`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+  - type: input
+    id: server-version
+    attributes:
+      label: Server version
+      description: The output of `branchwall-server version`, or the image tag if you use Docker.
+      placeholder: v0.1.0
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version
+      description: The `Version:` line of `branchwall-agent status`, if the agent is involved. (The lines above it hold your server address and name; leave those out.)
+      placeholder: v0.1.0 (linux/amd64, official, commit 3f9c2a1b7d0e)
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      description: Where the problem happens.
+      multiple: true
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Docker
+        - Other (say below)
+  - type: dropdown
+    id: tool
+    attributes:
+      label: AI tool
+      description: Which tool the session runs in, if the problem is about sessions or workers.
+      multiple: true
+      options:
+        - Claude Code
+        - Codex CLI
+        - GitHub Copilot CLI
+        - Not related to a tool
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - TV page
+        - Settings page
+        - Server
+        - Agent
+        - Install scripts
+        - GitHub sync
+        - Art packs
+        - Docs
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots
+      description: Server log lines, `branchwall-agent log` output, or a screenshot of the TV. Check them for tokens, codes and private names first.
+      render: text

@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Branchwall settings</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -0.5 7 7' shape-rendering='crispEdges'%3E%3Crect x='2' y='0' width='3' height='1' fill='%23ffd84a'/%3E%3Crect x='1' y='1' width='5' height='1' fill='%23ffd84a'/%3E%3Crect x='0' y='2' width='7' height='1' fill='%23c7a83a'/%3E%3Crect x='1' y='3' width='5' height='1' fill='%232e2739'/%3E%3Crect x='2' y='3' width='1' height='1' fill='%23fff3cf'/%3E%3Crect x='4' y='3' width='1' height='1' fill='%23fff3cf'/%3E%3Crect x='1' y='4' width='5' height='2' fill='%2397a4bb'/%3E%3Crect x='1' y='5' width='5' height='1' fill='%23f4f8e0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 -0.5 7 7" aria-hidden="true" shape-rendering="crispEdges">
+      <rect x="2" y="0" width="3" height="1" fill="#ffd84a"/><rect x="1" y="1" width="5" height="1" fill="#ffd84a"/><rect x="0" y="2" width="7" height="1" fill="#c7a83a"/>
+      <rect x="1" y="3" width="5" height="1" fill="#2e2739"/><rect x="2" y="3" width="1" height="1" fill="#fff3cf"/><rect x="4" y="3" width="1" height="1" fill="#fff3cf"/><rect x="1" y="4" width="5" height="2" fill="#97a4bb"/><rect x="1" y="5" width="5" height="1" fill="#f4f8e0"/>
+    </svg>
+    <span class="brand-name">BRANCHWALL</span>
+    <span class="brand-sub">settings</span>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Settings sections" hidden>
+    <a href="#repos" data-tab="repos">Repos</a>
+    <a href="#people" data-tab="people">People</a>
+    <a href="#display" data-tab="display">Display</a>
+    <a href="#packs" data-tab="packs">Packs</a>
+    <a href="#privacy" data-tab="privacy">Privacy</a>
+    <a href="#updates" data-tab="updates">Updates</a>
+    <a href="#status" data-tab="status">Status</a>
+  </nav>
+  <span class="whoami" id="whoami" hidden></span>
+  <button type="button" class="btn ghost small" id="signout" hidden>Sign out</button>
+</header>
+
+<main id="main" tabindex="-1">
+  <p class="warn server-update" id="server-update" role="status" hidden></p>
+
+  <!-- ============================================================ sign-in -->
+  <section id="view-signin" class="view narrow" hidden aria-labelledby="signin-h">
+    <div class="card">
+      <h1 id="signin-h">Sign in</h1>
+      <p class="muted" id="signin-hint">Use the admin password set on the server.</p>
+      <div id="signin-sso" hidden>
+        <p class="error" id="signin-sso-error" role="alert" hidden></p>
+        <a class="btn primary" id="signin-sso-btn" href="#">Sign in</a>
+      </div>
+      <form id="signin-form" novalidate>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p class="error" id="signin-error" role="alert" hidden></p>
+        <button type="submit" class="btn primary" id="signin-btn">Sign in</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============================================================ repos -->
+  <section id="view-repos" class="view" hidden aria-labelledby="repos-h">
+    <div class="view-head">
+      <h1 id="repos-h">Repos</h1>
+      <p class="muted">One lane per repo on the TV, top to bottom in this order. Drag a row or use the arrows to reorder.</p>
+    </div>
+
+    <form id="repo-add" class="card add-row" novalidate>
+      <div class="field grow">
+        <label for="repo-input">Add a repo</label>
+        <input id="repo-input" type="text" autocomplete="off" spellcheck="false" placeholder="owner/name, https://github.com/owner/name or git@github.com:owner/name.git" aria-describedby="repo-add-error">
+      </div>
+      <button type="submit" class="btn">Add</button>
+      <p class="error full" id="repo-add-error" role="alert" hidden></p>
+    </form>
+
+    <div class="card">
+      <div class="list-head repo-grid" aria-hidden="true">
+        <span></span><span>Repo</span><span>Nickname on the TV</span><span>Trunk override</span><span>Branches shown</span><span></span>
+      </div>
+      <ol id="repo-list" class="repo-list" aria-label="Repos in lane order"></ol>
+      <p id="repo-empty" class="empty" hidden>No repos yet. Sessions in other folders go to the odd-jobs corner.</p>
+    </div>
+
+    <div class="savebar">
+      <span class="dirty" id="repos-dirty" hidden>Unsaved changes</span>
+      <button type="button" class="btn ghost" id="repos-revert" disabled>Revert</button>
+      <button type="button" class="btn primary" id="repos-save" disabled>Save repos</button>
+    </div>
+  </section>
+
+  <!-- ============================================================ people -->
+  <section id="view-people" class="view" hidden aria-labelledby="people-h">
+    <div class="view-head">
+      <h1 id="people-h">People</h1>
+      <p class="muted">Each person gets a helmet colour and one token per machine that runs the agent.</p>
+    </div>
+
+    <details class="card" id="person-add-box">
+      <summary>Add a person</summary>
+      <form id="person-add" class="grid-form" novalidate>
+        <div class="field">
+          <label for="new-name">Name</label>
+          <input id="new-name" type="text" autocomplete="off" maxlength="40" required>
+        </div>
+        <div class="field">
+          <label for="new-id">Id</label>
+          <input id="new-id" type="text" autocomplete="off" spellcheck="false" maxlength="32" pattern="[a-z0-9\-]{1,32}" aria-describedby="new-id-hint" required>
+          <span class="hint" id="new-id-hint">Lowercase letters, digits and dashes. Can't be changed later.</span>
+        </div>
+        <div class="field full">
+          <span class="label" id="new-color-label">Helmet colour</span>
+          <div class="colour-pick" data-for="new-color"></div>
+        </div>
+        <p class="error full" id="person-add-error" role="alert" hidden></p>
+        <div class="full"><button type="submit" class="btn primary">Add person</button></div>
+      </form>
+    </details>
+
+    <div id="people-list" class="people"></div>
+    <p id="people-empty" class="empty card" hidden>Nobody yet. Add a person, then create a token for each machine they use.</p>
+  </section>
+
+  <!-- ============================================================ display -->
+  <section id="view-display" class="view" hidden aria-labelledby="display-h">
+    <div class="view-head">
+      <h1 id="display-h">Display</h1>
+      <p class="muted">How the TV draws the scene. Changes reach the TV as soon as you save.</p>
+    </div>
+    <nav class="subnav" aria-label="Display sections">
+      <a href="#display/scene" data-sub="scene">Scene</a>
+      <a href="#display/workers" data-sub="workers">Workers</a>
+      <a href="#display/lanes" data-sub="lanes">Lanes</a>
+      <a href="#display/screen" data-sub="screen">Screen</a>
+      <a href="#display/animations" data-sub="animations">Animations</a>
+    </nav>
+    <form id="display-form" novalidate>
+      <fieldset class="card" data-sub="scene">
+        <legend>Scene style</legend>
+        <div class="styles">
+          <label class="style-opt">
+            <input type="radio" name="style" value="pipes">
+            <img src="img/pipes.png" width="384" height="216" alt="">
+            <span class="style-name">Pipes</span>
+            <span class="hint">pump houses, copper pipes and flanges</span>
+          </label>
+          <label class="style-opt">
+            <input type="radio" name="style" value="rail">
+            <img src="img/rail.png" width="384" height="216" alt="">
+            <span class="style-name">Railway</span>
+            <span class="hint">stations, branch lines and trains for releases</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="scene">
+        <legend>Scene</legend>
+        <div class="field">
+          <label for="scene">Scenery</label>
+          <select id="scene" name="scene"><option value="">Built-in</option></select>
+          <span class="hint" id="scene-hint">Replace the stations, odd-job props and ground with an art pack's drawings. Upload packs on the <a href="#packs">Packs</a> tab.</span>
+        </div>
+        <div class="field">
+          <label for="snow">Snow</label>
+          <select id="snow" name="snow">
+            <option value="">Automatic: when the scene pack has snow</option>
+            <option value="on">On: snow falls and settles on everything, with any scene</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="workers">
+        <legend>Workers</legend>
+        <p class="hint">Pick the worker each AI tool's sessions appear as. Each preview shows every action. A person, or one of their machines, can override this on the People page.</p>
+        <div id="workers-by-agent"><p class="muted">Loading the previews…</p></div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="workers">
+        <legend>Names and sleep</legend>
+        <label class="switch">
+          <input type="checkbox" name="chat_names" role="switch">
+          <span class="track" aria-hidden="true"></span>
+          <span><span class="switch-label">Name workers from chat titles</span>
+          <span class="hint">A chat titled 'Fix login [Bret]' shows its worker as Bret. Only the name in brackets leaves the machine.</span></span>
+        </label>
+        <div class="field">
+          <label for="sleep-at">When a chat goes to sleep (30 minutes without activity)</label>
+          <select id="sleep-at" name="sleep_at">
+            <option value="">Its worker sleeps where it is, on the branch</option>
+            <option value="home">Its worker walks back to the station, and walks out again when the chat wakes</option>
+          </select>
+        </div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="lanes">
+        <legend>Lanes</legend>
+        <label class="switch">
+          <input type="checkbox" name="nicks" role="switch">
+          <span class="track" aria-hidden="true"></span>
+          <span><span class="switch-label">Nicknames</span>
+          <span class="hint">show each repo's nickname instead of its name</span></span>
+        </label>
+        <div class="field">
+          <label for="branch-label">Branch names</label>
+          <select id="branch-label" name="branch_label">
+            <option value="">Above the pipe, at its start</option>
+            <option value="end">At the end, right of the tip (after the worker's name)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="idle-text">Note on a branch with no session</label>
+          <select id="idle-text" name="idle_text">
+            <option value="">"no session 2d"</option>
+            <option value="time">"2d": just how long</option>
+            <option value="none">Nothing (the cone or buffer stop still shows)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ahead-text">Sign between develop and the trunk</label>
+          <select id="ahead-text" name="ahead_text">
+            <option value="">"develop: 5 commits ahead of main"</option>
+            <option value="ahead">"5 commits ahead"</option>
+            <option value="count">"5 commits"</option>
+            <option value="none">No sign</option>
+          </select>
+          <span class="hint">Only repos with a develop branch have one.</span>
+        </div>
+        <div class="field">
+          <label for="row-gap">Space between rows of branches</label>
+          <select id="row-gap" name="row_gap">
+            <option value="0">Normal</option>
+            <option value="1">+1 (3 px in Pipeworks, 5 in Branch Line)</option>
+            <option value="2">+2</option>
+            <option value="3">+3</option>
+            <option value="4">+4: most</option>
+          </select>
+          <span class="hint">Also between the trunk and the first row. Lanes get taller, so fewer fit on a page.</span>
+        </div>
+        <div class="field">
+          <label for="branch-gap">Space between branches on a row</label>
+          <select id="branch-gap" name="branch_gap">
+            <option value="0">Normal</option>
+            <option value="1">+1 commit's width</option>
+            <option value="2">+2 commits</option>
+            <option value="3">+3 commits</option>
+            <option value="4">+4 commits</option>
+            <option value="6">+6 commits</option>
+            <option value="8">+8 commits</option>
+          </select>
+          <span class="hint">Kept clear between branches side by side, and between their risers. More space can mean fewer branches shown.</span>
+        </div>
+        <div class="field">
+          <label for="history-days">History shown in each lane</label>
+          <select id="history-days" name="history_days">
+            <option value="0">As far back as fits</option>
+            <option value="1">The last day</option>
+            <option value="3">The last 3 days</option>
+            <option value="7">The last week</option>
+            <option value="14">The last 2 weeks</option>
+            <option value="30">The last 30 days</option>
+            <option value="90">The last 90 days</option>
+          </select>
+          <span class="hint">Older commits and merges are left off, and so are branches with no session and nothing newer.</span>
+        </div>
+        <div class="field">
+          <label for="cobweb">Cobweb on a branch with no session (Pipeworks)</label>
+          <select id="cobweb" name="cobweb_hours">
+            <option value="0">Straight away</option>
+            <option value="1">After 1 hour</option>
+            <option value="6">After 6 hours</option>
+            <option value="24">After 1 day</option>
+            <option value="48">After 2 days</option>
+            <option value="72">After 3 days</option>
+            <option value="168">After 1 week</option>
+            <option value="336">After 2 weeks</option>
+            <option value="720">After 30 days</option>
+            <option value="-1">Never</option>
+          </select>
+          <span class="hint">Counted from the branch's last commit or the last activity of a chat on it.</span>
+        </div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="lanes">
+        <legend>Odd jobs</legend>
+        <label class="switch">
+          <input type="checkbox" name="oddjobs" role="switch">
+          <span class="track" aria-hidden="true"></span>
+          <span><span class="switch-label">Odd-jobs corner</span>
+          <span class="hint">sessions outside the listed repos, shown by folder name only</span></span>
+        </label>
+      </fieldset>
+
+      <fieldset class="card" data-sub="screen">
+        <legend>Screen</legend>
+        <div class="field">
+          <label for="layout">When the repos don't fit on one screen</label>
+          <select id="layout" name="layout">
+            <option value="pages">Show one screen at a time and rotate every 20 seconds</option>
+            <option value="scroll">Put every repo in one column and scroll slowly up and down</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="zoom-head"><span class="label" id="zoom-label">Zoom</span><output id="zoom-out" for="zoom"></output></div>
+          <label class="tick"><input type="checkbox" id="zoom-auto"> Automatic: the largest zoom at which every repo fits on one screen</label>
+          <input type="range" id="zoom" name="zoom" min="0.25" max="4" step="0.25" value="1" aria-labelledby="zoom-label">
+          <div class="zoom-ticks" aria-hidden="true"><span class="zt-0">0.25</span><span class="zt-1">1</span><span class="zt-2">2</span><span class="zt-3">3</span><span class="zt-4">4</span></div>
+          <span class="hint">Screen pixels per scene pixel. Below 1, more fits but the pixel art is shrunk and softened; between whole numbers its pixels are a little uneven. A TV page's ?zoom= overrides this.</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" name="show_cursor" role="switch">
+          <span class="track" aria-hidden="true"></span>
+          <span><span class="switch-label">Show the mouse pointer</span>
+          <span class="hint">off: the pointer is hidden over the TV page, for a wall screen</span></span>
+        </label>
+        <div class="field">
+          <label for="offline-after">When a TV can't reach the server</label>
+          <select id="offline-after" name="offline_after">
+            <option value="30">Pause the board after 30 seconds</option>
+            <option value="0">Pause the board after 1 minute</option>
+            <option value="120">Pause the board after 2 minutes</option>
+            <option value="300">Pause the board after 5 minutes</option>
+            <option value="900">Pause the board after 15 minutes</option>
+          </select>
+          <span class="hint">A small &ldquo;offline&rdquo; chip shows first. Then a &ldquo;Board paused&rdquo; banner with the retry countdown, and the scene dims so old work isn't taken for live work. Everything comes back by itself when the server answers.</span>
+        </div>
+        <div class="field">
+          <label for="header-people">Live sessions in the header</label>
+          <select id="header-people" name="header_people">
+            <option value="">Each person and their count: &ldquo;Alex 1 &middot; IL 1&rdquo;</option>
+            <option value="totals">Just the total: &ldquo;3 sessions&rdquo;</option>
+            <option value="none">Nothing</option>
+          </select>
+          <span class="hint">Per-person counts can read as a comparison between people. The working and waiting counts on the right show either way. A TV page's ?header_people= (or its own quick settings) overrides this.</span>
+        </div>
+      </fieldset>
+
+
+      <fieldset class="card" data-sub="screen">
+        <legend>Clock and dimming</legend>
+        <div class="grid-form">
+          <div class="field full">
+            <label for="tz">Timezone for the header clock</label>
+            <select id="tz" name="timezone"></select>
+          </div>
+          <div class="field full">
+            <label class="check"><input type="checkbox" id="dim-on"> Dim the screen out of hours</label>
+          </div>
+          <div class="field">
+            <label for="dim-from">Dim from</label>
+            <input id="dim-from" name="dim_from" type="time" step="60">
+          </div>
+          <div class="field">
+            <label for="dim-until">Until</label>
+            <input id="dim-until" name="dim_until" type="time" step="60">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="animations">
+        <legend>Animations</legend>
+        <div class="field">
+          <label for="merge-anim">When a branch is merged</label>
+          <select id="merge-anim" name="merge_anim">
+            <option value="">Water runs into the pipe (Pipes) or a train runs onto the line (Railway), then confetti</option>
+            <option value="confetti">Confetti only</option>
+            <option value="none">Nothing (the label still says merged)</option>
+          </select>
+          <div class="anim-preview" data-demo="merge" data-for="merge-anim"></div>
+        </div>
+        <div class="field">
+          <label for="delete-anim">When a pushed branch is deleted</label>
+          <select id="delete-anim" name="delete_anim">
+            <option value="">It falls apart, from its end back to where it forked</option>
+            <option value="fade">It fades away where it is</option>
+            <option value="none">Nothing: it just goes</option>
+          </select>
+          <div class="anim-preview" data-demo="delete" data-for="delete-anim"></div>
+        </div>
+        <p class="hint">The previews use example repos and repeat every few seconds, with the choice above (saved or not).</p>
+      </fieldset>
+
+      <p class="error" id="display-error" role="alert" hidden></p>
+      <div class="savebar">
+        <span class="dirty" id="display-dirty" hidden>Unsaved changes</span>
+        <button type="button" class="btn ghost" id="display-revert" disabled>Revert</button>
+        <button type="submit" class="btn primary" id="display-save" disabled>Save display</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============================================================ packs -->
+  <section id="view-packs" class="view" hidden aria-labelledby="packs-h">
+    <div class="view-head">
+      <h1 id="packs-h">Packs</h1>
+      <p class="muted">Art packs add workers and scenery drawn as PNG images. A worker pack appears next to the built-in workers on Display and People; a scene pack is picked on Display → Scene.</p>
+    </div>
+
+    <form id="pack-upload" class="card add-row" novalidate>
+      <div class="field grow">
+        <label for="pack-file">Upload a pack (.zip, at most 8 MiB)</label>
+        <input id="pack-file" type="file" accept=".zip,application/zip" aria-describedby="pack-upload-error pack-help">
+      </div>
+      <button type="submit" class="btn primary" id="pack-upload-btn">Upload</button>
+      <p class="error full pre" id="pack-upload-error" role="alert" hidden></p>
+      <p class="hint full" id="pack-help">
+        Start from the template: <a href="../settings/pack-template.zip" download>Download template</a>.
+        The format is described in <code>docs/packs.md</code> in the repo.
+      </p>
+    </form>
+
+    <div class="card">
+      <ul id="pack-list" class="pack-list" aria-label="Installed packs"></ul>
+      <p id="pack-empty" class="empty" hidden>No packs yet. Upload one above, or copy a pack folder into <code>packs/</code> in the server's data directory and press Rescan.</p>
+    </div>
+
+    <div class="savebar">
+      <span class="hint" id="packs-dir-hint">Copied a folder in by hand?</span>
+      <button type="button" class="btn ghost" id="packs-rescan">Rescan</button>
+    </div>
+  </section>
+
+  <!-- ============================================================ privacy -->
+  <section id="view-privacy" class="view" hidden aria-labelledby="privacy-h">
+    <div class="view-head">
+      <h1 id="privacy-h">Privacy</h1>
+      <p class="muted">What the TV may show about people, repos and branches. The server applies these before anything is sent to a TV, so what is hidden here never reaches the screen. This page always shows real names.</p>
+    </div>
+    <p class="warn card" id="privacy-off" hidden></p>
+
+    <form id="privacy-form" novalidate>
+      <fieldset class="card">
+        <legend>How people are named on the TV</legend>
+        <div class="field">
+          <label for="privacy-default">Everyone, unless set below</label>
+          <select id="privacy-default" name="default_mode">
+            <option value="">Name: as on the People page</option>
+            <option value="initials">Initials: Ada Lovelace shows as AL</option>
+            <option value="alias">Pseudonym: the alias set below (anonymous without one)</option>
+            <option value="anonymous">Anonymous: the worker only, no label, one shared helmet</option>
+          </select>
+          <span class="hint">Outside the Name mode, worker names (from chat titles or tokens) are not shown either, and the TV gets an opaque id instead of the person's id.</span>
+        </div>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Each person</legend>
+        <table class="table privacy-people" id="privacy-people">
+          <thead><tr><th scope="col">Person</th><th scope="col">Shown as</th><th scope="col">Alias</th><th scope="col">On the TV</th><th scope="col">Hide</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="privacy-people-empty" class="empty" hidden>Nobody yet. Add people on the People page.</p>
+        <p class="hint">Hide keeps the person off the TV completely: no worker, no ticker lines, not in the TV's data. Their agent keeps reporting, so the Status page still counts them. A person can also hide one machine themselves with <code>branchwall-agent hide</code>.</p>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Hidden repos</legend>
+        <p class="hint">A hidden repo has no lane, its sessions and ticker lines are left out, and so are odd jobs in a folder with its name. It stays on the agents' list (so their sessions there are recognised and hidden) but is no longer fetched from GitHub.</p>
+        <ul class="privacy-repos" id="privacy-repos"></ul>
+        <p id="privacy-repos-empty" class="empty" hidden>No repos yet. Add them on the Repos page.</p>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Hidden branch names</legend>
+        <div class="field">
+          <label for="privacy-branches">Patterns, one per line</label>
+          <textarea id="privacy-branches" rows="4" spellcheck="false" placeholder="security/*&#10;*-embargo" aria-describedby="privacy-branches-hint"></textarea>
+          <span class="hint" id="privacy-branches-hint"><code>*</code> matches anything, including <code>/</code>; <code>?</code> one character; case is ignored. A matching branch still appears, as <em>private branch</em> and a short code, in every repo and in the ticker. The trunk is never hidden.</span>
+        </div>
+      </fieldset>
+
+      <p class="error" id="privacy-error" role="alert" hidden></p>
+      <div class="savebar">
+        <span class="dirty" id="privacy-dirty" hidden>Unsaved changes</span>
+        <button type="button" class="btn ghost" id="privacy-revert" disabled>Revert</button>
+        <button type="submit" class="btn primary" id="privacy-save" disabled>Save privacy</button>
+      </div>
+    </form>
+
+    <section class="card privacy-statement" id="privacy-statement" aria-labelledby="collects-h">
+      <h2 id="collects-h">What Branchwall collects</h2>
+      <p>Branchwall shows <strong>metadata about work in progress</strong>, never the work itself. It has no leaderboards, scores or rankings, and nothing on the TV or this page compares people.</p>
+      <h3>From each agent, per event</h3>
+      <ul>
+        <li>a salted hash of the AI tool's session id (the session id itself never leaves the machine);</li>
+        <li>the kind of event: session start or end, prompt sent, tool in use, approval needed, stopped, helper started or stopped;</li>
+        <li>which tool it is (Claude Code, Codex or Copilot CLI), the OS, and whether it runs over SSH;</li>
+        <li>the repo, only if it is on this server's list, or else the last part of the folder name;</li>
+        <li>the branch name, and how many commits on it are not pushed yet;</li>
+        <li>the worker's name, if one was set on the machine or in brackets in a chat title (only when chat names are on);</li>
+        <li>whether the person asked to be hidden; the time; the agent's version and platform, and whether it is an official or a self-built binary (with its commit).</li>
+      </ul>
+      <p>The person is not sent: the server knows it from the agent's token. About once a day the agent also asks this server which agent release to run, sending only its version, build, OS and architecture. <code>branchwall-agent log</code> shows the last requests exactly as sent.</p>
+      <h3>From GitHub (when a GitHub App is set up)</h3>
+      <p>For the listed repos only (not hidden ones): branch names, commit hashes and times on the trunk, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are read in memory only, to work out which branch a merge brought in, and are never stored or shown. No code or diffs.</p>
+      <h3>Never collected</h3>
+      <p>Code, prompts, chat titles, file contents, file names or paths, commands, tool names or their output, and anything typed into the AI tool.</p>
+      <h3>How long it is kept</h3>
+      <ul>
+        <li>Live sessions: in memory only, gone 8 hours after their last event or when the server restarts.</li>
+        <li>Ticker: the newest 200 lines are kept on disk; the TV shows the newest 30.</li>
+        <li id="privacy-retention" hidden></li>
+        <li>Branch history: what GitHub has now; merged branches show for 7 days. Nothing older is stored.</li>
+        <li>People and their tokens (stored only as hashes), each token's last use and agent version and build, and the settings: until an admin deletes them.</li>
+      </ul>
+      <h3>Who can see what</h3>
+      <ul>
+        <li>The TV (anyone with the TV key, if one is set): live sessions, branches and the ticker, after the privacy settings above.</li>
+        <li>Admins on this page: real names, tokens' last use and agent versions, and these settings.</li>
+        <li>Each person: <code>branchwall-agent status</code> on their own machine.</li>
+      </ul>
+      <p class="hint">The same text, with the exact fields, is in <code>docs/privacy.md</code> in the repo.</p>
+    </section>
+  </section>
+
+  <!-- ============================================================ updates -->
+  <section id="view-updates" class="view" hidden aria-labelledby="updates-h">
+    <div class="view-head">
+      <h1 id="updates-h">Updates</h1>
+      <p class="muted">How the agents on people's machines get new versions from this server. An agent installs only a release signed with the Branchwall release key, and only after checking the download against the signed checksums and test-running it. It keeps the version it replaced, so <code>branchwall-agent update --rollback</code> can put it back.</p>
+    </div>
+    <p class="warn" id="au-nodist" hidden>This server has no agent releases to hand out, so agents are never offered updates and the choice below has no effect yet. Put the release files (the <code>branchwall-agent_*</code> binaries, <code>checksums.txt</code> and <code>checksums.txt.sig</code>) in a folder per version, e.g. <code>dist/v0.5.0/</code>, and start the server with <code>--agent-dist dist</code>.</p>
+    <form id="au-form" novalidate>
+      <fieldset class="card" id="au-fields">
+        <legend>Agent updates</legend>
+        <div class="au-modes" role="radiogroup" aria-label="Update mode">
+          <label class="au-opt">
+            <input type="radio" name="au-mode" value="auto">
+            <span class="au-name">Automatic</span>
+            <span class="hint">Official agents install the new version on their own, within about a day. Nothing is asked of anyone. Agents someone built themselves are never replaced; they only report that an update exists.</span>
+          </label>
+          <label class="au-opt">
+            <input type="radio" name="au-mode" value="notify">
+            <span class="au-name">Notify only</span>
+            <span class="hint">Agents check once a day and say "update available" in <code>branchwall-agent status</code> and on the People page. Nothing is installed until someone runs <code>branchwall-agent update</code> on that machine.</span>
+          </label>
+          <label class="au-opt">
+            <input type="radio" name="au-mode" value="off">
+            <span class="au-name">Off</span>
+            <span class="hint">Agents never install updates on their own. Running <code>branchwall-agent update</code> by hand still works.</span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="au-pin">Version to run</label>
+          <select id="au-pin" aria-describedby="au-pin-hint"></select>
+          <span class="hint" id="au-pin-hint">Pinning holds every agent on one version: they move to it even from a newer one. Use it to stop at a known-good release, or to roll back a bad one.</span>
+        </div>
+        <p class="hint">Anyone can stop automatic installs on their own machine with <code>"auto_update": false</code> in the agent's <code>config.json</code>, or <code>BRANCHWALL_AUTO_UPDATE=off</code>.</p>
+        <p class="error" id="au-error" role="alert" hidden></p>
+      </fieldset>
+      <div class="savebar">
+        <span class="hint" id="au-note"></span>
+        <button type="submit" class="btn primary" id="au-save">Save</button>
+      </div>
+    </form>
+    <div class="card">
+      <h2>Agent releases on this server</h2>
+      <table class="table" id="au-versions">
+        <thead><tr><th scope="col">Version</th><th scope="col">Platforms</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="au-versions-empty" class="empty" hidden>None. Only releases with a valid signature are listed; the server log says why a folder was skipped.</p>
+      <div class="au-actions">
+        <button type="button" class="btn ghost" id="au-rescan">Rescan</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ status -->
+  <section id="view-status" class="view" hidden aria-labelledby="status-h">
+    <div class="view-head">
+      <h1 id="status-h">Status</h1>
+      <p class="muted">Refreshes every 15 seconds while this tab is open.</p>
+    </div>
+    <div class="stats">
+      <div class="card stat">
+        <span class="stat-label">GitHub</span>
+        <span class="stat-value" id="st-github">…</span>
+        <span class="hint" id="st-github-detail"></span>
+      </div>
+      <div class="card stat" id="st-hooks-card" hidden>
+        <span class="stat-label">GitHub webhooks</span>
+        <span class="stat-value" id="st-hooks">…</span>
+        <span class="hint" id="st-hooks-detail"></span>
+      </div>
+      <div class="card stat">
+        <span class="stat-label">Live sessions</span>
+        <span class="stat-value" id="st-sessions">…</span>
+      </div>
+      <div class="card stat">
+        <span class="stat-label">History kept</span>
+        <span class="stat-value" id="st-retention">…</span>
+        <span class="hint" id="st-retention-detail"></span>
+      </div>
+      <div class="card stat">
+        <span class="stat-label">TV page</span>
+        <a class="btn" id="st-tv" href="../tv/" target="_blank" rel="noopener">Open the TV page</a>
+        <span class="hint">If the server uses a TV key, add <code>?key=…</code> to the address.</span>
+      </div>
+    </div>
+    <div class="card" id="st-security-card" hidden>
+      <h2>Security</h2>
+      <p class="hint">Settings that leave this server more open than it may look. They are set when the server starts (flags or environment), not here.</p>
+      <ul class="security-warnings" id="st-security"></ul>
+    </div>
+    <div class="card" id="notices-card">
+      <h2>Notices on the TVs</h2>
+      <p class="hint">A short message every TV shows: warnings and outages as a strip along the bottom, information as a small chip. Use it for things like &ldquo;Maintenance at 5pm&rdquo;.</p>
+      <ul class="notices" id="notices-list"></ul>
+      <p id="notices-empty" class="empty">No notices are showing.</p>
+      <form id="notice-form" class="add-row" novalidate>
+        <div class="field">
+          <label for="notice-sev">Kind</label>
+          <select id="notice-sev">
+            <option value="info">Information</option>
+            <option value="warning" selected>Warning</option>
+            <option value="outage">Outage</option>
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="notice-text">Message</label>
+          <input id="notice-text" type="text" maxlength="140" autocomplete="off" placeholder="Maintenance at 5pm" required>
+        </div>
+        <div class="field">
+          <label for="notice-for">Show for</label>
+          <select id="notice-for">
+            <option value="3600">1 hour</option>
+            <option value="14400">4 hours</option>
+            <option value="today">Until midnight</option>
+            <option value="86400">24 hours</option>
+            <option value="604800">A week</option>
+            <option value="">Until removed</option>
+          </select>
+        </div>
+        <button type="submit" class="btn primary" id="notice-add">Show on the TVs</button>
+      </form>
+      <p class="field-error" id="notice-error" role="alert" hidden></p>
+    </div>
+    <div class="card">
+      <h2>Agents</h2>
+      <table class="table" id="agents-table">
+        <thead><tr><th scope="col">Person</th><th scope="col">Last seen</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="agents-empty" class="empty" hidden>No agent has reported yet.</p>
+    </div>
+    <div class="savebar">
+      <span class="hint" id="st-updated"></span>
+      <button type="button" class="btn ghost" id="st-refresh">Refresh now</button>
+    </div>
+  </section>
+
+  <p class="loading" id="loading" role="status" hidden>Loading…</p>
+</main>
+
+<!-- confirm dialog -->
+<dialog id="confirm" aria-labelledby="confirm-h" aria-describedby="confirm-msg">
+  <form method="dialog">
+    <h2 id="confirm-h">Are you sure?</h2>
+    <p id="confirm-msg"></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" autofocus>Cancel</button>
+      <button value="ok" class="btn danger" id="confirm-ok">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- add a machine: shown when a token or a join code is created -->
+<dialog id="token-dialog" class="machine-dialog" aria-labelledby="token-h">
+  <form method="dialog">
+    <h2 id="token-h">Add a machine</h2>
+    <p class="hint" id="machine-for"></p>
+
+    <div id="machine-token-part">
+      <p class="warn" id="machine-warn">The token below is shown only once; the server keeps only a hash. Copy what you need before you close this.</p>
+      <h3 class="machine-step">Install and join, in a terminal on that machine</h3>
+      <label for="cmd-unix">macOS / Linux</label>
+      <div class="copy-row">
+        <textarea id="cmd-unix" readonly rows="4" spellcheck="false"></textarea>
+        <button type="button" class="btn" data-copy="cmd-unix">Copy</button>
+      </div>
+      <label for="cmd-win">Windows (PowerShell)</label>
+      <div class="copy-row">
+        <textarea id="cmd-win" readonly rows="5" spellcheck="false"></textarea>
+        <button type="button" class="btn" data-copy="cmd-win">Copy</button>
+      </div>
+      <p class="hint" id="install-note"></p>
+      <details class="machine-more">
+        <summary id="token-more">Agent already installed? Just the token</summary>
+        <label for="token-value" id="token-value-label">Token</label>
+        <div class="copy-row">
+          <input id="token-value" type="text" readonly spellcheck="false">
+          <button type="button" class="btn" data-copy="token-value">Copy</button>
+        </div>
+        <label for="token-cmd">Join command</label>
+        <div class="copy-row">
+          <textarea id="token-cmd" readonly rows="2" spellcheck="false"></textarea>
+          <button type="button" class="btn" data-copy="token-cmd">Copy</button>
+        </div>
+      </details>
+    </div>
+
+    <div id="machine-ai-part">
+      <h3 class="machine-step" id="ai-h">Or paste this into your AI chat on that machine</h3>
+      <div class="seg" role="group" aria-label="AI tool">
+        <button type="button" class="seg-btn" data-tool="claude" aria-pressed="true">Claude Code</button>
+        <button type="button" class="seg-btn" data-tool="other" aria-pressed="false">Other AI tools</button>
+      </div>
+      <div class="copy-row">
+        <textarea id="ai-prompt" readonly rows="7" spellcheck="false" aria-labelledby="ai-h"></textarea>
+        <button type="button" class="btn" data-copy="ai-prompt">Copy</button>
+      </div>
+      <p class="warn small-warn" id="ai-warn"></p>
+    </div>
+
+    <p class="hint" id="copy-status" role="status"></p>
+    <div class="dialog-actions">
+      <button value="done" class="btn primary">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="workers-preview.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

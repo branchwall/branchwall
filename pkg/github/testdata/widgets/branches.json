@@ -1,0 +1,50 @@
+[
+  {
+    "name": "develop",
+    "commit": {
+      "sha": "d000002000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/d000002000000000000000000000000000000000"
+    },
+    "protected": false
+  },
+  {
+    "name": "feature/dev-thing",
+    "commit": {
+      "sha": "e000001000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/e000001000000000000000000000000000000000"
+    },
+    "protected": false
+  },
+  {
+    "name": "feature/pay",
+    "commit": {
+      "sha": "a140002000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/a140002000000000000000000000000000000000"
+    },
+    "protected": false
+  },
+  {
+    "name": "fix/typo",
+    "commit": {
+      "sha": "b120002000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/b120002000000000000000000000000000000000"
+    },
+    "protected": false
+  },
+  {
+    "name": "main",
+    "commit": {
+      "sha": "c000007000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/c000007000000000000000000000000000000000"
+    },
+    "protected": true
+  },
+  {
+    "name": "old/stale",
+    "commit": {
+      "sha": "57a1e01000000000000000000000000000000000",
+      "url": "https://api.github.com/repos/acme/widgets/commits/57a1e01000000000000000000000000000000000"
+    },
+    "protected": false
+  }
+]

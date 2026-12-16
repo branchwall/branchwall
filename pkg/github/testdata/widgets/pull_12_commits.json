@@ -1,0 +1,120 @@
+[
+  {
+    "sha": "b120001000000000000000000000000000000000",
+    "node_id": "C_kwDOb120001",
+    "commit": {
+      "author": {
+        "name": "Alice Ng",
+        "email": "alice@example.com",
+        "date": "2026-12-05T18:00:00Z"
+      },
+      "committer": {
+        "name": "Alice Ng",
+        "email": "alice@example.com",
+        "date": "2026-12-05T18:00:00Z"
+      },
+      "message": "Fix typo in README",
+      "tree": {
+        "sha": "7120001000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/git/trees/7120001000000000000000000000000000000000"
+      },
+      "url": "https://api.github.com/repos/acme/widgets/git/commits/b120001000000000000000000000000000000000",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null
+      }
+    },
+    "url": "https://api.github.com/repos/acme/widgets/commits/b120001000000000000000000000000000000000",
+    "html_url": "https://github.com/acme/widgets/commit/b120001000000000000000000000000000000000",
+    "comments_url": "https://api.github.com/repos/acme/widgets/commits/b120001000000000000000000000000000000000/comments",
+    "author": {
+      "login": "alice",
+      "id": 1001,
+      "node_id": "MDQ6VXNlcj1001",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1001?v=4",
+      "url": "https://api.github.com/users/alice",
+      "html_url": "https://github.com/alice",
+      "type": "User",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "alice",
+      "id": 1001,
+      "node_id": "MDQ6VXNlcj1001",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1001?v=4",
+      "url": "https://api.github.com/users/alice",
+      "html_url": "https://github.com/alice",
+      "type": "User",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "c000002000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/commits/c000002000000000000000000000000000000000",
+        "html_url": "https://github.com/acme/widgets/commit/c000002000000000000000000000000000000000"
+      }
+    ]
+  },
+  {
+    "sha": "b120002000000000000000000000000000000000",
+    "node_id": "C_kwDOb120002",
+    "commit": {
+      "author": {
+        "name": "Alice Ng",
+        "email": "alice@example.com",
+        "date": "2026-12-06T09:00:00Z"
+      },
+      "committer": {
+        "name": "Alice Ng",
+        "email": "alice@example.com",
+        "date": "2026-12-06T09:00:00Z"
+      },
+      "message": "Fix another typo",
+      "tree": {
+        "sha": "7120002000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/git/trees/7120002000000000000000000000000000000000"
+      },
+      "url": "https://api.github.com/repos/acme/widgets/git/commits/b120002000000000000000000000000000000000",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null
+      }
+    },
+    "url": "https://api.github.com/repos/acme/widgets/commits/b120002000000000000000000000000000000000",
+    "html_url": "https://github.com/acme/widgets/commit/b120002000000000000000000000000000000000",
+    "comments_url": "https://api.github.com/repos/acme/widgets/commits/b120002000000000000000000000000000000000/comments",
+    "author": {
+      "login": "alice",
+      "id": 1001,
+      "node_id": "MDQ6VXNlcj1001",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1001?v=4",
+      "url": "https://api.github.com/users/alice",
+      "html_url": "https://github.com/alice",
+      "type": "User",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "alice",
+      "id": 1001,
+      "node_id": "MDQ6VXNlcj1001",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1001?v=4",
+      "url": "https://api.github.com/users/alice",
+      "html_url": "https://github.com/alice",
+      "type": "User",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "b120001000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/commits/b120001000000000000000000000000000000000",
+        "html_url": "https://github.com/acme/widgets/commit/b120001000000000000000000000000000000000"
+      }
+    ]
+  }
+]

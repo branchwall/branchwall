@@ -1,0 +1,188 @@
+{
+  "url": "https://api.github.com/repos/acme/widgets/compare/d000002000000000000000000000000000000000...e000001000000000000000000000000000000000",
+  "html_url": "https://github.com/acme/widgets/compare/d000002000000000000000000000000000000000...e000001000000000000000000000000000000000",
+  "base_commit": {
+    "sha": "d000002000000000000000000000000000000000",
+    "node_id": "C_kwDOd000002",
+    "commit": {
+      "author": {
+        "name": "Bob Ruiz",
+        "email": "bob@example.com",
+        "date": "2026-12-07T16:00:00Z"
+      },
+      "committer": {
+        "name": "Bob Ruiz",
+        "email": "bob@example.com",
+        "date": "2026-12-07T16:00:00Z"
+      },
+      "message": "Merge feature/search into develop",
+      "tree": {
+        "sha": "7000002000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/git/trees/7000002000000000000000000000000000000000"
+      },
+      "url": "https://api.github.com/repos/acme/widgets/git/commits/d000002000000000000000000000000000000000",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null
+      }
+    },
+    "url": "https://api.github.com/repos/acme/widgets/commits/d000002000000000000000000000000000000000",
+    "html_url": "https://github.com/acme/widgets/commit/d000002000000000000000000000000000000000",
+    "comments_url": "https://api.github.com/repos/acme/widgets/commits/d000002000000000000000000000000000000000/comments",
+    "author": {
+      "login": "bob",
+      "id": 1002,
+      "node_id": "MDQ6VXNlcj1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "url": "https://api.github.com/users/bob",
+      "html_url": "https://github.com/bob",
+      "type": "User",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "bob",
+      "id": 1002,
+      "node_id": "MDQ6VXNlcj1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "url": "https://api.github.com/users/bob",
+      "html_url": "https://github.com/bob",
+      "type": "User",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "d000001000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/commits/d000001000000000000000000000000000000000",
+        "html_url": "https://github.com/acme/widgets/commit/d000001000000000000000000000000000000000"
+      }
+    ]
+  },
+  "merge_base_commit": {
+    "sha": "d000002000000000000000000000000000000000",
+    "node_id": "C_kwDOd000002",
+    "commit": {
+      "author": {
+        "name": "Bob Ruiz",
+        "email": "bob@example.com",
+        "date": "2026-12-07T16:00:00Z"
+      },
+      "committer": {
+        "name": "Bob Ruiz",
+        "email": "bob@example.com",
+        "date": "2026-12-07T16:00:00Z"
+      },
+      "message": "Merge feature/search into develop",
+      "tree": {
+        "sha": "7000002000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/git/trees/7000002000000000000000000000000000000000"
+      },
+      "url": "https://api.github.com/repos/acme/widgets/git/commits/d000002000000000000000000000000000000000",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null
+      }
+    },
+    "url": "https://api.github.com/repos/acme/widgets/commits/d000002000000000000000000000000000000000",
+    "html_url": "https://github.com/acme/widgets/commit/d000002000000000000000000000000000000000",
+    "comments_url": "https://api.github.com/repos/acme/widgets/commits/d000002000000000000000000000000000000000/comments",
+    "author": {
+      "login": "bob",
+      "id": 1002,
+      "node_id": "MDQ6VXNlcj1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "url": "https://api.github.com/users/bob",
+      "html_url": "https://github.com/bob",
+      "type": "User",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "bob",
+      "id": 1002,
+      "node_id": "MDQ6VXNlcj1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "url": "https://api.github.com/users/bob",
+      "html_url": "https://github.com/bob",
+      "type": "User",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "d000001000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/commits/d000001000000000000000000000000000000000",
+        "html_url": "https://github.com/acme/widgets/commit/d000001000000000000000000000000000000000"
+      }
+    ]
+  },
+  "status": "ahead",
+  "ahead_by": 1,
+  "behind_by": 0,
+  "total_commits": 1,
+  "commits": [
+    {
+      "sha": "e000001000000000000000000000000000000000",
+      "node_id": "C_kwDOe000001",
+      "commit": {
+        "author": {
+          "name": "Bob Ruiz",
+          "email": "bob@example.com",
+          "date": "2026-12-09T14:00:00Z"
+        },
+        "committer": {
+          "name": "Bob Ruiz",
+          "email": "bob@example.com",
+          "date": "2026-12-09T14:00:00Z"
+        },
+        "message": "Sketch dashboard",
+        "tree": {
+          "sha": "7000001000000000000000000000000000000000",
+          "url": "https://api.github.com/repos/acme/widgets/git/trees/7000001000000000000000000000000000000000"
+        },
+        "url": "https://api.github.com/repos/acme/widgets/git/commits/e000001000000000000000000000000000000000",
+        "comment_count": 0,
+        "verification": {
+          "verified": false,
+          "reason": "unsigned",
+          "signature": null,
+          "payload": null
+        }
+      },
+      "url": "https://api.github.com/repos/acme/widgets/commits/e000001000000000000000000000000000000000",
+      "html_url": "https://github.com/acme/widgets/commit/e000001000000000000000000000000000000000",
+      "comments_url": "https://api.github.com/repos/acme/widgets/commits/e000001000000000000000000000000000000000/comments",
+      "author": {
+        "login": "bob",
+        "id": 1002,
+        "node_id": "MDQ6VXNlcj1002",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+        "url": "https://api.github.com/users/bob",
+        "html_url": "https://github.com/bob",
+        "type": "User",
+        "site_admin": false
+      },
+      "committer": {
+        "login": "bob",
+        "id": 1002,
+        "node_id": "MDQ6VXNlcj1002",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+        "url": "https://api.github.com/users/bob",
+        "html_url": "https://github.com/bob",
+        "type": "User",
+        "site_admin": false
+      },
+      "parents": [
+        {
+          "sha": "d000002000000000000000000000000000000000",
+          "url": "https://api.github.com/repos/acme/widgets/commits/d000002000000000000000000000000000000000",
+          "html_url": "https://github.com/acme/widgets/commit/d000002000000000000000000000000000000000"
+        }
+      ]
+    }
+  ],
+  "files": []
+}

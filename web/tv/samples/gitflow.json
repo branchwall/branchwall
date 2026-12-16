@@ -1,0 +1,1056 @@
+{
+ "v": 1,
+ "generated_at": "2026-12-10T14:32:00Z",
+ "display": {
+  "style": "pipes",
+  "oddjobs": true,
+  "nicks": true,
+  "timezone": "Europe/London",
+  "dim_from": "19:00",
+  "dim_until": "07:00"
+ },
+ "people": {
+  "alex": {
+   "name": "alex",
+   "color": "#4fb3ff"
+  },
+  "sam": {
+   "name": "sam",
+   "color": "#7bdc6a"
+  },
+  "priya": {
+   "name": "priya",
+   "color": "#c27bff"
+  },
+  "jo": {
+   "name": "jo",
+   "color": "#ffd447"
+  },
+  "mei": {
+   "name": "mei",
+   "color": "#ff7fb0"
+  }
+ },
+ "repos": [
+  {
+   "id": "github.com/acme/mobile_app",
+   "name": "mobile_app",
+   "trunk": "master",
+   "trunk_ci": "pass",
+   "develop": {
+    "name": "develop",
+    "ahead": 33,
+    "ci": "pending"
+   },
+   "commits": [
+    {
+     "sha": "ae6d470",
+     "at": "2026-11-10T14:12:00Z"
+    },
+    {
+     "sha": "97f4f6e",
+     "at": "2026-11-12T02:12:00Z"
+    },
+    {
+     "sha": "71ae937",
+     "at": "2026-11-13T14:12:00Z"
+    },
+    {
+     "sha": "8e63c10",
+     "at": "2026-11-15T02:12:00Z"
+    },
+    {
+     "sha": "ec57107",
+     "at": "2026-11-16T14:12:00Z"
+    },
+    {
+     "sha": "a2ac177",
+     "at": "2026-11-18T02:12:00Z"
+    },
+    {
+     "sha": "bd0e62f",
+     "at": "2026-11-19T14:12:00Z"
+    },
+    {
+     "sha": "9824d38",
+     "at": "2026-11-21T02:12:00Z"
+    },
+    {
+     "sha": "c7c402e",
+     "at": "2026-11-22T14:12:00Z"
+    },
+    {
+     "sha": "1208eb0",
+     "at": "2026-11-24T02:12:00Z"
+    },
+    {
+     "sha": "573d52f",
+     "at": "2026-11-25T14:12:00Z"
+    },
+    {
+     "sha": "98b0a06",
+     "at": "2026-11-27T02:12:00Z",
+     "merge": "merge",
+     "branch": "develop"
+    },
+    {
+     "sha": "94e1466",
+     "at": "2026-11-28T14:12:00Z"
+    },
+    {
+     "sha": "d921b8a",
+     "at": "2026-11-30T02:12:00Z"
+    },
+    {
+     "sha": "2c8e2eb",
+     "at": "2026-12-01T14:12:00Z"
+    },
+    {
+     "sha": "bd73962",
+     "at": "2026-12-03T02:12:00Z"
+    },
+    {
+     "sha": "0ae137d",
+     "at": "2026-12-04T14:12:00Z"
+    },
+    {
+     "sha": "b1beb3d",
+     "at": "2026-12-06T02:12:00Z"
+    },
+    {
+     "sha": "b619fcf",
+     "at": "2026-12-07T14:12:00Z"
+    },
+    {
+     "sha": "a721017",
+     "at": "2026-12-09T02:12:00Z"
+    },
+    {
+     "sha": "0aa48f4",
+     "at": "2026-12-10T14:12:00Z",
+     "merge": "merge",
+     "branch": "develop"
+    }
+   ],
+   "branches": [
+    {
+     "name": "feat/dark-icons",
+     "base": "develop",
+     "ahead": 6,
+     "behind": 0,
+     "ci": "",
+     "pushed": true,
+     "last_at": "2026-12-10T14:27:00Z",
+     "merged": {
+      "method": "merge",
+      "at": "2026-12-06T14:32:00Z",
+      "sha": "ded635c"
+     }
+    },
+    {
+     "name": "feat/offline-sync",
+     "base": "develop",
+     "ahead": 14,
+     "behind": 0,
+     "ci": "pass",
+     "pushed": true,
+     "last_at": "2026-12-10T14:31:00Z",
+     "pr": {
+      "number": 77,
+      "draft": false
+     }
+    }
+   ],
+   "tags": [
+    {
+     "name": "v2.3",
+     "sha": "98b0a06",
+     "at": "2026-11-27T02:12:00Z"
+    },
+    {
+     "name": "v2.4.0",
+     "sha": "0aa48f4",
+     "at": "2026-12-10T14:12:00Z"
+    }
+   ],
+   "updated": "2026-12-10T14:31:00Z",
+   "nick": "Mobile App",
+   "sessions": [
+    {
+     "id": "8fcd76f66aa8",
+     "person": "mei",
+     "repo": "github.com/acme/mobile_app",
+     "branch": "feat/offline-sync",
+     "state": "working",
+     "since": "2026-12-10T14:31:00Z",
+     "last_event": "2026-12-10T14:31:00Z",
+     "os": "linux",
+     "remote": false,
+     "subagents": 1
+    }
+   ]
+  },
+  {
+   "id": "github.com/acme/storefront",
+   "name": "storefront",
+   "trunk": "main",
+   "trunk_ci": "pass",
+   "develop": {
+    "name": "develop",
+    "ahead": 17,
+    "ci": "pass"
+   },
+   "commits": [
+    {
+     "sha": "f0158b7",
+     "at": "2026-11-20T14:12:00Z"
+    },
+    {
+     "sha": "61b262b",
+     "at": "2026-11-21T03:32:00Z"
+    },
+    {
+     "sha": "a48001a",
+     "at": "2026-11-21T16:52:00Z"
+    },
+    {
+     "sha": "0a85ba1",
+     "at": "2026-11-22T06:12:00Z"
+    },
+    {
+     "sha": "5e00fec",
+     "at": "2026-11-22T19:32:00Z"
+    },
+    {
+     "sha": "e2cbd44",
+     "at": "2026-11-23T08:52:00Z"
+    },
+    {
+     "sha": "df4d8bc",
+     "at": "2026-11-23T22:12:00Z"
+    },
+    {
+     "sha": "4b67184",
+     "at": "2026-11-24T11:32:00Z"
+    },
+    {
+     "sha": "4c9ba8d",
+     "at": "2026-11-25T00:52:00Z"
+    },
+    {
+     "sha": "a886d75",
+     "at": "2026-11-25T14:12:00Z"
+    },
+    {
+     "sha": "67a4b37",
+     "at": "2026-11-26T03:32:00Z"
+    },
+    {
+     "sha": "41f709c",
+     "at": "2026-11-26T16:52:00Z"
+    },
+    {
+     "sha": "2702f49",
+     "at": "2026-11-27T06:12:00Z"
+    },
+    {
+     "sha": "c972597",
+     "at": "2026-11-27T19:32:00Z"
+    },
+    {
+     "sha": "8dff904",
+     "at": "2026-11-28T08:52:00Z"
+    },
+    {
+     "sha": "a8a91c8",
+     "at": "2026-11-28T22:12:00Z"
+    },
+    {
+     "sha": "989410f",
+     "at": "2026-11-29T11:32:00Z"
+    },
+    {
+     "sha": "d606128",
+     "at": "2026-11-30T00:52:00Z"
+    },
+    {
+     "sha": "3ba9f96",
+     "at": "2026-11-30T14:12:00Z"
+    },
+    {
+     "sha": "9e8f813",
+     "at": "2026-12-01T03:32:00Z"
+    },
+    {
+     "sha": "accaffe",
+     "at": "2026-12-01T16:52:00Z"
+    },
+    {
+     "sha": "65043af",
+     "at": "2026-12-02T06:12:00Z"
+    },
+    {
+     "sha": "b4b40a0",
+     "at": "2026-12-02T19:32:00Z"
+    },
+    {
+     "sha": "a1e0006",
+     "at": "2026-12-03T08:52:00Z"
+    },
+    {
+     "sha": "40b2413",
+     "at": "2026-12-03T22:12:00Z"
+    },
+    {
+     "sha": "eefb0fc",
+     "at": "2026-12-04T11:32:00Z"
+    },
+    {
+     "sha": "dfb41de",
+     "at": "2026-12-05T00:52:00Z"
+    },
+    {
+     "sha": "47e89e3",
+     "at": "2026-12-05T14:12:00Z",
+     "merge": "merge",
+     "branch": "develop"
+    },
+    {
+     "sha": "da5fb57",
+     "at": "2026-12-06T03:32:00Z"
+    },
+    {
+     "sha": "ef68151",
+     "at": "2026-12-06T16:52:00Z"
+    },
+    {
+     "sha": "1bbb5f0",
+     "at": "2026-12-07T06:12:00Z"
+    },
+    {
+     "sha": "51db2ff",
+     "at": "2026-12-07T19:32:00Z"
+    },
+    {
+     "sha": "fb13a58",
+     "at": "2026-12-08T08:52:00Z"
+    },
+    {
+     "sha": "3fae5d2",
+     "at": "2026-12-08T22:12:00Z"
+    },
+    {
+     "sha": "45dc4e3",
+     "at": "2026-12-09T11:32:00Z"
+    },
+    {
+     "sha": "65e957f",
+     "at": "2026-12-10T00:52:00Z"
+    },
+    {
+     "sha": "7569744",
+     "at": "2026-12-10T13:40:00Z",
+     "merge": "merge",
+     "branch": "develop"
+    }
+   ],
+   "branches": [
+    {
+     "name": "feat/i18n",
+     "base": "develop",
+     "ahead": 8,
+     "behind": 0,
+     "ci": "",
+     "pushed": true,
+     "last_at": "2026-12-10T14:27:00Z",
+     "merged": {
+      "method": "squash",
+      "at": "2026-12-10T14:05:00Z",
+      "sha": "e576a46"
+     }
+    },
+    {
+     "name": "release/3.2",
+     "base": "develop",
+     "ahead": 4,
+     "behind": 0,
+     "ci": "pending",
+     "pushed": true,
+     "last_at": "2026-12-10T14:28:00Z"
+    }
+   ],
+   "tags": [
+    {
+     "name": "v3.0",
+     "sha": "47e89e3",
+     "at": "2026-12-05T14:12:00Z"
+    },
+    {
+     "name": "v3.1",
+     "sha": "7569744",
+     "at": "2026-12-10T13:40:00Z"
+    }
+   ],
+   "release": {
+    "tag": "v3.1",
+    "at": "2026-12-10T13:40:00Z"
+   },
+   "updated": "2026-12-10T14:31:00Z",
+   "nick": "Frontend",
+   "sessions": [
+    {
+     "id": "2cc66ea677b5",
+     "person": "sam",
+     "repo": "github.com/acme/storefront",
+     "branch": "release/3.2",
+     "state": "working",
+     "since": "2026-12-10T14:28:00Z",
+     "last_event": "2026-12-10T14:31:00Z",
+     "os": "windows",
+     "remote": false,
+     "subagents": 0
+    }
+   ]
+  },
+  {
+   "id": "github.com/acme/orders_api",
+   "name": "orders_api",
+   "trunk": "master",
+   "trunk_ci": "",
+   "commits": [
+    {
+     "sha": "ed7c1d1",
+     "at": "2026-12-04T14:12:00Z"
+    },
+    {
+     "sha": "8fb269d",
+     "at": "2026-12-04T16:58:09Z"
+    },
+    {
+     "sha": "81d8fe4",
+     "at": "2026-12-04T19:44:18Z"
+    },
+    {
+     "sha": "c79ae1c",
+     "at": "2026-12-04T22:30:27Z"
+    },
+    {
+     "sha": "8113548",
+     "at": "2026-12-05T01:16:36Z"
+    },
+    {
+     "sha": "200775c",
+     "at": "2026-12-05T04:02:46Z"
+    },
+    {
+     "sha": "cbc00e6",
+     "at": "2026-12-05T06:48:55Z"
+    },
+    {
+     "sha": "4d385fd",
+     "at": "2026-12-05T09:35:04Z"
+    },
+    {
+     "sha": "4db70e1",
+     "at": "2026-12-05T12:21:13Z"
+    },
+    {
+     "sha": "d38e1d5",
+     "at": "2026-12-05T15:07:23Z"
+    },
+    {
+     "sha": "65bf3c5",
+     "at": "2026-12-05T17:53:32Z"
+    },
+    {
+     "sha": "2f28980",
+     "at": "2026-12-05T20:39:41Z"
+    },
+    {
+     "sha": "df14cef",
+     "at": "2026-12-05T23:25:50Z"
+    },
+    {
+     "sha": "e5213e0",
+     "at": "2026-12-06T02:12:00Z"
+    },
+    {
+     "sha": "e71ec1e",
+     "at": "2026-12-06T04:58:09Z"
+    },
+    {
+     "sha": "25b7f74",
+     "at": "2026-12-06T07:44:18Z"
+    },
+    {
+     "sha": "d7c1082",
+     "at": "2026-12-06T10:30:27Z"
+    },
+    {
+     "sha": "bb9ea96",
+     "at": "2026-12-06T13:16:36Z",
+     "merge": "merge",
+     "branch": "fix/dose-rounding"
+    },
+    {
+     "sha": "43bc93f",
+     "at": "2026-12-06T16:02:46Z"
+    },
+    {
+     "sha": "6fdd5f4",
+     "at": "2026-12-06T18:48:55Z"
+    },
+    {
+     "sha": "a8edfde",
+     "at": "2026-12-06T21:35:04Z"
+    },
+    {
+     "sha": "2b8c0d8",
+     "at": "2026-12-07T00:21:13Z"
+    },
+    {
+     "sha": "6e5f271",
+     "at": "2026-12-07T03:07:23Z"
+    },
+    {
+     "sha": "d7462cf",
+     "at": "2026-12-07T05:53:32Z"
+    },
+    {
+     "sha": "7c02447",
+     "at": "2026-12-07T08:39:41Z"
+    },
+    {
+     "sha": "6a4f893",
+     "at": "2026-12-07T11:25:50Z"
+    },
+    {
+     "sha": "164b70c",
+     "at": "2026-12-07T14:12:00Z"
+    },
+    {
+     "sha": "7f308df",
+     "at": "2026-12-07T16:58:09Z"
+    },
+    {
+     "sha": "cda9af1",
+     "at": "2026-12-07T19:44:18Z"
+    },
+    {
+     "sha": "d1339ff",
+     "at": "2026-12-07T22:30:27Z"
+    },
+    {
+     "sha": "d8e64af",
+     "at": "2026-12-08T01:16:36Z"
+    },
+    {
+     "sha": "df82e52",
+     "at": "2026-12-08T04:02:46Z"
+    },
+    {
+     "sha": "eaa53fd",
+     "at": "2026-12-08T06:48:55Z"
+    },
+    {
+     "sha": "a438c4b",
+     "at": "2026-12-08T09:35:04Z"
+    },
+    {
+     "sha": "e790ec9",
+     "at": "2026-12-08T12:21:13Z"
+    },
+    {
+     "sha": "818eda8",
+     "at": "2026-12-08T15:07:23Z"
+    },
+    {
+     "sha": "1701db3",
+     "at": "2026-12-08T17:53:32Z"
+    },
+    {
+     "sha": "0404d88",
+     "at": "2026-12-08T20:39:41Z"
+    },
+    {
+     "sha": "c110ed2",
+     "at": "2026-12-08T23:25:50Z"
+    },
+    {
+     "sha": "64ea7dc",
+     "at": "2026-12-09T02:12:00Z"
+    },
+    {
+     "sha": "8dba610",
+     "at": "2026-12-09T04:58:09Z"
+    },
+    {
+     "sha": "0f693eb",
+     "at": "2026-12-09T07:44:18Z"
+    },
+    {
+     "sha": "5ea2b84",
+     "at": "2026-12-09T10:30:27Z"
+    },
+    {
+     "sha": "5997388",
+     "at": "2026-12-09T13:16:36Z"
+    },
+    {
+     "sha": "27ffed1",
+     "at": "2026-12-09T16:02:46Z"
+    },
+    {
+     "sha": "13e8edb",
+     "at": "2026-12-09T18:48:55Z"
+    },
+    {
+     "sha": "3ebd5e5",
+     "at": "2026-12-09T21:35:04Z"
+    },
+    {
+     "sha": "9642ae8",
+     "at": "2026-12-10T00:21:13Z"
+    },
+    {
+     "sha": "9c03e9a",
+     "at": "2026-12-10T03:07:23Z"
+    },
+    {
+     "sha": "f469cd7",
+     "at": "2026-12-10T05:53:32Z"
+    },
+    {
+     "sha": "6f73e50",
+     "at": "2026-12-10T08:39:41Z"
+    },
+    {
+     "sha": "7934cd2",
+     "at": "2026-12-10T11:25:50Z"
+    },
+    {
+     "sha": "0610adc",
+     "at": "2026-12-10T14:12:00Z"
+    }
+   ],
+   "branches": [
+    {
+     "name": "fix/dose-rounding",
+     "base": "master",
+     "fork_sha": "200775c",
+     "ahead": 4,
+     "behind": 0,
+     "ci": "",
+     "pushed": true,
+     "last_at": "2026-12-10T14:27:00Z",
+     "merged": {
+      "method": "merge",
+      "at": "2026-12-06T13:16:36Z",
+      "sha": "bb9ea96"
+     }
+    },
+    {
+     "name": "feat/audit-webhooks",
+     "base": "master",
+     "fork_sha": "2b8c0d8",
+     "ahead": 18,
+     "behind": 0,
+     "ci": "pass",
+     "pushed": true,
+     "last_at": "2026-12-10T14:30:00Z",
+     "pr": {
+      "number": 212,
+      "draft": false
+     }
+    },
+    {
+     "name": "chore/node-24",
+     "base": "master",
+     "fork_sha": "d1339ff",
+     "ahead": 5,
+     "behind": 0,
+     "ci": "fail",
+     "pushed": true,
+     "last_at": "2026-12-10T06:32:00Z"
+    }
+   ],
+   "tags": [],
+   "updated": "2026-12-10T14:31:00Z",
+   "nick": "Orders API",
+   "sessions": [
+    {
+     "id": "a3dbf5c24190",
+     "person": "priya",
+     "repo": "github.com/acme/orders_api",
+     "branch": "feat/audit-webhooks",
+     "state": "working",
+     "since": "2026-12-10T14:31:00Z",
+     "last_event": "2026-12-10T14:31:00Z",
+     "os": "windows",
+     "remote": false,
+     "subagents": 1
+    },
+    {
+     "id": "6b98408bbe6a",
+     "person": "jo",
+     "repo": "github.com/acme/orders_api",
+     "branch": "chore/node-24",
+     "state": "asleep",
+     "since": "2026-12-10T11:32:00Z",
+     "last_event": "2026-12-10T14:31:00Z",
+     "os": "linux",
+     "remote": true,
+     "subagents": 0
+    }
+   ]
+  },
+  {
+   "id": "github.com/acme/fleet_firmware",
+   "name": "fleet_firmware",
+   "trunk": "main",
+   "trunk_ci": "pass",
+   "commits": [
+    {
+     "sha": "5a321b2",
+     "at": "2026-12-04T14:12:00Z"
+    },
+    {
+     "sha": "32464ad",
+     "at": "2026-12-04T16:52:00Z"
+    },
+    {
+     "sha": "ac56f1c",
+     "at": "2026-12-04T19:32:00Z"
+    },
+    {
+     "sha": "4e20b6f",
+     "at": "2026-12-04T22:12:00Z"
+    },
+    {
+     "sha": "3caf965",
+     "at": "2026-12-05T00:52:00Z"
+    },
+    {
+     "sha": "e02bad9",
+     "at": "2026-12-05T03:32:00Z"
+    },
+    {
+     "sha": "0d45a84",
+     "at": "2026-12-05T06:12:00Z"
+    },
+    {
+     "sha": "7657805",
+     "at": "2026-12-05T08:52:00Z"
+    },
+    {
+     "sha": "c75ccac",
+     "at": "2026-12-05T11:32:00Z"
+    },
+    {
+     "sha": "75ae8bb",
+     "at": "2026-12-05T14:12:00Z"
+    },
+    {
+     "sha": "9a3b7ea",
+     "at": "2026-12-05T16:52:00Z"
+    },
+    {
+     "sha": "c235e92",
+     "at": "2026-12-05T19:32:00Z"
+    },
+    {
+     "sha": "d032e13",
+     "at": "2026-12-05T22:12:00Z"
+    },
+    {
+     "sha": "c0ca681",
+     "at": "2026-12-06T00:52:00Z"
+    },
+    {
+     "sha": "81a5af7",
+     "at": "2026-12-06T03:32:00Z"
+    },
+    {
+     "sha": "eb9de6a",
+     "at": "2026-12-06T06:12:00Z"
+    },
+    {
+     "sha": "2680d59",
+     "at": "2026-12-06T08:52:00Z"
+    },
+    {
+     "sha": "b118ed7",
+     "at": "2026-12-06T11:32:00Z"
+    },
+    {
+     "sha": "a4b705e",
+     "at": "2026-12-06T14:12:00Z"
+    },
+    {
+     "sha": "d77d4f0",
+     "at": "2026-12-06T16:52:00Z",
+     "merge": "merge",
+     "branch": "chore/udev-rules"
+    },
+    {
+     "sha": "7486032",
+     "at": "2026-12-06T19:32:00Z"
+    },
+    {
+     "sha": "0d89d66",
+     "at": "2026-12-06T22:12:00Z"
+    },
+    {
+     "sha": "e16c6eb",
+     "at": "2026-12-07T00:52:00Z"
+    },
+    {
+     "sha": "71807cb",
+     "at": "2026-12-07T03:32:00Z"
+    },
+    {
+     "sha": "f0b7ed2",
+     "at": "2026-12-07T06:12:00Z"
+    },
+    {
+     "sha": "2780db0",
+     "at": "2026-12-07T08:52:00Z"
+    },
+    {
+     "sha": "6fb94ff",
+     "at": "2026-12-07T11:32:00Z"
+    },
+    {
+     "sha": "cff065f",
+     "at": "2026-12-07T14:12:00Z"
+    },
+    {
+     "sha": "d497fb3",
+     "at": "2026-12-07T16:52:00Z"
+    },
+    {
+     "sha": "b9cf099",
+     "at": "2026-12-07T19:32:00Z"
+    },
+    {
+     "sha": "e1aebfe",
+     "at": "2026-12-07T22:12:00Z"
+    },
+    {
+     "sha": "b13f829",
+     "at": "2026-12-08T00:52:00Z"
+    },
+    {
+     "sha": "7598e73",
+     "at": "2026-12-08T03:32:00Z"
+    },
+    {
+     "sha": "3baead9",
+     "at": "2026-12-08T06:12:00Z"
+    },
+    {
+     "sha": "69fbe3f",
+     "at": "2026-12-08T08:52:00Z"
+    },
+    {
+     "sha": "6ab3a29",
+     "at": "2026-12-08T11:32:00Z"
+    },
+    {
+     "sha": "0d6b36a",
+     "at": "2026-12-08T14:12:00Z"
+    },
+    {
+     "sha": "47c4d5a",
+     "at": "2026-12-08T16:52:00Z"
+    },
+    {
+     "sha": "2a0a9ad",
+     "at": "2026-12-08T19:32:00Z"
+    },
+    {
+     "sha": "b5316f6",
+     "at": "2026-12-08T22:12:00Z"
+    },
+    {
+     "sha": "6f25efa",
+     "at": "2026-12-09T00:52:00Z"
+    },
+    {
+     "sha": "f71e852",
+     "at": "2026-12-09T03:32:00Z"
+    },
+    {
+     "sha": "e47a336",
+     "at": "2026-12-09T06:12:00Z"
+    },
+    {
+     "sha": "1eec182",
+     "at": "2026-12-09T08:52:00Z"
+    },
+    {
+     "sha": "fc5d3f1",
+     "at": "2026-12-09T11:32:00Z"
+    },
+    {
+     "sha": "89c1d3a",
+     "at": "2026-12-09T14:12:00Z"
+    },
+    {
+     "sha": "f16ab6f",
+     "at": "2026-12-09T16:52:00Z"
+    },
+    {
+     "sha": "290bb97",
+     "at": "2026-12-09T19:32:00Z"
+    },
+    {
+     "sha": "7c50596",
+     "at": "2026-12-09T22:12:00Z"
+    },
+    {
+     "sha": "6ed4205",
+     "at": "2026-12-10T00:52:00Z"
+    },
+    {
+     "sha": "64c4dc0",
+     "at": "2026-12-10T03:32:00Z"
+    },
+    {
+     "sha": "9989f97",
+     "at": "2026-12-10T06:12:00Z"
+    },
+    {
+     "sha": "19e79d7",
+     "at": "2026-12-10T08:52:00Z"
+    },
+    {
+     "sha": "be3fa5c",
+     "at": "2026-12-10T11:32:00Z"
+    },
+    {
+     "sha": "fbf14ad",
+     "at": "2026-12-10T14:12:00Z",
+     "merge": "merge",
+     "branch": "fix/tf-stamps"
+    }
+   ],
+   "branches": [
+    {
+     "name": "exp/humble",
+     "base": "main",
+     "fork_sha": "4e20b6f",
+     "ahead": 2,
+     "behind": 0,
+     "ci": "",
+     "pushed": true,
+     "last_at": "2026-12-04T14:02:00Z"
+    },
+    {
+     "name": "chore/udev-rules",
+     "base": "main",
+     "fork_sha": "7657805",
+     "ahead": 4,
+     "behind": 0,
+     "ci": "",
+     "pushed": true,
+     "last_at": "2026-12-10T14:27:00Z",
+     "merged": {
+      "method": "merge",
+      "at": "2026-12-06T16:52:00Z",
+      "sha": "d77d4f0"
+     }
+    },
+    {
+     "name": "feat/imu-driver",
+     "base": "main",
+     "fork_sha": "cff065f",
+     "ahead": 15,
+     "behind": 0,
+     "ci": "pass",
+     "pushed": true,
+     "last_at": "2026-12-10T14:30:00Z",
+     "pr": {
+      "number": 67,
+      "draft": false
+     }
+    },
+    {
+     "name": "fix/tf-stamps",
+     "base": "main",
+     "fork_sha": "3baead9",
+     "ahead": 8,
+     "behind": 0,
+     "ci": "pass",
+     "pushed": true,
+     "last_at": "2026-12-10T14:27:00Z",
+     "pr": {
+      "number": 66,
+      "draft": false
+     },
+     "merged": {
+      "method": "merge",
+      "at": "2026-12-10T14:12:00Z",
+      "sha": "fbf14ad"
+     }
+    }
+   ],
+   "tags": [],
+   "updated": "2026-12-10T14:31:00Z",
+   "nick": "Firmware",
+   "sessions": [
+    {
+     "id": "3ba5e072a807",
+     "person": "sam",
+     "repo": "github.com/acme/fleet_firmware",
+     "branch": "feat/imu-driver",
+     "state": "working",
+     "since": "2026-12-10T14:31:00Z",
+     "last_event": "2026-12-10T14:31:00Z",
+     "os": "linux",
+     "remote": true,
+     "subagents": 1
+    }
+   ]
+  }
+ ],
+ "oddjobs": [],
+ "events": [
+  {
+   "at": "2026-12-10T14:32:00Z",
+   "kind": "info",
+   "repo": "github.com/acme/mobile_app",
+   "text": "Mobile App develop is 33 commits ahead of master"
+  },
+  {
+   "at": "2026-12-10T14:28:00Z",
+   "kind": "info",
+   "repo": "github.com/acme/storefront",
+   "text": "sam started release/3.2 in Frontend"
+  },
+  {
+   "at": "2026-12-10T14:20:00Z",
+   "kind": "ci",
+   "repo": "github.com/acme/mobile_app",
+   "text": "CI running on Mobile App develop"
+  },
+  {
+   "at": "2026-12-10T14:05:00Z",
+   "kind": "ok",
+   "repo": "github.com/acme/storefront",
+   "text": "feat/i18n squash-merged into Frontend develop"
+  },
+  {
+   "at": "2026-12-10T13:40:00Z",
+   "kind": "tag",
+   "repo": "github.com/acme/storefront",
+   "text": "Frontend v3.1 released from develop"
+  },
+  {
+   "at": "2026-12-10T13:12:00Z",
+   "kind": "info",
+   "repo": "github.com/acme/mobile_app",
+   "text": "mei opened PR #77 into develop"
+  }
+ ]
+}

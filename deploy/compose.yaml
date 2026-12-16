@@ -1,0 +1,97 @@
+# Branchwall server with Docker Compose.
+#
+#   cd deploy
+#   cp branchwall.env.example .env      # then fill it in
+#   docker compose up -d
+#
+# Two ways to make the server reachable from every machine that runs an agent
+# (every SSH box included). See deploy/README.md for the full guide.
+#
+#  A. Office LAN: publish port 8080 on the host (as below) and point agents and
+#     the TV at http://<host>:8080. Put a TLS proxy in front if the LAN is not
+#     trusted (see the Caddy snippet in deploy/README.md).
+#
+#  B. Tailscale: uncomment the `tailscale` service and the volume at the bottom,
+#     remove `ports:` from `server`, and uncomment `network_mode` on `server`
+#     so the two share one network namespace. `tailscale serve` then gives
+#     https://branchwall.<tailnet>.ts.net with a real certificate, reachable
+#     only from your tailnet.
+#
+#  B+ Tailscale with Funnel for machines outside the tailnet: as B, but mount
+#     tailscale-serve-funnel.json and set BRANCHWALL_PUBLIC_LISTEN. Port 8443
+#     is then public and reaches only the agent API, join codes, the install
+#     scripts and the GitHub webhook; the TV and settings stay tailnet-only on 443.
+
+name: branchwall
+
+services:
+  server:
+    image: ghcr.io/branchwall/branchwall:latest
+    # build: { context: .., dockerfile: deploy/Dockerfile }   # to build locally instead
+    restart: unless-stopped
+    ports:
+      - "8080:8080"           # option A. For option B remove these two lines.
+    # network_mode: "service:tailscale"   # option B
+    volumes:
+      - data:/data
+      # GitHub App private key, read-only. Create the file first (chmod 644 or
+      # owned by uid 65532; the container runs as nonroot).
+      # - ./github-app.pem:/run/secrets/github-app.pem:ro
+    environment:
+      BRANCHWALL_ADMIN_PASSWORD: ${BRANCHWALL_ADMIN_PASSWORD:?set BRANCHWALL_ADMIN_PASSWORD in deploy/.env}
+      # Only needed when the server is reachable from outside the office/tailnet.
+      BRANCHWALL_TV_KEY: ${BRANCHWALL_TV_KEY:-}
+      # Option B+ (Funnel): a second listener with only the agent API, join
+      # codes, the install scripts and the GitHub webhook. Set to
+      # 127.0.0.1:8081 in deploy/.env.
+      BRANCHWALL_PUBLIC_LISTEN: ${BRANCHWALL_PUBLIC_LISTEN:-}
+      # The address agents use, for the settings page's install commands, when
+      # it is not the page's own (e.g. Funnel's :8443).
+      BRANCHWALL_PUBLIC_URL: ${BRANCHWALL_PUBLIC_URL:-}
+      # Option B/B+: the tailnet name the TV and settings pages answer to,
+      # branchwall.<tailnet>.ts.net, unless BRANCHWALL_PUBLIC_URL has it.
+      BRANCHWALL_ALLOWED_HOSTS: ${BRANCHWALL_ALLOWED_HOSTS:-}
+      # Option B/B+: tailscale serve connects from 127.0.0.1; set to 127.0.0.1,::1
+      # so rate limits and logs see the real client address.
+      BRANCHWALL_TRUSTED_PROXIES: ${BRANCHWALL_TRUSTED_PROXIES:-}
+      # GitHub App (optional; without it lanes are built from agent updates only).
+      BRANCHWALL_GITHUB_APP_ID: ${BRANCHWALL_GITHUB_APP_ID:-}
+      BRANCHWALL_GITHUB_KEY_FILE: ${BRANCHWALL_GITHUB_KEY_FILE:-}
+      BRANCHWALL_GITHUB_TOKEN: ${BRANCHWALL_GITHUB_TOKEN:-}
+      BRANCHWALL_GITHUB_WEBHOOK_SECRET: ${BRANCHWALL_GITHUB_WEBHOOK_SECRET:-}
+      BRANCHWALL_GITHUB_POLL: ${BRANCHWALL_GITHUB_POLL:-}
+      BRANCHWALL_GITHUB_RESYNC: ${BRANCHWALL_GITHUB_RESYNC:-}
+    read_only: true
+    tmpfs:
+      - /tmp                  # SQLite temp files
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # No healthcheck: the distroless image has no shell or curl. The server
+    # answers GET /healthz for an external monitor.
+
+  # ---------------------------------------------------------------- option B
+  # tailscale:
+  #   image: tailscale/tailscale:latest
+  #   hostname: branchwall          # becomes branchwall.<tailnet>.ts.net
+  #   restart: unless-stopped
+  #   environment:
+  #     TS_AUTHKEY: ${TS_AUTHKEY:?create a reusable, tagged auth key in the Tailscale admin console}
+  #     TS_STATE_DIR: /var/lib/tailscale
+  #     TS_SERVE_CONFIG: /config/serve.json
+  #     TS_USERSPACE: "true"         # no /dev/net/tun or NET_ADMIN needed
+  #   volumes:
+  #     - tailscale:/var/lib/tailscale
+  #     - ./tailscale-serve.json:/config/serve.json:ro
+  #     # option B+ (Funnel) instead:
+  #     # - ./tailscale-serve-funnel.json:/config/serve.json:ro
+  #
+  # deploy/tailscale-serve.json proxies HTTPS :443 to the server (the container
+  # fills in ${TS_CERT_DOMAIN}). SSE streams through it without extra settings.
+  # deploy/tailscale-serve-funnel.json adds a public :8443 that goes only to
+  # BRANCHWALL_PUBLIC_LISTEN (127.0.0.1:8081). Never funnel :443: that would
+  # put the TV, its state and the settings page on the public internet.
+
+volumes:
+  data:
+  # tailscale:

@@ -1,0 +1,109 @@
+# TV page
+
+The full-screen page that draws the scene. It is plain JS with no build step and makes no external requests. It draws from a live `protocol.State`.
+
+| File | What |
+|---|---|
+| `index.html` | the page; loads the scripts in order (workers file first) |
+| `common.js` | drawing helpers, pixel font, icons, header bar |
+| `workers-loader.js` | loads every worker design and switches between them; loads art packs (`BWWorkers.loadPacks`) |
+| `scene-packs.js` | `BWScene`: the scene pack chosen on Display → Scene, and its props for the renderers |
+| `workers-peg.js`, `workers-bolt.js`, `workers-digby.js` | the worker designs, each behind the same six functions (see below) |
+| `adapter.js` | `State` → scene: lanes, levels, slot positions, tags, train, ticker, header counts |
+| `motion.js` | `BWMotion`: workers walk out of the station to new work, between branches and repos, and back when a session ends |
+| `pipes.js`, `rail.js` | the two styles (640×360 ×3 and 960×540 ×2 on a 1080p TV; a bigger canvas when zoomed out) |
+| `stream.js` | SSE from `/api/v1/stream`, falls back to polling `/api/v1/state`; knows when the server last answered and when it next retries |
+| `status.js` | `BWStatus`: the board's own status over either style: offline chip and "Board paused" banner, dimming, health chips, notices (see Connection and status below) |
+| `app.js` | wires them together; frame loop |
+| `sample-state.json`, `samples/*.json` | example states (office, after-hours, gitflow, merge-styles and empty views) |
+
+## Address options
+
+| Option | Effect |
+|---|---|
+| `style=pipes` / `style=rail` | override `display.style` |
+| `state=<url>` | poll this JSON file every 5 s instead of the server, e.g. `state=samples/quiet.json` |
+| `now=<ISO time>` / `now=state` | start the clock at this moment, or at the state's `generated_at` (useful with the samples) |
+| `t=<seconds>` | freeze the animation at that moment; the page then redraws only when something changes |
+| `fps=<n>` | frame cap, default 20 |
+| `view=guide` | numbered key over the live scene |
+| `view=states` | the pet-states sheet (needs no server) |
+| `workers=peg` / `bolt` / `digby` / a pack id | draw every session with one design, whatever `display.workers` says (`original` is an old name for `peg`) |
+| `scene=<pack id>` | override `display.scene` with an installed scene pack (`scene=` alone: the built-in scene); with this or a pack in `workers=`, the server's packs load even with `state=` |
+| `oddjobs=0`, `nicks=0` | override `display.oddjobs` / `display.nicks` (any other value turns them on; `offrepo=` is an old name for `oddjobs=`) |
+| `layout=pages` / `layout=scroll` | override `display.layout`: rotate screens of lanes every 20 s, or put every lane in one column and scroll it slowly up and down |
+| `resume=N` | with the scroll layout: seconds after a manual scroll before the automatic scroll carries on (default 30) |
+| `cursor=1` / `cursor=0` | show or hide the mouse pointer, overriding `display.show_cursor` (hidden by default) |
+| `header_people=people\|totals\|none` | the header's live-session counts: each person's (the default), one total ("3 sessions") or none, overriding `display.header_people`; also in the quick settings |
+| `offline_after=N` | seconds without the server before the "Board paused" banner, overriding `display.offline_after` (default 60); also in the quick settings |
+| `branches=1`…`7` | show up to that many branches in every repo, overriding each repo's own setting. 1 or 2 keeps the usual two rows; 3 or more lets lanes grow extra rows to fit them, and repos spill onto more pages. |
+| (quick settings) | The cog in the bottom-right corner (it shows while the mouse moves) opens this screen's quick settings: style, layout, zoom, snow, mouse pointer, footer height reset (`quick.js`). They are kept in this browser (`localStorage` `branchwall.tv.<name>`) and win over the server's display settings; the address's own `?style=`, `?layout=`, `?zoom=`, `?snow=`, `?cursor=` win over both. |
+| `zoom=auto` / `zoom=N` | overrides `display.zoom` (Settings → Display → Zoom). `auto` (the default): the largest whole-number scale, down to ×2 on 1080p, at which every lane fits on one page (see Zoom below). `N` (1, 2, 3…): force N device pixels per scene pixel; a bigger N than the usual look gives the usual canvas. |
+
+Options are read once, when the page loads. `key=<TV key>` is read by the server, not the page: with `--tv-key` set, open the page once with it and a cookie lets the page's own requests through (see [docs/protocol.md](../../docs/protocol.md#server-configuration)).
+
+## Worker sprites
+
+Workers are drawn only through `drawPet`, `drawAsleep`, `drawMini` (pipes), `drawPetL`, `drawAsleepL`, `drawMiniL` (railway), plus `personChip(x, y, colour)` for the head in the header (a file may provide `wkPersonChip` instead). Every design is loaded at start by `workers-loader.js`, which copies each file's functions into a set. Before drawing each worker, the renderers call `BWWorkers.forAgent(agent)`, so a session is drawn with the design that `display.workers` picks for its AI tool (default `peg`). To add a design, write `workers-<name>.js`, add it to `DESIGNS` in `workers-loader.js` and to `protocol.Workers`. A workers file may use `g`, `R`, `px`, `shade` and `hr` from `common.js`. It must not declare global names that the page also uses.
+
+## Art packs
+
+Uploaded art packs (see [docs/packs.md](../../docs/packs.md)) add worker designs and replacement scenery. The state lists them in `packs` (id, name, content hash). `app.js` calls `BWWorkers.loadPacks(state.packs, "../")` whenever the list or a hash changes; packs are fetched from `/packs/<id>/pack.json` and the PNGs it names (`?h=<hash>`, no-cache). A worker pack becomes one more design, named by its id, behind the same six functions, so `display.workers` and `session.worker` can name it. `display.scene` picks a scene pack through `BWScene.use(id)`; the renderers ask `BWScene.prop(style, name)` for the station, odd-job props and lane ground, and draw the built-in code when it returns null. A broken pack only logs a console warning. `tools/export-pack/` renders the built-in Peg and scenery into the template pack (`examples/packs/peg-pixel/`).
+
+## How the layout is derived
+
+- **Zoom.** Each style has its own canvas, Pipeworks 640×360 and Branch Line 960×540, scaled up by a whole number when the window allows (×3 and ×2 on 1080p). Zooming out draws a bigger 16:9 canvas at a smaller whole number of device pixels per scene pixel (window size × `devicePixelRatio`): Pipeworks at ×2 on 1080p is 960×540, at ×1 1920×1080. The art stays the same size in scene pixels, so more fits: one more slot per `SEG` px of extra width and one more lane unit per `LANE_H` px of extra height (passed to the adapter as `slots` and `pageUnits`). Auto zoom tries the usual look first, then each smaller scale down to a floor that keeps text readable across a room (a canvas of at most 960×540: ×2 on 1080p, ×4 on 4K, ×1 below 1080p; `zoom=N` can go lower), and keeps the first at which the lanes fit on one page; if none does, the scale with the fewest pages, the larger one on a tie. It decides again only when the window, the style or the shape of the lanes (how many, how many extra rows per page) changes, not as pages rotate. `view=states` always uses the usual canvas.
+- **Lanes.** One lane per repo, in `state.repos` order, up to 4 at a time (more on a taller zoomed-out canvas). With more repos, the lanes are split evenly into pages that rotate every 20 s, and the header shows `1/2`. The header counts cover every page. With the scroll layout (`display.layout: "scroll"`), every lane goes in one column instead: the header stays at the top, the footer (recent events and odd jobs) stays at the bottom, and the lanes scroll between them, from top to bottom and back (about 18 CSS px a second, easing in and out, with a 12 s pause at each end). The scale is the usual auto zoom's when everything fits, else the zoom floor's. Whoever is watching can scroll the lanes with the mouse wheel, by dragging, or with the arrow, Page Up/Down, Home and End keys; the automatic scroll carries on from there 30 s later. Dragging the footer's top edge (or Shift + up/down) changes its height; each browser remembers its own (`localStorage`). A thin bar on the right edge shows where the window is.
+- **Slots.** Both styles share one horizontal grid. Slot `k` is at `X0 + k·SEG`, and slots 1 to 56 are usable (more on a wider zoomed-out canvas; call the last one `S`). Trunk commit `i` (oldest on the left) sits at slot `i + 1 − shift`. The shift drops the oldest commits off the left edge until the trunk tip fits by slot `S + 1` and the newest open branch tip fits by slot `S`. The branch and develop length caps below (28 and 33) grow in proportion to `S / 56`.
+- **Branches.** `from` is the slot of `fork_sha`. If the fork is older than the commits shown, it is the left edge; if `fork_sha` is missing, it is the trunk tip. An open branch is drawn `clamp(10 + ahead, 12, 28)` slots long. A merged branch ends at its merge commit: `merged.sha`, or else the newest commit whose `branch` field names it. Branches merged more than 7 days ago are dropped.
+- **Branches per repo.** Each repo's `max_branches` (0–7, set per repo in settings) caps how many branches its lane shows; `?branches=` overrides it for every repo. 0 is the default: the usual two rows, no cap. 1 or 2: up to that many branches in the usual rows. 3–7: up to that many, the lane growing up to that many rows. A lane is one unit of page height and each extra row adds 0.26; a page holds 4.12 units (more when zoomed out), so tall lanes spill onto more pages rather than squeezing the footer.
+- **Levels.** Two levels per lane, or only the upper one when `develop` is present. A small branch-and-bound search places the branches so that no pipe or label overlaps another, using the label and name-tag widths in pixels. Sessions come first, ordered waiting > working > thinking > your turn > asleep, then the 3 newest open branches without a session, then the 3 newest merges. To fit, an open branch may slide left of its true fork or be drawn shorter. The search stops after a fixed amount of work (about 2 ms for 5 repos of 7 branches on 7 rows); with extra rows it takes sessions right to left by fork, so its first answer is already a staircase that fits. A session branch that still does not fit is left out, and the lane label says "n not shown".
+- **Sessions.** A session attaches to the branch with the same name. A session whose branch is not in `branches` gets a short unpushed branch at the trunk tip. A session on the trunk itself gets a branch labelled `main · local`, and one with no branch gets `detached`. When several sessions share a branch, the most urgent is drawn and its name tag shows `+n`.
+- **develop.** Drawn as a second trunk, `clamp(ahead, 8, 33)` slots longer than the trunk. A sign shows how far ahead it is. Trunk commits whose `branch` is `develop` are drawn as release crossovers. Branches based on `develop` have no position on the trunk, so they are placed by time over the last 7 days.
+- **Other mappings.** CI `pending` is drawn as running. `trunk_ci` gives the trunk lamp or signal. Tags whose commit is shown become flags or platforms, keeping up to 3 that do not overlap. `release` from the last 24 h, when its tag is shown, brings the train. A merge less than 5 minutes old gets confetti.
+- **Time.** Labels such as `12m`, `3h` and `6d` are worked out from `since` (sessions) or `last_at` (no session), and the scene is rebuilt every minute. The header clock and the ticker use `display.timezone`. The scene dims between `dim_from` and `dim_until`. The clock corrects for TV clock skew against `generated_at` when the two are within 5 minutes.
+- **Odd jobs.** These are the first 3 of `state.oddjobs`, shown when `display.oddjobs` is on. Each one's snowman, birdhouse or rocket is chosen from an FNV-1a hash of the session id. Any further odd jobs are counted in the corner's title.
+- **Merges.** When a branch goes from open to merged (or first appears already merged within 5 minutes), `app.js` lists it in `scene.merging` for 8 s. Pipeworks runs a pulse of water from the fork along the branch and down into the line it merged into, with a splash and a valve wheel turning shut (`drawMergeFlow`); Branch Line runs a locomotive up onto the branch, along it and down onto the line, past a signal that turns from red to green (`drawMergeTrain`). The confetti (`mergingNow`, 5 minutes) carries on after.
+- **Deleted branches.** When a pushed, unmerged branch disappears from the state (deleted on GitHub) while its repo is still there, `app.js` lists it in `scene.gone` for 15 s. The next time the renderer rebuilds its static layer, `demolish.js` takes the pixels that branch had (its pipe or track, label, riser and note: whatever is in those rectangles and missing from the new layer), cuts them into 5 px chunks and drops them with gravity, from the open end back to the fork, with a little dust; they fade out within about 3 s. Merged branches keep their confetti instead.
+- **Walking.** Each drawn worker carries its session id (`sid`), and the scene lists every live session id (`sids`). `motion.js` remembers where each session was last drawn and at which repo and branch. Walks follow the track: each renderer gives every spot a route along its branch, down the riser (Branch Line: the curve) to the line it forks from (develop, then the trunk) and along the trunk to the lane's hub, a point on the trunk just right of the station (Pipeworks x = 36, Branch Line x = 110). A new session walks out of its lane's station door, onto the trunk and along the track to its branch tip (odd jobs: in from the yard's left edge); a session that changes branch walks down to where the two routes meet and back up; one that changes repo walks to its hub, up or down the station side to the other lane's hub and along that lane; a session that ends walks back the same way into the station and is gone. The door is the built-in one or the scene pack's `station.door`. Speed is 60 px/s (pipes) or 90 px/s (rail); a walk with at most one corner takes no more than 4 s, a longer one no more than 6 s. While walking, the design's `walk` pose is drawn, mirrored when going left, with no bubble or glow, on top of everything in the lanes, and the first line of its name tag (name, OS, remote, `+n`) walks along beside it; the tag at the destination appears on arrival, and an ended session keeps its tag until it is home. Name tags are therefore drawn every frame rather than in the static layer (in the same order, so a still scene is unchanged). An interrupted walk (new work, or the layout shifting) rejoins the new route at its nearest point. Nobody walks on the first frame, when the page of lanes rotates, after the page was hidden, with `prefers-reduced-motion`, or with `t=`: workers just appear where they belong. When the style or canvas size (zoom) changes, positions are forgotten, but a session that is new still walks out of its station. A session that is live but not drawn (another page, not shown, sharing a branch) appears in place when it shows up.
+- **Robustness.** Unknown fields are ignored, missing optional fields fall back to defaults, and a colour that is not `#rrggbb` becomes grey. With 0 repos the page shows a pointer to the settings page.
+
+## Connection and status
+
+The page uses the SSE stream (`event: state`, and `event: ping` every 20 s with the server's time and the newest state's id). If the stream fails, it polls `/api/v1/state` every 5 s (slowing to every 30 s while that fails too) and retries the stream with backoff (1 s, doubling up to 60 s, with jitter). A stream that has pinged before and then says nothing for 65 s is taken as dropped and reconnected.
+
+`status.js` draws the board's own status over the finished frame, the same way in both styles (and fixed to the visible window in the scroll layout):
+
+| What | When | Looks like |
+|---|---|---|
+| Offline chip | 30 s after the last contact while the stream is down | small red chip under the header, right: "offline since 10:42" |
+| Board paused | `offline_after` seconds (address, then quick settings, then `display.offline_after`; default 60) after the first failed attempt | a panel in the middle: "Board paused: can't reach the server since 10:42." with "Retrying in 12 s..." (the next stream or poll attempt); the scene fades (1.5 s) to grey and dim so old work isn't taken for live work. It replaces the chip. |
+| Recovery | the server has answered for 3 s without a failure | the banner goes and the scene fades back, with no reload. A 2 s blip shows nothing: offline time counts from the first failed attempt, not from the last ping. |
+| Server degraded | `state.health.components` not `ok` | amber chip under the header, right ("GitHub sync failing since 10:42"), red when `down`; up to three, worst first. Missing `health` means healthy. Hidden while the board is paused. |
+| Not updating | pings say a newer state exists than the one shown, for 45 s | amber chip "Board not updating since 10:40" |
+| Clock mismatch | the server's time (ping, else `generated_at`) and this screen's differ by 5 min or more | amber chip "Clock mismatch: server 10:30, this screen 10:42" |
+| Notice (warning, outage) | `state.notices`, active by this screen's clock | a strip along the bottom edge, amber or red, with a "!" box; the most severe wins, several of the same severity take turns every 10 s ("1/2"); long text rests 2.5 s, then scrolls |
+| Notice (info) | the same | a small chip with an "i", bottom left, above the strip; long text scrolls |
+
+The stale checks are off with `?state=` files and `?now=`. `BWStatus.last` (in the browser console) is the latest picture: `{offline, banner, chips, notice, info, dim, paused}`.
+
+## Testing
+
+```
+cd web/tv && python3 -m http.server 8000 --bind 127.0.0.1
+# http://127.0.0.1:8000/?state=sample-state.json&now=state
+# http://127.0.0.1:8000/?state=samples/gitflow.json&now=state&style=rail
+go test ./web/   # the samples decode strictly into protocol.State
+```
+
+`docs/shots/tv/` holds the verification screenshots (1920×1080, headless Chromium, `t=3.3&now=state`). [tools/shots/README.md](../../tools/shots/README.md) says how to make them again.
+
+### Animation choices and previews
+
+`display.merge_anim` (`""` water or a train, then confetti; `confetti`; `none`) and
+`display.delete_anim` (`""` falls apart; `fade`; `none`) pick the animations; each screen can
+override them in its quick settings or with `?merge_anim=` / `?delete_anim=`.
+`?demo=merge` or `?demo=delete` merges or deletes one open branch of the first repo that has
+one every few seconds, then puts it back, so the animation repeats: the settings page's
+Display → Animations previews use it on `sample-state.json`. The previews get the TV cookie
+from `POST /admin/api/tv-pass` (signed-in only) when a TV key is set.

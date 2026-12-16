@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest a change or something new.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Don't paste tokens, join codes or private repo names.
+
+        Branchwall shows metadata about work in progress, never the work itself, and never ranks or compares people. Requests to collect more from the agent, or to track individuals, are unlikely to be accepted (see [docs/privacy.md](https://github.com/branchwall/branchwall/blob/main/docs/privacy.md)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it could work. Sketches or mock-ups of the TV are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways round it you have tried or considered.
+  - type: dropdown
+    id: tool
+    attributes:
+      label: AI tool
+      description: If it concerns a particular tool.
+      multiple: true
+      options:
+        - Claude Code
+        - Codex CLI
+        - GitHub Copilot CLI
+        - Not related to a tool
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`branchwall-server version`, or the `Version:` line of `branchwall-agent status`, if it matters."

@@ -1,0 +1,6 @@
+<!-- What this changes and why. Link the issue if there is one. -->
+
+- [ ] Tests pass (`go vet ./...` and `go test -race ./...`)
+- [ ] Docs updated, and a line in CHANGELOG.md under *Unreleased* if users will notice
+- [ ] Screenshots re-made with [tools/shots](../tools/shots/README.md) if the TV or settings page looks different
+- [ ] The agent still sends metadata only ([docs/privacy.md](../docs/privacy.md))

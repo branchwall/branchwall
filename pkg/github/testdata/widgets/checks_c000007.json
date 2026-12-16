@@ -1,0 +1,35 @@
+{
+  "total_count": 1,
+  "check_runs": [
+    {
+      "id": 863084064,
+      "head_sha": "c000007000000000000000000000000000000000",
+      "node_id": "CR_kwDO",
+      "external_id": "",
+      "url": "",
+      "html_url": "",
+      "details_url": "",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-09T10:01:00Z",
+      "completed_at": "2026-12-09T10:05:00Z",
+      "output": {
+        "title": null,
+        "summary": null,
+        "text": null,
+        "annotations_count": 0,
+        "annotations_url": ""
+      },
+      "name": "build",
+      "check_suite": {
+        "id": 7001
+      },
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      },
+      "pull_requests": []
+    }
+  ]
+}

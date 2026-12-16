@@ -1,0 +1,36 @@
+{
+  "action": "completed",
+  "check_run": {
+    "id": 31337001,
+    "name": "test",
+    "node_id": "CR_kwDOtest",
+    "head_sha": "e000001000000000000000000000000000000000",
+    "external_id": "",
+    "url": "https://api.github.com/repos/acme/widgets/check-runs/31337001",
+    "html_url": "https://github.com/acme/widgets/runs/31337001",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-12-10T11:50:00Z",
+    "completed_at": "2026-12-10T11:58:00Z",
+    "check_suite": {
+      "id": 7002,
+      "head_branch": "feature/dev-thing",
+      "head_sha": "e000001000000000000000000000000000000000",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    "app": {"id": 15368, "slug": "github-actions", "name": "GitHub Actions"},
+    "pull_requests": []
+  },
+  "repository": {
+    "id": 555001,
+    "name": "widgets",
+    "full_name": "acme/widgets",
+    "private": true,
+    "owner": {"login": "acme", "id": 9001, "type": "Organization"},
+    "default_branch": "main"
+  },
+  "organization": {"login": "acme", "id": 9001},
+  "sender": {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"},
+  "installation": {"id": 4242, "node_id": "MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9uNDI0Mg=="}
+}

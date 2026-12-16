@@ -1,0 +1,36 @@
+{
+  "state": "pending",
+  "statuses": [],
+  "sha": "c000007000000000000000000000000000000000",
+  "total_count": 0,
+  "repository": {
+    "id": 555001,
+    "node_id": "R_kgDOwidgets",
+    "name": "widgets",
+    "full_name": "acme/widgets",
+    "private": true,
+    "owner": {
+      "login": "acme",
+      "id": 9001,
+      "type": "Organization",
+      "url": "https://api.github.com/users/acme",
+      "html_url": "https://github.com/acme"
+    },
+    "html_url": "https://github.com/acme/widgets",
+    "description": "Widgets service",
+    "fork": false,
+    "url": "https://api.github.com/repos/acme/widgets",
+    "created_at": "2025-03-01T10:00:00Z",
+    "updated_at": "2026-12-09T16:00:00Z",
+    "pushed_at": "2026-12-09T16:00:00Z",
+    "default_branch": "main",
+    "visibility": "private",
+    "archived": false,
+    "disabled": false,
+    "allow_squash_merge": true,
+    "allow_merge_commit": true,
+    "allow_rebase_merge": true
+  },
+  "commit_url": "https://api.github.com/repos/acme/widgets/commits/c000007000000000000000000000000000000000",
+  "url": "https://api.github.com/repos/acme/widgets/commits/c000007000000000000000000000000000000000/status"
+}

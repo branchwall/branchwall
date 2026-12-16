@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "generated_at": "2026-12-10T14:32:00Z",
+ "display": {
+  "style": "pipes",
+  "oddjobs": true,
+  "nicks": true,
+  "timezone": "Europe/London",
+  "dim_from": "19:00",
+  "dim_until": "07:00"
+ },
+ "people": {},
+ "repos": [],
+ "oddjobs": [],
+ "events": []
+}

@@ -1,0 +1,23 @@
+{
+  "ref": "refs/heads/feature/pay",
+  "before": "a140002000000000000000000000000000000000",
+  "after": "a140003000000000000000000000000000000000",
+  "created": false,
+  "deleted": false,
+  "forced": false,
+  "base_ref": null,
+  "compare": "https://github.com/acme/widgets/compare/a140002...a140003",
+  "commits": [],
+  "head_commit": null,
+  "repository": {
+    "id": 555001,
+    "name": "widgets",
+    "full_name": "acme/widgets",
+    "private": true,
+    "owner": {"name": "acme", "email": null, "login": "acme", "id": 9001},
+    "default_branch": "main"
+  },
+  "pusher": {"name": "alice", "email": "alice@example.com"},
+  "sender": {"login": "alice", "id": 1001, "type": "User"},
+  "installation": {"id": 4242}
+}

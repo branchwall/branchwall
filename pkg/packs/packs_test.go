@@ -1,0 +1,477 @@
+package packs
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func pngBytes(t testing.TB, w, h int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	img.Set(0, 0, color.NRGBA{255, 0, 255, 255})
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// goodManifest is a worker + scene pack using sheet.png (64×16) and props.png.
+func goodManifest() map[string]any {
+	return map[string]any{
+		"format": 1, "id": "lumberjack", "name": "Lumberjack", "author": "Sam",
+		"recolor": []any{map[string]any{"key": "#ff00ff", "shade": 0}, map[string]any{"key": "#c700c7", "shade": -0.22}},
+		"workers": map[string]any{
+			"pipes": map[string]any{
+				"hammer": map[string]any{"sheet": "sheet.png", "at": []int{0, 0}, "cell": []int{16, 12}, "frames": 4, "fps": 12, "origin": []int{0, -2}},
+				"sit":    map[string]any{"sheet": "sheet.png", "at": []int{0, 12}, "cell": []int{4, 4}},
+			},
+			"chip": map[string]any{"sheet": "sheet.png", "at": []int{60, 12}, "cell": []int{4, 4}},
+		},
+		"scene": map[string]any{
+			"rail": map[string]any{"station": map[string]any{"sheet": "props.png", "at": []int{0, 0}, "cell": []int{32, 32}}},
+		},
+	}
+}
+
+func goodFiles(t testing.TB, mod func(m map[string]any)) map[string][]byte {
+	t.Helper()
+	m := goodManifest()
+	if mod != nil {
+		mod(m)
+	}
+	j, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string][]byte{"pack.json": j, "sheet.png": pngBytes(t, 64, 16), "props.png": pngBytes(t, 32, 32), "README.md": []byte("hi")}
+}
+
+type zent struct {
+	name string
+	data []byte
+	mode fs.FileMode
+}
+
+func zipOf(t testing.TB, ents ...zent) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for _, e := range ents {
+		hdr := &zip.FileHeader{Name: e.name, Method: zip.Deflate}
+		if e.mode != 0 {
+			hdr.SetMode(e.mode)
+		}
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(e.data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func zipFiles(t testing.TB, prefix string, files map[string][]byte) []byte {
+	var ents []zent
+	if prefix != "" {
+		ents = append(ents, zent{name: prefix + "/"})
+	}
+	for n, d := range files {
+		p := n
+		if prefix != "" {
+			p = prefix + "/" + n
+		}
+		ents = append(ents, zent{name: p, data: d})
+	}
+	return zipOf(t, ents...)
+}
+
+func wantErr(t *testing.T, err error, sub string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("want an error containing %q, got none", sub)
+	}
+	var ve *Error
+	if !errors.As(err, &ve) {
+		t.Fatalf("want *Error, got %T %v", err, err)
+	}
+	if !strings.Contains(err.Error(), sub) {
+		t.Fatalf("error %q does not contain %q", err, sub)
+	}
+}
+
+func TestCheckGood(t *testing.T) {
+	m, err := Check(goodFiles(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ID != "lumberjack" || !m.Workers || len(m.Scene) != 1 || m.Scene[0] != "rail" {
+		t.Fatalf("manifest = %+v", m)
+	}
+	// The full-size walk ("stroll") is a pose like any other.
+	if _, err := Check(goodFiles(t, func(m map[string]any) {
+		p := m["workers"].(map[string]any)["pipes"].(map[string]any)
+		p["stroll"] = map[string]any{"sheet": "sheet.png", "at": []int{0, 0}, "cell": []int{16, 12}, "frames": 4, "fps": 8}
+	})); err != nil {
+		t.Fatalf("stroll: %v", err)
+	}
+	// A station may say where its door is, relative to its origin.
+	if _, err := Check(goodFiles(t, func(m map[string]any) {
+		st := m["scene"].(map[string]any)["rail"].(map[string]any)["station"].(map[string]any)
+		st["door"] = []int{48, -1}
+	})); err != nil {
+		t.Fatalf("station door: %v", err)
+	}
+	// Weather next to the props, or on its own.
+	if _, err := Check(goodFiles(t, func(m map[string]any) {
+		m["scene"].(map[string]any)["rail"].(map[string]any)["weather"] = "snow"
+	})); err != nil {
+		t.Fatalf("weather: %v", err)
+	}
+	if m, err := Check(goodFiles(t, func(m map[string]any) {
+		m["scene"].(map[string]any)["pipes"] = map[string]any{"weather": "snow"}
+	})); err != nil || len(m.Scene) != 2 || m.Scene[0] != "pipes" {
+		t.Fatalf("weather-only style: %+v %v", m, err)
+	}
+	for _, bad := range []any{"rain", 1, ""} {
+		if _, err := Check(goodFiles(t, func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"].(map[string]any)["weather"] = bad
+		})); err == nil || !strings.Contains(err.Error(), "scene.rail.weather: must be one of snow") {
+			t.Errorf("weather %v: err = %v", bad, err)
+		}
+	}
+	// Scene-only pack.
+	m, err = Check(goodFiles(t, func(m map[string]any) { delete(m, "workers") }))
+	if err != nil || m.Workers {
+		t.Fatalf("scene-only: %+v %v", m, err)
+	}
+}
+
+func TestCheckRejects(t *testing.T) {
+	anim := func(m map[string]any, pose string) map[string]any {
+		return m["workers"].(map[string]any)["pipes"].(map[string]any)[pose].(map[string]any)
+	}
+	cases := []struct {
+		name string
+		mod  func(m map[string]any)
+		want string
+	}{
+		{"format", func(m map[string]any) { m["format"] = 2 }, "format: must be 1"},
+		{"no format", func(m map[string]any) { delete(m, "format") }, "format: missing"},
+		{"built-in id", func(m map[string]any) { m["id"] = "peg" }, "built-in worker"},
+		{"bad id", func(m map[string]any) { m["id"] = "Lumber Jack" }, `id: "Lumber Jack"`},
+		{"short id", func(m map[string]any) { m["id"] = "a" }, "id:"},
+		{"no name", func(m map[string]any) { m["name"] = "" }, "name: must be 1 to 40"},
+		{"long name", func(m map[string]any) { m["name"] = strings.Repeat("x", 41) }, "name: must be 1 to 40"},
+		{"long author", func(m map[string]any) { m["author"] = strings.Repeat("x", 81) }, "author: must be at most 80"},
+		{"long description", func(m map[string]any) { m["description"] = strings.Repeat("x", 201) }, "description: must be at most 200"},
+		{"unknown top key", func(m map[string]any) { m["colour"] = 1 }, `pack.json: unknown key "colour"`},
+		{"unknown pose", func(m map[string]any) {
+			m["workers"].(map[string]any)["pipes"].(map[string]any)["jump"] = anim(m, "sit")
+		}, `workers.pipes: unknown pose "jump"`},
+		{"unknown prop", func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"].(map[string]any)["tree"] = anim(m, "sit")
+		}, `scene.rail: unknown prop "tree"`},
+		{"unknown anim field", func(m map[string]any) { anim(m, "sit")["loop"] = true }, `workers.pipes.sit: unknown field "loop"`},
+		{"unknown workers key", func(m map[string]any) { m["workers"].(map[string]any)["big"] = map[string]any{} }, `workers: unknown key "big"`},
+		{"neither", func(m map[string]any) { delete(m, "workers"); delete(m, "scene") }, "needs workers, scene or both"},
+		{"no hammer", func(m map[string]any) {
+			delete(m["workers"].(map[string]any)["pipes"].(map[string]any), "hammer")
+		}, "needs a hammer"},
+		{"missing sheet", func(m map[string]any) { anim(m, "sit")["sheet"] = "nope.png" }, `workers.pipes.sit.sheet: "nope.png" is not a PNG in the pack`},
+		{"frame past right", func(m map[string]any) { anim(m, "hammer")["frames"] = 5 }, "workers.pipes.hammer: frame 5 runs past the right edge of sheet.png (64 px wide)"},
+		{"frame past bottom", func(m map[string]any) { anim(m, "sit")["at"] = []int{0, 13} }, "frames run past the bottom edge of sheet.png (16 px high)"},
+		{"negative at", func(m map[string]any) { anim(m, "sit")["at"] = []int{-1, 0} }, "at: must not be negative"},
+		{"fractional at", func(m map[string]any) { anim(m, "sit")["at"] = []float64{0.5, 0} }, "whole pixels"},
+		{"cell too big", func(m map[string]any) { anim(m, "sit")["cell"] = []int{513, 4} }, "cell: width and height must be 1 to 512"},
+		{"cell zero", func(m map[string]any) { anim(m, "sit")["cell"] = []int{0, 4} }, "cell:"},
+		{"frames too many", func(m map[string]any) { anim(m, "sit")["frames"] = 65 }, "frames: must be 1 to 64"},
+		{"fps", func(m map[string]any) { anim(m, "sit")["fps"] = 31 }, "fps: must be 0.5 to 30"},
+		{"origin", func(m map[string]any) { anim(m, "sit")["origin"] = []int{0, 300} }, "origin:"},
+		{"recolor key", func(m map[string]any) { m["recolor"] = []any{map[string]any{"key": "magenta"}} }, `recolor[0].key: "magenta"`},
+		{"recolor shade", func(m map[string]any) { m["recolor"] = []any{map[string]any{"key": "#ff00ff", "shade": 2}} }, "recolor[0].shade"},
+		{"recolor many", func(m map[string]any) {
+			var r []any
+			for i := 0; i < 9; i++ {
+				r = append(r, map[string]any{"key": "#ff00f" + string(rune('0'+i))})
+			}
+			m["recolor"] = r
+		}, "recolor: at most 8"},
+		{"door on a pose", func(m map[string]any) { anim(m, "sit")["door"] = []int{1, 1} }, `workers.pipes.sit: unknown field "door"`},
+		{"door on another prop", func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"].(map[string]any)["rocket"] = map[string]any{"sheet": "props.png", "at": []int{0, 0}, "cell": []int{8, 8}, "door": []int{1, 1}}
+		}, `scene.rail.rocket: unknown field "door"`},
+		{"door not a pair", func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"].(map[string]any)["station"].(map[string]any)["door"] = []int{1}
+		}, "scene.rail.station.door: must be [x, y] in whole pixels"},
+		{"door fractional", func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"].(map[string]any)["station"].(map[string]any)["door"] = []float64{1.5, 0}
+		}, "scene.rail.station.door: must be [x, y] in whole pixels"},
+		{"door far away", func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"].(map[string]any)["station"].(map[string]any)["door"] = []int{0, -600}
+		}, "scene.rail.station.door: x and y must be between -512 and 512"},
+		{"empty scene", func(m map[string]any) { m["scene"] = map[string]any{} }, "scene: needs pipes, rail or both"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Check(goodFiles(t, c.mod))
+			wantErr(t, err, c.want)
+		})
+	}
+}
+
+func TestCheckPNGs(t *testing.T) {
+	f := goodFiles(t, nil)
+	f["sheet.png"] = []byte("\x89PNG\r\n\x1a\nnot really")
+	_, err := Check(f)
+	wantErr(t, err, "sheet.png is not a PNG")
+
+	f = goodFiles(t, nil)
+	f["huge.png"] = pngBytes(t, 2049, 1)
+	_, err = Check(f)
+	wantErr(t, err, "huge.png is 2049×1")
+
+	f = goodFiles(t, nil)
+	for _, n := range []string{"a.png", "b.png", "c.png", "d.png"} {
+		f[n] = pngBytes(t, 2048, 2048)
+	}
+	_, err = Check(f)
+	wantErr(t, err, "million pixels")
+
+	f = goodFiles(t, nil)
+	delete(f, "pack.json")
+	_, err = Check(f)
+	wantErr(t, err, "no pack.json")
+
+	f = goodFiles(t, nil)
+	f["pack.json"] = []byte(`{"format":1}{}`)
+	_, err = Check(f)
+	wantErr(t, err, "extra data")
+}
+
+func TestReadZip(t *testing.T) {
+	files := goodFiles(t, nil)
+	for _, prefix := range []string{"", "my-pack"} {
+		got, err := ReadZip(zipFiles(t, prefix, files))
+		if err != nil {
+			t.Fatalf("prefix %q: %v", prefix, err)
+		}
+		if len(got) != len(files) || !bytes.Equal(got["pack.json"], files["pack.json"]) {
+			t.Fatalf("prefix %q: got %d files", prefix, len(got))
+		}
+	}
+	// macOS junk is skipped.
+	if _, err := ReadZip(zipOf(t, zent{name: "pack.json", data: files["pack.json"]},
+		zent{name: "__MACOSX/._pack.json", data: []byte("x")}, zent{name: ".DS_Store", data: []byte("x")})); err != nil {
+		t.Fatalf("junk: %v", err)
+	}
+
+	pj := files["pack.json"]
+	cases := []struct {
+		name string
+		zip  []byte
+		want string
+	}{
+		{"zip slip", zipOf(t, zent{name: "../evil.png", data: pj}), "unsafe path"},
+		{"zip slip nested", zipOf(t, zent{name: "a/../../evil.png", data: pj}), "unsafe path"},
+		{"absolute", zipOf(t, zent{name: "/etc/passwd", data: pj}), "unsafe path"},
+		{"backslash", zipOf(t, zent{name: "..\\evil.png", data: pj}), "unsafe path"},
+		{"symlink", zipOf(t, zent{name: "link.png", data: []byte("/etc/passwd"), mode: fs.ModeSymlink | 0o777}), "is a link"},
+		{"subdir", zipOf(t, zent{name: "a/b/pack.json", data: pj}), "subfolder"},
+		{"two folders", zipOf(t, zent{name: "a/pack.json", data: pj}, zent{name: "b/x.png", data: pj}), "more than one folder"},
+		{"mixed", zipOf(t, zent{name: "a/pack.json", data: pj}, zent{name: "x.png", data: pj}), "both inside and outside"},
+		{"duplicate", zipOf(t, zent{name: "pack.json", data: pj}, zent{name: "pack.json", data: pj}), "two files named pack.json"},
+		{"case duplicate", zipOf(t, zent{name: "a.png", data: pj}, zent{name: "A.png", data: pj}), "upper/lower case"},
+		{"bad type", zipOf(t, zent{name: "run.sh", data: pj}), "run.sh: only pack.json"},
+		{"bad name", zipOf(t, zent{name: "my sheet.png", data: pj}), "file name"},
+		{"not a zip", []byte("hello"), "isn't a zip"},
+		{"oversize zip", make([]byte, MaxZipBytes+1), "larger than 8 MiB"},
+		{"big pack.json", zipOf(t, zent{name: "pack.json", data: bytes.Repeat([]byte(" "), MaxManifestBytes+1)}), "pack.json is larger than 64 KiB"},
+		{"big png", zipOf(t, zent{name: "a.png", data: make([]byte, MaxPNGBytes+1)}), "a.png is larger than 4 MiB"},
+	}
+	var many []zent
+	for i := 0; i < MaxEntries+1; i++ {
+		many = append(many, zent{name: "f" + string(rune('a'+i%26)) + string(rune('a'+i/26)) + ".png", data: []byte("x")})
+	}
+	cases = append(cases, struct {
+		name string
+		zip  []byte
+		want string
+	}{"too many files", zipOf(t, many...), "at most 64 files"})
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := ReadZip(c.zip)
+			wantErr(t, err, c.want)
+		})
+	}
+}
+
+// A zip whose header claims a small size but inflates to more is cut off
+// at the limit, not trusted.
+func TestReadZipLyingSize(t *testing.T) {
+	z := zipOf(t, zent{name: "a.png", data: make([]byte, MaxPNGBytes+100)})
+	// Patch the declared uncompressed sizes (local header and central dir) to 10.
+	zr, _ := zip.NewReader(bytes.NewReader(z), int64(len(z)))
+	_ = zr
+	real := make([]byte, 4)
+	put32 := func(b []byte, v uint32) { b[0], b[1], b[2], b[3] = byte(v), byte(v>>8), byte(v>>16), byte(v>>24) }
+	put32(real, uint32(MaxPNGBytes+100))
+	patched := bytes.ReplaceAll(z, real, []byte{10, 0, 0, 0})
+	if bytes.Equal(patched, z) {
+		t.Fatal("size not found to patch")
+	}
+	_, err := ReadZip(patched)
+	if err == nil {
+		t.Fatal("lying zip accepted")
+	}
+}
+
+func TestStoreInstallReplaceDelete(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zipFiles(t, "lumberjack", goodFiles(t, nil))
+	in, err := s.Install(z, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.ID != "lumberjack" || len(in.Hash) != 16 || in.Bytes == 0 || len(in.Files) != 4 {
+		t.Fatalf("info = %+v", in)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lumberjack", "sheet.png")); err != nil {
+		t.Fatal(err)
+	}
+	var ee *ExistsError
+	if _, err := s.Install(z, false); !errors.As(err, &ee) || ee.ID != "lumberjack" {
+		t.Fatalf("second install: %v", err)
+	}
+	z2 := zipFiles(t, "", goodFiles(t, func(m map[string]any) { m["name"] = "Lumberjack 2" }))
+	in2, err := s.Install(z2, true)
+	if err != nil || in2.Name != "Lumberjack 2" || in2.Hash == in.Hash {
+		t.Fatalf("replace: %+v %v", in2, err)
+	}
+	if p, h, ok := s.File("lumberjack", "sheet.png"); !ok || h != in2.Hash || !strings.HasSuffix(p, "sheet.png") {
+		t.Fatalf("File = %q %q %v", p, h, ok)
+	}
+	if _, _, ok := s.File("lumberjack", "README.md"); ok {
+		t.Fatal("README served")
+	}
+	if _, _, ok := s.File("lumberjack", "../x.png"); ok {
+		t.Fatal("bad name served")
+	}
+	// A rescan finds the same pack with the same hash.
+	if err := s.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Get("lumberjack"); got.Hash != in2.Hash || !got.Valid() {
+		t.Fatalf("after scan: %+v", got)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("leftovers in packs dir: %v", entries)
+	}
+	if ok, err := s.Delete("lumberjack"); !ok || err != nil {
+		t.Fatalf("delete: %v %v", ok, err)
+	}
+	if ok, _ := s.Delete("lumberjack"); ok {
+		t.Fatal("second delete reported ok")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lumberjack")); !os.IsNotExist(err) {
+		t.Fatal("folder still there")
+	}
+}
+
+func TestScanListsBrokenFolders(t *testing.T) {
+	dir := t.TempDir()
+	write := func(folder string, files map[string][]byte) {
+		os.MkdirAll(filepath.Join(dir, folder), 0o755)
+		for n, b := range files {
+			os.WriteFile(filepath.Join(dir, folder, n), b, 0o644)
+		}
+	}
+	write("lumberjack", goodFiles(t, nil))
+	write("wrong-name", goodFiles(t, nil))
+	write("broken", map[string][]byte{"pack.json": []byte("{")})
+	write(".upload-123", map[string][]byte{"x": nil})
+	os.MkdirAll(filepath.Join(dir, "nested", "sub"), 0o755)
+	os.Symlink("/etc/passwd", filepath.Join(dir, "lumberjack-link"))
+
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := s.List()
+	got := map[string]string{}
+	for _, in := range list {
+		got[in.ID] = in.Error
+	}
+	if got["lumberjack"] != "" {
+		t.Errorf("good pack: %q", got["lumberjack"])
+	}
+	for id, sub := range map[string]string{"wrong-name": "must match", "broken": "not valid JSON", "nested": "subfolder", "lumberjack-link": "not a plain folder"} {
+		if !strings.Contains(got[id], sub) {
+			t.Errorf("%s: error %q, want %q", id, got[id], sub)
+		}
+	}
+	if _, ok := got[".upload-123"]; ok {
+		t.Error("temp dir listed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".upload-123")); !os.IsNotExist(err) {
+		t.Error("temp dir not cleaned")
+	}
+	if v := s.Valid(); len(v) != 1 || v[0].ID != "lumberjack" {
+		t.Errorf("valid = %+v", v)
+	}
+	// Broken folders can be deleted too.
+	if ok, err := s.Delete("broken"); !ok || err != nil {
+		t.Errorf("delete broken: %v %v", ok, err)
+	}
+}
+
+func TestStoreMaxPacks(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < MaxPacks; i++ {
+		os.MkdirAll(filepath.Join(dir, "p"+string(rune('a'+i%26))+string(rune('a'+i/26))), 0o755)
+	}
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Install(zipFiles(t, "", goodFiles(t, nil)), false)
+	wantErr(t, err, "delete one first")
+}
+
+func TestStoreOpenLimit(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"pa", "pb"} {
+		os.MkdirAll(filepath.Join(dir, n), 0o755)
+	}
+	s, err := OpenLimit(dir, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Install(zipFiles(t, "", goodFiles(t, nil)), false)
+	wantErr(t, err, "2 packs are installed")
+	s, err = OpenLimit(dir, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Install(zipFiles(t, "", goodFiles(t, nil)), false); err != nil {
+		t.Fatal(err)
+	}
+}

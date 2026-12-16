@@ -1,0 +1,100 @@
+# Third-party actions are pinned to full commit SHAs (version in the comment).
+# Runs on pull_request (never pull_request_target), so a fork's code gets a
+# read-only token and no secrets; checkouts do not keep the token either.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          out=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$out" ]; then echo "needs gofmt:"; echo "$out"; exit 1; fi
+      - name: vet
+        run: go vet ./...
+      - name: THIRD_PARTY_LICENSES.txt is current
+        run: go run ./tools/licenses -check
+      - name: test
+        run: go test -race ./...
+      - name: build
+        run: make build
+      - name: cross-compile agents
+        run: make agents
+
+  # Every dist binary built twice, from two paths with two empty build caches,
+  # must come out byte-for-byte the same (docs/releasing.md).
+  reproducible:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: verify-reproducible
+        run: make verify-reproducible
+
+  scripts:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        # shellcheck is preinstalled on GitHub's Ubuntu runners.
+        run: shellcheck -s sh deploy/install-agent.sh deploy/tv/setup-pi-kiosk.sh tools/reproducible.sh
+      - name: install-agent.ps1 parses, and the join code is its first argument
+        # pwsh is preinstalled on GitHub's Ubuntu runners. The script itself
+        # only runs on Windows; this checks its syntax and parameters.
+        shell: pwsh
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/deploy/install-agent.ps1", [ref]$null, [ref]$errors)
+          if ($errors) { $errors; exit 1 }
+          $params = (Get-Command "$PWD/deploy/install-agent.ps1").Parameters
+          $positional = $params.Values | Where-Object { $_.ParameterSets.Values | Where-Object { $_.Position -ge 0 } }
+          $positional = @($positional); if ($positional.Count -ne 1 -or $positional[0].Name -ne "Code") { "positional parameters: $($positional.Name)"; exit 1 }
+
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: build image (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
