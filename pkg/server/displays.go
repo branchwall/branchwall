@@ -64,14 +64,15 @@ const previewPassPrefix = "bwpv_"
 
 // SetTVCookie gives the browser behind w the TV credential (a TV key, or
 // a Displays credential) in the bw_tv cookie the TV page's requests carry:
-// HttpOnly, SameSite=Lax, path /, for 400 days, and Secure when r came
-// over HTTPS (as the server works it out). An embedder calls it from its
-// own routes, such as a display link or a device-code pairing, before
-// sending the browser to /tv/.
-func SetTVCookie(w http.ResponseWriter, r *http.Request, credential string) {
+// HttpOnly, SameSite=Lax, path /, for 400 days, and Secure when secure is
+// set (the browser reached you over HTTPS; behind a TLS-terminating proxy
+// that is your call, not r.TLS). An embedder calls it from its own routes,
+// such as a display link or a device-code pairing, before sending the
+// browser to /tv/.
+func SetTVCookie(w http.ResponseWriter, credential string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name: tvCookie, Value: credential, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: 400 * 24 * 3600,
+		SameSite: http.SameSiteLaxMode, Secure: secure, MaxAge: 400 * 24 * 3600,
 	})
 }
 

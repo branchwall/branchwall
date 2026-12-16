@@ -256,7 +256,7 @@ func (s *Server) tvGuardPage(h http.Handler, page bool) http.Handler {
 				return
 			}
 			if ok {
-				SetTVCookie(w, r, qk)
+				SetTVCookie(w, qk, isHTTPS(r))
 				pass(qk, id)
 				return
 			}

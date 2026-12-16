@@ -391,7 +391,7 @@ type DisplayPairer interface {
 	PairURL(r *http.Request) string
 }
 
-func SetTVCookie(w http.ResponseWriter, r *http.Request, credential string)
+func SetTVCookie(w http.ResponseWriter, credential string, secure bool) // Secure: yours to say behind a TLS proxy
 func (s *Server) DisconnectDisplay(id string) int
 ```
 
