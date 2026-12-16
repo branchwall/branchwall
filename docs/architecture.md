@@ -11,7 +11,7 @@ How the parts of Branchwall fit together. The exact wire formats, routes and fla
 **What it is.** A single Go binary with no runtime to install and no dependencies outside the standard library. Install scripts for Linux, macOS and Windows put it in the user's own folder, with no sudo or admin.
 
 **Commands:**
-- `branchwall-agent join <server-url> --token <token>` (or `--code <join code>`) saves the server address and token in a file only the user can read. It then adds hook entries for every supported tool it finds (`~/.claude/settings.json`, `~/.codex/hooks.json`, a file of its own in `~/.copilot/hooks/`), merging rather than replacing, and recognises its own entries by their command so that `leave` can remove exactly those.
+- `branchwall-agent join <server-url> --token <token>` (or `--code <join code>`) saves the server address and token in a file only the user can read. It then adds hook entries for every supported tool it finds installed (`~/.claude/settings.json`, `~/.codex/hooks.json`, a file of its own in `~/.copilot/hooks/`), merging rather than replacing, and recognises its own entries by their command so that `leave` can remove exactly those.
 - `branchwall-agent leave` removes the hooks and the saved token (`--tool` removes one tool's hooks only).
 - `branchwall-agent status`, `pause` and `resume` do what their names say.
 - `branchwall-agent hide` keeps sending but asks the server to keep this machine's sessions off the TV; `show` undoes it.

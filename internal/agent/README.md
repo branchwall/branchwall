@@ -63,13 +63,13 @@ A code works once and expires after 30 minutes. `join` swaps it for the token (`
 
 1. Checks the token with the server (`GET /api/v1/whoami`) and fetches the list of repos the TV shows.
 2. Saves the server address, the token, a random per-machine salt and the repo list in `branchwall/config.json` in your user config folder. The file has mode 0600 in a 0700 folder. The folder is `~/.config/branchwall` on Linux, `~/Library/Application Support/branchwall` on macOS and `%AppData%\branchwall` on Windows. On Windows the file modes are mostly ignored; your user profile's permissions keep the file private.
-3. Adds hook entries for every supported tool it finds on the machine (its config folder exists or its command is on `PATH`; Claude Code if it finds none), plus any tool an earlier `join` hooked. For Claude Code that is the user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set); for the other tools see the table above. It keeps every other setting and hook, makes a one-time backup next to the file (`<file>.branchwall-bak`), and writes the file atomically. If any file is not valid JSON, `join` stops and changes nothing. For Copilot CLI it writes a file of its own and never touches yours.
+3. Adds hook entries for every supported tool it finds installed on the machine (its config-folder variable is set, its folder is in your home directory, or its command is on `PATH`; Claude Code if it finds none), plus any tool an earlier `join` hooked. It prints why it picked each tool (e.g. `Claude Code (found ~/.claude)`) and lists the tools it skipped, so it never creates a folder such as `~/.codex` for a tool you don't have. For Claude Code that is the user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set); for the other tools see the table above. It keeps every other setting and hook, makes a one-time backup next to the file (`<file>.branchwall-bak`), and writes the file atomically. If any file is not valid JSON, `join` stops and changes nothing. For Copilot CLI it writes a file of its own and never touches yours.
 4. Can be repeated safely: running it again replaces its own entries and never duplicates them.
 
 Options:
 
 - `--name <name>` gives this machine's workers a name on the TV (see [Worker names](#worker-names)). Running `join` again without `--name` keeps the name you had.
-- `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`. Tools hooked by an earlier `join` stay hooked.
+- `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`, installed or not. Tools hooked by an earlier `join` stay hooked. On a machine already joined to that server, `join <server-url> --tool codex` needs no token or code: it reuses the saved token and keeps the offline queue.
 - `--settings <path>` uses a different Claude Code settings file.
 - `--dry-run` checks the token (or the join code, without using it) and prints the change it would make to the settings file, without writing anything.
 
