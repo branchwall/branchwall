@@ -27,7 +27,7 @@
 # stops if they differ. Change both together (docs/releasing.md).
 
 # golang:1.26.0
-FROM --platform=$BUILDPLATFORM golang:1.26.0@sha256:fb612b7831d53a89cbc0aaa7855b69ad7b0caf603715860cf538df854d047b84 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN want="go$(sed -n 's/^go //p' go.mod)"; have="$(go env GOVERSION)"; \
