@@ -140,15 +140,21 @@ func (s *Server) tokenPerson(r *http.Request, tokenID string) (string, error) {
 	return "", nil
 }
 
-// postTVPass serves POST /admin/api/tv-pass: it gives a signed-in browser the TV
-// key's cookie for 12 hours, so the settings page can show the TV page in its
-// previews. The session cookie itself stays scoped to /admin/api/. 204 either way;
-// without a TV key there is nothing to pass.
+// postTVPass serves POST /admin/api/tv-pass: it gives a signed-in browser a
+// pass to the TV page in the TV cookie for 12 hours, so the settings page
+// can show the TV page in its previews: the TV key, or with Displays a
+// random pass of its own (a preview is not a display). The session cookie
+// itself stays scoped to /admin/api/. 204 either way; without a TV key or
+// Displays there is nothing to pass.
 func (s *Server) postTVPass(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.TVKey != "" {
+	pass := s.cfg.TVKey
+	if s.displays != nil {
+		pass = s.passes.mint(s.now())
+	}
+	if pass != "" {
 		http.SetCookie(w, &http.Cookie{
-			Name: tvCookie, Value: s.cfg.TVKey, Path: "/", HttpOnly: true,
-			SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: 12 * 3600,
+			Name: tvCookie, Value: pass, Path: "/", HttpOnly: true,
+			SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: int(previewPassTTL / time.Second),
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)

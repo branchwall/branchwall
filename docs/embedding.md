@@ -117,6 +117,7 @@ func (s *Server) Done() <-chan struct{}           // closed once stopped and eve
 | `JoinCodePrefix` | `"BWJ-"` | `"BWJ-<ROUTE>-"` (ROUTE: 1 to 16 of A-Z, 0-9) puts a route in this server's join codes, e.g. a workspace key. A shared ingest host can then route `POST /api/v1/join` (no token, no host name to go by) by reading the body's code with `protocol.JoinCodeRoute`. The server refuses codes with another route. Needs agents new enough to accept routed codes. |
 | `AgentDist` | `os.DirFS(Config.AgentDist)` when that is set, else none | an `fs.FS` of agent releases, one folder per version (`v0.5.0/branchwall-agent_linux_amd64`, `checksums.txt`, `checksums.txt.sig`; see [protocol.md](protocol.md#agent-updates)). Only folders whose `checksums.txt.sig` verifies with the release key, and whose signed `checksums.txt` names the folder's version, are offered. An embedder can share one `fs.FS` (a bucket, an `embed.FS`) between all its workspaces; each workspace's policy comes from its own `Store`. Without it, `GET /api/v1/agent/update` says there is nothing to offer and downloads are 404. |
 | `Limits` | `DefaultLimits()` | per-server limits; a zero field keeps its default. See [Limits](#limits). |
+| `Displays` | none: `Config.TVKey` guards the TV | one credential per TV, checked by the embedder, in place of the TV key. See [Displays](#displays). |
 | `Now`, `Logger` | `time.Now`, `slog.Default()` | |
 
 ### Limits
@@ -373,6 +374,37 @@ type AdminAction struct {
 
 The server calls it after `Check` and, on writes, the `X-Branchwall: 1` check, for every admin route except `GET /admin/api/me` and `POST /admin/api/logout`. For `/admin/api/tokens/{id}` routes it looks the token's person up in the `Store` first, so "only their own tokens" is one comparison; an unknown token has no person, so refuse it unless the caller may do anything (an admin then gets the route's own 404). Match on `Route`, not on the request path. The stock settings page doesn't hide what a role can't do: a refused action shows the 403's text. `PasswordAuth` has no `Authorizer`, so self-hosted servers are unchanged.
 
+### Displays
+
+Who may open the TV page, `GET /api/v1/state` and `GET /api/v1/stream`. Without `Options.Displays` nothing changes: one TV key (`Config.TVKey`, `?key=` then the `bw_tv` cookie), or no guard when it is empty. With it, every TV has its own credential and the embedder says which display it belongs to:
+
+```go
+type Displays interface {
+	// id: non-empty and stable; ok=false (nil error) for an unknown, revoked,
+	// expired or other workspace's credential.
+	Display(ctx context.Context, credential string) (id string, ok bool, err error)
+}
+
+// Optional: where a TV page opened without a valid credential goes (303),
+// e.g. a page showing a pairing code. "" keeps the 401.
+type DisplayPairer interface {
+	PairURL(r *http.Request) string
+}
+
+func SetTVCookie(w http.ResponseWriter, r *http.Request, credential string)
+func (s *Server) DisconnectDisplay(id string) int
+```
+
+- The credential arrives the same ways as the TV key: `?key=<credential>` (the server then sets the cookie) or the `bw_tv` cookie. `SetTVCookie` sets that cookie from your own routes, so a display link (`/d/<secret>` on your mux: set the cookie, redirect to `/tv/`) or a device-code pairing never leaves the secret in the address bar.
+- `Display` is called on every TV page, state and stream request, and again every minute for each open stream: a good place to record "last seen". Scope it by `WorkspaceFrom(ctx)` like a `Store`, store only a hash of the credential, and compare in constant time or by hash lookup. Credentials over 256 bytes are refused without asking.
+- Wrong credentials count against the same per-address limit as wrong TV keys (10 a minute, then 429), and a blocked address is not passed to `Display`. Errors are answered like `Store` errors (503 for `ErrUnavailable`, a `UserError`'s status and text); an error on a stream's re-check keeps the stream open.
+- **Revoking:** after revoking a display in your store, call `srv.DisconnectDisplay(id)` to end its open streams at once. A revocation the server is not told about (another process) still ends the stream at the next re-check, within a minute. The TV's reconnects get 401 and its cookie is dropped.
+- The settings page's previews (`POST /admin/api/tv-pass`) get a random 12-hour pass of the server's own (`bwpv_…`), kept in memory and never sent to `Display`; a preview is not a display.
+- `Config.TVKey` is ignored while `Displays` is set, and the settings page no longer warns that it is unset.
+- Limits on how many displays a workspace may have belong in your store, where you create them; `Limits.MaxStreams` still caps open streams.
+
+The self-hosted server keeps the single TV key: named display links on its settings page would need a table in `sqlitestore`, admin routes and a settings tab, and are not built.
+
 ### PackStore
 
 The installed art packs. `DiskPacks` (`OpenDiskPacks(dir)`) is the default. Unlike `Store` it takes no context: a `PackStore` belongs to one `Server`, so one workspace.
@@ -445,7 +477,7 @@ With a list set, a repo whose installation is not on it is treated as one the Ap
 
 Nothing is versioned yet: the module is pre-1.0 and these may change in any release. In practice:
 
-- **Meant to stay:** the shape of `Options`, `New`, `Start`, `Close`, `Done`, `Reload`, `Handler`, `PublicHandler`, `SetNotices`, `Notices`, `SetRetention`, `Retention`, `NotifyRepoChanged`, the `Store`, `Auth` and `PackStore` interfaces and their optional extensions, `UserError` and `ErrUnavailable`, `StoreAs` and `Wrapper`, `ClientIP`, `WithWorkspace` and `WorkspaceFrom`, and the wire types in `pkg/protocol` (versioned by `protocol.Version`). Changes to these will be called out in commit messages.
+- **Meant to stay:** the shape of `Options`, `New`, `Start`, `Close`, `Done`, `Reload`, `Handler`, `PublicHandler`, `SetNotices`, `Notices`, `SetRetention`, `Retention`, `NotifyRepoChanged`, `DisconnectDisplay`, `SetTVCookie`, the `Store`, `Auth`, `PackStore` and `Displays` interfaces and their optional extensions, `UserError` and `ErrUnavailable`, `StoreAs` and `Wrapper`, `ClientIP`, `WithWorkspace` and `WorkspaceFrom`, and the wire types in `pkg/protocol` (versioned by `protocol.Version`). Changes to these will be called out in commit messages.
 - **Likely to grow:** `Store` gains a method whenever the settings page stores something new. Embed `server.Store` in your type only if you want compile errors to tell you; otherwise add the method when you update.
 - **Not stable:** `Config` and `ParseConfig` (they follow the binary's flags), `sqlitestore.TokenCommand`, `Engine`, `PersonInfo` and friends' JSON tags (they follow the settings page), the SQLite schema, and everything in `pkg/github` beyond `New`, `Config` (with `Installations`), `SetInstallations`, `Run`, `WebhookHandler`, `Deliver`, `NotifyRepoChanged`, `ParseWebhook`, `VerifySignature`, `ParseEvent`, `Event`, `WebhookError` and `Health` (with `ErrorPhrase` and the `Phrase…` and `Health…` constants).
 
@@ -466,7 +498,7 @@ The rule is **one `Server` per workspace**. Everything below is per instance (no
 | GitHub webhooks | `Options.Webhook`, `github.ParseWebhook`, `Server.NotifyRepoChanged`, `Source.Deliver` | per `Server` when each has its own secret; one receiver for many ([above](#github-webhooks-for-many-workspaces)) |
 | Background goroutines | `Start`: broadcaster, sweeper, status (health and notice times, every 5 s), retention (hourly; idle without a limit), housekeeping, and the update-feed check when `Config.UpdateFeed` is set | 5 (6 with an update feed), plus 1 waiting on the context, per `Server` |
 | Agent tokens | `Store.TokenOwner` | per store |
-| TV key | `Config.TVKey` | yes |
+| TV key, displays | `Config.TVKey`, `Options.Displays` | yes |
 | Notices | `Server.SetNotices`, `NoticeStore` | yes, per `Server` |
 | History retention | `Config.Retention`, `Server.SetRetention`, `RetentionStore` | yes, per `Server` |
 | Static pages | `Options.Static` | yes, usually the same `fs.FS` |

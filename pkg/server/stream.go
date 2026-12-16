@@ -38,8 +38,9 @@ type hub struct {
 // place, or the hub closed) its channel is closed and it gets no more
 // frames, but it stays in subs until its handler unsubscribes.
 type sub struct {
-	client string
-	ended  bool
+	client  string
+	display string // the Displays ID, "" without Displays
+	ended   bool
 }
 
 func newHub() *hub { return &hub{subs: map[chan frame]*sub{}, byClient: map[string][]chan frame{}} }
@@ -49,11 +50,11 @@ var (
 	errHubClosed = errors.New("server is shutting down")
 )
 
-// subscribe returns a new subscription for client, or errHubFull when max
-// subscribers are already connected, or errHubClosed after close. When
-// client already has perClient (> 0) live streams, its oldest is ended
-// first.
-func (h *hub) subscribe(max int, client string, perClient int) (chan frame, error) {
+// subscribe returns a new subscription for client (from display, "" when
+// none), or errHubFull when max subscribers are already connected, or
+// errHubClosed after close. When client already has perClient (> 0) live
+// streams, its oldest is ended first.
+func (h *hub) subscribe(max int, client, display string, perClient int) (chan frame, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
@@ -66,7 +67,7 @@ func (h *hub) subscribe(max int, client string, perClient int) (chan frame, erro
 		return nil, errHubFull
 	}
 	ch := make(chan frame, 1)
-	h.subs[ch] = &sub{client: client}
+	h.subs[ch] = &sub{client: client, display: display}
 	h.byClient[client] = append(h.byClient[client], ch)
 	h.open.Add(1)
 	return ch, nil
@@ -147,6 +148,21 @@ func (h *hub) publish(b []byte) {
 	}
 }
 
+// endDisplay ends the live subscriptions of one display and returns how
+// many it ended.
+func (h *hub) endDisplay(display string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for ch, sb := range h.subs {
+		if sb.display == display && !sb.ended {
+			h.end(ch)
+			n++
+		}
+	}
+	return n
+}
+
 // current is the number of publishes so far.
 func (h *hub) current() uint64 {
 	h.mu.Lock()
@@ -191,7 +207,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
-	ch, err := s.hub.subscribe(s.maxStreams, rateKey(ClientIP(r)), s.limits.MaxStreamsPerClient)
+	access := tvAccessFrom(r.Context())
+	ch, err := s.hub.subscribe(s.maxStreams, rateKey(ClientIP(r)), access.display, s.limits.MaxStreamsPerClient)
 	if err != nil {
 		w.Header().Set("Retry-After", "30")
 		httpError(w, http.StatusServiceUnavailable, err.Error())
@@ -232,10 +249,23 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	ping := time.NewTicker(s.pingEvery)
 	defer ping.Stop()
+	// With Displays, the credential is checked again now and then, so a
+	// display revoked where DisconnectDisplay can't reach (another
+	// process) loses its stream too. A failed lookup keeps it open.
+	var recheck <-chan time.Time
+	if s.displays != nil && access.credential != "" {
+		t := time.NewTicker(s.recheck)
+		defer t.Stop()
+		recheck = t.C
+	}
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-recheck:
+			if _, ok, err := s.checkTV(r.Context(), access.credential); err == nil && !ok {
+				return
+			}
 		case fr, ok := <-ch:
 			if !ok || !send(fr.seq, fr.b) { // closed: the server is shutting down
 				return

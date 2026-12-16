@@ -18,6 +18,8 @@ type securityWarning struct {
 func (s *Server) securityWarnings() []securityWarning {
 	out := []securityWarning{}
 	switch n := utf8.RuneCountInString(s.cfg.TVKey); {
+	case s.displays != nil:
+		// Each display has its own credential; the TV key is not used.
 	case n == 0:
 		out = append(out, securityWarning{"tv-key-unset",
 			"The TV page is open to anyone who can reach this server: set a TV key (--tv-key or BRANCHWALL_TV_KEY) unless the network itself is the access control."})

@@ -80,8 +80,12 @@ type Options struct {
 	// Limits overrides the server's limits; zero fields keep the
 	// defaults (DefaultLimits).
 	Limits Limits
-	Now    func() time.Time
-	Logger *slog.Logger
+	// Displays, when set, decides which TVs may open the TV page, state
+	// and stream, one credential per display, in place of Config.TVKey
+	// (see Displays). Optional; without it the TV key works as before.
+	Displays Displays
+	Now      func() time.Time
+	Logger   *slog.Logger
 }
 
 type Server struct {
@@ -133,6 +137,8 @@ type Server struct {
 	hookFails      *limiter // POST /github/webhook failures (401), per client address
 	dlLimit        *limiter // GET /api/v1/agent/download, per client address
 	tvFails        *limiter // wrong TV keys, per client address
+	displays       Displays // nil: Config.TVKey guards the TV
+	passes         previewPasses
 
 	dist *agentDist // agent releases; nil = none
 
@@ -157,6 +163,7 @@ type Server struct {
 	// Tunables, shortened in tests.
 	debounce    time.Duration
 	pingEvery   time.Duration
+	recheck     time.Duration // re-checks of an open stream's display
 	sweepEvery  time.Duration
 	statusEvery time.Duration
 	pollEvery   time.Duration
@@ -265,6 +272,7 @@ func New(o Options) (*Server, error) {
 		done:           make(chan struct{}),
 		agentLimit:     newLimiter(lim.AgentRate, float64(lim.AgentBurst), o.Now),
 		auth:           o.Auth,
+		displays:       o.Displays,
 		lastTouch:      map[string]time.Time{},
 		lastAgent:      map[string]string{},
 		version:        o.Version,
@@ -280,6 +288,7 @@ func New(o Options) (*Server, error) {
 		feedEvery:   12 * time.Hour,
 		debounce:    500 * time.Millisecond,
 		pingEvery:   20 * time.Second,
+		recheck:     displayRecheck,
 		sweepEvery:  15 * time.Second,
 		statusEvery: 5 * time.Second,
 		pollEvery:   time.Second,
