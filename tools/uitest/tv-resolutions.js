@@ -70,13 +70,13 @@ const KNOWN = [
   { size: "portrait-1080", style: "*", check: "text", why: "portrait: the 16:9 scene fits the width" },
   { size: "portrait-4k", style: "*", check: "text", why: "portrait: the 16:9 scene fits the width" },
   // The TV page names no icon, so the browser asks for /favicon.ico and logs the 404.
-  { size: "*", style: "*", check: "console", match: /favicon\.ico/, why: "the TV page has no icon (fixed separately)" },
+  { size: "*", style: "*", check: "console", match: /favicon\.ico/, why: "the TV page has no icon (fix: #26)" },
   // fitCanvas picks its whole-number scale in CSS pixels, so at 125% scaling the
   // Pipeworks canvas is 2.5 device pixels per scene pixel instead of 3.
-  { size: "1080p-dpr1.25", style: "pipes", check: "crisp", why: "fitCanvas ignores devicePixelRatio (fixed separately)" },
+  { size: "1080p-dpr1.25", style: "pipes", check: "crisp", why: "fitCanvas ignores devicePixelRatio (fix: #27)" },
   // The auto zoom floor rounds down: on 1440-pixel-tall screens it zooms out to x2, a
   // 1280x720 canvas, not the "at most 960x540" its comment promises: text 1/80.
-  { size: "1440p|ultrawide-3440|ultrawide-5120", style: "*", check: "text", why: "auto zoom floor rounds down on 1440p (fixed separately)" },
+  { size: "1440p|ultrawide-3440|ultrawide-5120", style: "*", check: "text", why: "auto zoom floor rounds down on 1440p (fix: #28)" },
 ];
 const isKnown = (size, style, check, msg) => KNOWN.find(k => (k.size === "*" || k.size.split("|").includes(size)) &&
   (k.style === "*" || k.style === style) && k.check === check && (!k.match || k.match.test(msg)));
