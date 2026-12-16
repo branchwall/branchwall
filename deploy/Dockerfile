@@ -20,14 +20,14 @@
 # a digest cannot. The tag stays in the same line, for people and for
 # Dependabot (.github/dependabot.yml), which refreshes the digests. To update
 # one by hand, take the multi-arch index digest of the tag from the registry:
-#   docker buildx imagetools inspect golang:1.26.0 | grep -m1 Digest
+#   docker buildx imagetools inspect golang:1.27.5 | grep -m1 Digest
 #   docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot | grep -m1 Digest
 # The golang tag must be go.mod's exact Go version, so the server in the image
 # is byte-for-byte the release's branchwall-server binary; the build below
 # stops if they differ. Change both together (docs/releasing.md).
 
-# golang:1.26.0
-FROM --platform=$BUILDPLATFORM golang:1.26.0@sha256:fb612b7831d53a89cbc0aaa7855b69ad7b0caf603715860cf538df854d047b84 AS build
+# golang:1.27.5
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN want="go$(sed -n 's/^go //p' go.mod)"; have="$(go env GOVERSION)"; \

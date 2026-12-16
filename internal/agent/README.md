@@ -36,7 +36,7 @@ install -m 755 branchwall-agent ~/.local/bin/
 mkdir $env:LOCALAPPDATA\Programs\branchwall; copy branchwall-agent.exe $env:LOCALAPPDATA\Programs\branchwall\
 ```
 
-To build it from source, use Go 1.26 or later; it has no dependencies outside the standard library. From the repo root, `make build` puts `branchwall-agent` in `bin/`, with the version and commit set (`pkg/buildinfo`) so `version`, `status` and the server can tell which build it is. A plain `go build ./cmd/branchwall-agent` works too, but reports its version as `dev`. Either way the binary counts as self-built, so it is never replaced by an automatic update.
+To build it from source, use Go 1.27 or later; it has no dependencies outside the standard library. From the repo root, `make build` puts `branchwall-agent` in `bin/`, with the version and commit set (`pkg/buildinfo`) so `version`, `status` and the server can tell which build it is. A plain `go build ./cmd/branchwall-agent` works too, but reports its version as `dev`. Either way the binary counts as self-built, so it is never replaced by an automatic update.
 
 Requirements: an AI tool with hooks support. For Claude Code on Windows, 2.1.139 or later, because the hooks use exec form there. Codex CLI needs hooks turned on (the default in recent versions) and asks you to trust new hooks once with `/hooks`. Copilot CLI needs a version that reads `~/.copilot/hooks/`. See [TOOLS.md](TOOLS.md).
 
