@@ -37,7 +37,7 @@ You can check all of this yourself: `branchwall-agent log` prints the last 20 re
 
 ### See it with sample data
 
-With Go 1.26 or later and a checkout of this repo:
+With Go 1.27 or later and a checkout of this repo:
 
 ```sh
 go run ./cmd/branchwall-server --state-file web/tv/sample-state.json

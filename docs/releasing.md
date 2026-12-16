@@ -79,7 +79,7 @@ The public key is in [`deploy/release-key.pub`](../deploy/release-key.pub) (base
 
 **Builds are reproducible.** Every binary is built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` (the commit comes from `-X` instead) and an empty build ID, for a fixed list of platforms, with the Go version named in `go.mod`. The same source, version, commit, `OFFICIAL` setting and Go version give the same bytes on any machine and in any directory.
 
-`make verify-reproducible` checks this: it copies the tree to two directories with different paths, builds every dist binary in each with its own empty build cache, and compares SHA-256. CI runs it on every pull request and on `main` (the `reproducible` job in [`ci.yml`](../.github/workflows/ci.yml)). `make dist` warns when your Go is not the one in `go.mod` (`GOTOOLCHAIN=go1.26.0 make dist` fetches the right one), and `OFFICIAL=1` refuses to build with any other.
+`make verify-reproducible` checks this: it copies the tree to two directories with different paths, builds every dist binary in each with its own empty build cache, and compares SHA-256. CI runs it on every pull request and on `main` (the `reproducible` job in [`ci.yml`](../.github/workflows/ci.yml)). `make dist` warns when your Go is not the one in `go.mod` (`GOTOOLCHAIN=go1.27.5 make dist` fetches the right one), and `OFFICIAL=1` refuses to build with any other.
 
 ### Base images
 
@@ -88,7 +88,7 @@ The public key is in [`deploy/release-key.pub`](../deploy/release-key.pub) (base
 Dependabot (the `docker` entry in [`.github/dependabot.yml`](../.github/dependabot.yml)) opens pull requests that refresh the digests and move golang's tag. To update by hand, take the digest of the multi-arch index for the tag and replace the one in the `FROM` line:
 
 ```sh
-docker buildx imagetools inspect golang:1.26.0 | grep -m1 Digest
+docker buildx imagetools inspect golang:1.27.5 | grep -m1 Digest
 docker buildx imagetools inspect gcr.io/distroless/static-debian12:nonroot | grep -m1 Digest
 ```
 
@@ -188,7 +188,7 @@ Attestations exist for releases made while the repo was public (see [One-time se
 ```sh
 git clone https://github.com/branchwall/branchwall && cd branchwall
 git checkout vX.Y.Z
-GOTOOLCHAIN=go1.26.0 make dist OFFICIAL=1 VERSION=vX.Y.Z COMMIT=$(git rev-parse HEAD)
+GOTOOLCHAIN=go1.27.5 make dist OFFICIAL=1 VERSION=vX.Y.Z COMMIT=$(git rev-parse HEAD)
 cd dist && sha256sum --check /path/to/the/downloaded/checksums.txt
 ```
 

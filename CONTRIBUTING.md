@@ -6,7 +6,7 @@ Security problems go through [SECURITY.md](SECURITY.md), not public issues. Ever
 
 ## Building and testing
 
-You need Go 1.26 or later (releases use the exact version in `go.mod`) and `make`.
+You need Go 1.27 or later (releases use the exact version in `go.mod`) and `make`.
 
 ```sh
 make build        # bin/branchwall-agent and bin/branchwall-server for this machine
