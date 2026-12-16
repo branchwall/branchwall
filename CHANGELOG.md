@@ -6,6 +6,7 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 ## Unreleased
 
 ### Changed
+- The Windows install script no longer adds the agent's folder to the user `PATH`. Nothing needs it there: hooks call the agent by its full path, and the script prints commands with that path. `-Uninstall` still removes the folder from `PATH` for installs that added it.
 - `branchwall-agent join` says why it hooks each tool (for example "found ~/.claude") and lists the supported tools it skipped as not installed. `join <server> --tool codex` on a machine already joined to that server adds the tool with the saved token, without a new token or code, and keeps queued events. ([#12](https://github.com/branchwall/branchwall/issues/12))
 
 ### Fixed
