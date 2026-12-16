@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -274,11 +275,12 @@ func (s *Server) handleAgentUpdate(w http.ResponseWriter, r *http.Request, perso
 		httpError(w, http.StatusBadRequest, `source must be "official" or "self-built"`)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.agentUpdateFor(r, goos, goarch, cur, want))
+	writeJSON(w, http.StatusOK, s.agentUpdateFor(r, goos, goarch, cur, src, want))
 }
 
-// agentUpdateFor works out the update reply for one agent.
-func (s *Server) agentUpdateFor(r *http.Request, goos, goarch, cur, want string) protocol.AgentUpdate {
+// agentUpdateFor works out the update reply for one agent. src is the
+// agent's build source ("official", "self-built" or empty if unsaid).
+func (s *Server) agentUpdateFor(r *http.Request, goos, goarch, cur, src, want string) protocol.AgentUpdate {
 	pol := s.snap.Load().updatePolicy.Normalize()
 	out := protocol.AgentUpdate{Mode: pol.Mode, Pinned: pol.Pin}
 	if s.dist == nil {
@@ -320,12 +322,16 @@ func (s *Server) agentUpdateFor(r *http.Request, goos, goarch, cur, want string)
 	out.Checksums, out.Signature = string(target.checksums), target.sig
 	out.URL = s.downloadURL(r, target.version, asset)
 
-	c, comparable := protocol.CompareVersions(cur, target.version)
+	c, comparable := compareAgent(cur, target.version)
 	switch {
 	case cur == "":
 		out.Update, out.Reason = true, "the agent did not say its version"
 	case !comparable:
 		out.Update, out.Reason = true, "this agent ("+cur+") is not a release build"
+	case c == 0 && why == "asked for" && src != protocol.AgentSourceOfficial:
+		// The same version, but not the official build of it: asked for
+		// by name, so the official build replaces it.
+		out.Update, out.Reason = true, "the official "+target.version+" is asked for (this agent is a "+orUnknown(src)+" build of it)"
 	case c == 0:
 		out.Reason = "up to date (" + target.version + ")"
 	case c < 0:
@@ -526,7 +532,7 @@ func (s *Server) markUpdates(people []PersonInfo) {
 			if t.AgentUpdate != "" {
 				continue
 			}
-			c, ok := protocol.CompareVersions(t.Agent.Version, target.version)
+			c, ok := compareAgent(t.Agent.Version, target.version)
 			switch {
 			case ok && c == 0:
 				t.AgentUpdate = AgentUpdateCurrent
@@ -545,3 +551,34 @@ const (
 	AgentUpdateAvailable = "available"
 	AgentUpdateOutdated  = "outdated"
 )
+
+// reAfterTag matches `git describe` versions of a build made from a tag's
+// commit with local changes (v0.5.0-dirty) or after it (v0.5.0-3-gabc1234,
+// with or without -dirty). Such a build is newer than the tag.
+var reAfterTag = regexp.MustCompile(`^(v?[0-9]+\.[0-9]+\.[0-9]+)(?:-[0-9]+-g[0-9a-f]{4,40}(?:-dirty)?|-dirty)$`)
+
+// compareAgent orders a running version against a release for updates:
+// -1 when cur is older (the release is an update), 0 when it is that
+// release, 1 when it is newer. Unlike protocol.CompareVersions, which
+// compares cores only (for the "outdated" badge), this follows semver: a
+// pre-release or development build ranks below the release it precedes
+// (v0.5.0-dev.abc and v0.5.0-rc.1 are older than v0.5.0), while a
+// `git describe` build after a tag ranks above that tag. ok is false when
+// cur is not a version at all ("dev", a commit hash).
+func compareAgent(cur, release string) (cmp int, ok bool) {
+	if m := reAfterTag.FindStringSubmatch(cur); m != nil {
+		c, ok := buildinfo.CompareSemver(m[1], release)
+		if ok && c == 0 {
+			return 1, true
+		}
+		return c, ok
+	}
+	return buildinfo.CompareSemver(cur, release)
+}
+
+func orUnknown(src string) string {
+	if src == "" {
+		return "possibly self-built"
+	}
+	return src
+}

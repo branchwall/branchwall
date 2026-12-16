@@ -72,7 +72,7 @@ func (f *updateFeed) check(ctx context.Context) {
 		f.log.Debug("server update check failed", "feed", f.url, "err", err)
 		return
 	}
-	if c, ok := protocol.CompareVersions(rel.Version, f.version); ok && c > 0 {
+	if c, ok := compareAgent(f.version, rel.Version); ok && c < 0 {
 		if f.newer == nil || f.newer.Version != rel.Version {
 			f.log.Info("a newer Branchwall server release is available", "version", rel.Version, "running", f.version)
 		}

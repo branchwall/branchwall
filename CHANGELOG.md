@@ -5,6 +5,9 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 ## Unreleased
 
+### Fixed
+- `branchwall-agent update` moves a pre-release or development build to its release (`v0.1.0-dev.…` → `v0.1.0`), and `update --version vX.Y.Z` replaces a self-built binary with the official build of the same version. The settings page and the server's own update notice use the same order. ([#17](https://github.com/branchwall/branchwall/issues/17))
+
 ## v0.1.0 (2026-12-16)
 
 The first release.
