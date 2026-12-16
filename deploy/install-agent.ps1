@@ -6,8 +6,9 @@
   Downloads branchwall-agent_windows_amd64.exe from the GitHub Releases of
   branchwall/branchwall (or from -From), checks it against the release's
   checksums.txt (SHA-256), installs it to
-  %LOCALAPPDATA%\Programs\branchwall\branchwall-agent.exe, adds that folder
-  to the user PATH and prints the join command.
+  %LOCALAPPDATA%\Programs\branchwall\branchwall-agent.exe and prints the
+  join command. It does not change PATH: the hooks join writes call the
+  agent by its full path, and so do the commands the script prints.
 
   Given a join code from the settings page (the first argument, or -Code),
   it runs branchwall-agent join with it after installing, so the machine is
@@ -54,7 +55,8 @@
   # straight from a Branchwall server, in one line, joining with a code (it never prompts)
   & ([scriptblock]::Create((irm https://branchwall.example/install.ps1))) BWJ-XXXX-XXXX-XXXX
 .EXAMPLE
-  # remove: runs branchwall-agent leave, deletes the binary, takes the folder off PATH
+  # remove: runs branchwall-agent leave, deletes the binary, and takes the
+  # folder off the user PATH if an older version of this script put it there
   .\install-agent.ps1 -Uninstall
 #>
 [CmdletBinding(PositionalBinding = $false)]
@@ -292,27 +294,22 @@ try {
   catch { Fail "could not replace $dest (is branchwall-agent running? close its tray icon and retry): $_" }
   Write-Host "installed $dest"
 
-  $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-  $onPath = ($userPath -split ";") -contains $Dir
-  if (-not $onPath) {
-    $new = if ($userPath) { "$userPath;$Dir" } else { $Dir }
-    [Environment]::SetEnvironmentVariable("Path", $new, "User")
-    $env:Path = "$env:Path;$Dir"
-    Write-Host "added $Dir to your user PATH (open a new terminal to pick it up)"
-  }
+  # PATH is left alone; commands for the agent use its full path.
+  $agentCmd = "& `"$dest`""
 
   if ($Code) {
     Write-Host "joining $Server"
     & $dest join $Server --code $Code
-    if ($LASTEXITCODE -ne 0) { Fail "the agent is installed, but join failed (see above). Get a new code from the settings page and run: branchwall-agent join $Server --code <code>" }
+    if ($LASTEXITCODE -ne 0) { Fail "the agent is installed, but join failed (see above). Get a new code from the settings page and run: $agentCmd join $Server --code <code>" }
   } else {
     Write-Host ""
     Write-Host "Next, connect this machine (get a token from the settings page, People):"
     Write-Host ""
-    Write-Host "  branchwall-agent join $Server --token $Token" -ForegroundColor Yellow
+    Write-Host "  $agentCmd join $Server --token $Token" -ForegroundColor Yellow
     Write-Host ""
   }
-  Write-Host "To remove it later: branchwall-agent leave, then delete $dest (or run this script with -Uninstall)."
+  Write-Host "Check it with: $agentCmd status"
+  Write-Host "To remove it later: $agentCmd leave, then delete $dest (or run this script with -Uninstall)."
 }
 finally {
   Remove-Item -Recurse -Force -Path $Tmp -ErrorAction SilentlyContinue
