@@ -1,15 +1,22 @@
 "use strict";
 // Railway style. Drawn on a 960x540 pixel canvas (2x on a 1080p TV), so there is room for trains;
 // zoomed out (app.js), on a bigger canvas (W x H) at a smaller scale, with more slots and lanes.
+// Portrait (o.portrait, a TV on its side): a 540x960 canvas, the same art at the same scale,
+// so lanes are shorter and more of them stack up; the footer puts the recent events above
+// the odd-jobs yard instead of beside it.
 // Seen from above at a slant: tracks run left to right, branch lines curve off upwards.
 // The scene comes from adapter.js.
 window.RENDERERS = window.RENDERERS || {};
-RENDERERS.rail = function (cw, ch) {
-const W0 = 960, H0 = 540, W = cw || W0, H = ch || H0;
+RENDERERS.rail = function (cw, ch, o) {
+const PORT = !!(o && o.portrait), WL = 960, HL = 540; // WL x HL: the landscape canvas the slot grid is counted from
+const W0 = PORT ? HL : WL, H0 = PORT ? WL : HL, W = cw || W0, H = ch || H0;
 let SC = { lanes: [], events: [], oddjobs: [], stats: { people: [], st: {} } };
 let LANES = [], HAS_YARD = false, TICKER_W = W - 12, FOOT = 0, STATIC = null;
 
-const HEADER = 28, LANE_H = 100, X0 = 150, SEG = 12;
+const HEADER = PORT ? 44 : 28, HEADER_ROW2 = PORT ? 16 : 0, LANE_H = 100, X0 = 150, SEG = 12;
+// Lanes a page holds on the style's own canvas: 4 and a bit in landscape, 7 and a bit in
+// portrait (what is left is the footer: 100 px, or 220 for the events above the yard).
+const PAGE_U0 = PORT ? 7.12 : 4.12, YARD_H = 100;
 const LVL = { 1: 58, 2: 32 }, MAIN_Y = 82, NAME_DX = 31;
 const ROW_STEP0 = 26, VSTEP = 5; // VSTEP: one display.row_gap step, in px
 const LVL0 = Object.assign({}, LVL);
@@ -300,16 +307,19 @@ function drawLaneStatic(i, r) {
   });
 }
 
-const YX = W - 356, YW = W - YX - 6, YGROUND = H - 34; // the odd-jobs yard, bottom right
+const YX = PORT ? 6 : W - 356, YW = W - YX - 6; // the odd-jobs yard, bottom right (portrait: full width, at the top of the footer)
+// The yard's top and bottom, its ground, and the top of the recent events: in landscape the yard
+// fills the footer's height beside the events; in portrait it is YARD_H tall, the events below it.
+let YT = 0, YB = H, YGROUND = H - 34, TK = 0;
 const YHOUSE_X = YX + 4; // the yard's house, left of the odd jobs: workers come and go through its door
 function slotX(n) { return YX + 38 + n * 104; }
 function drawTicker(sc, width) {
-  T("RECENT", 8, FOOT + 6, "#7c87a3");
-  R(8, FOOT + 17, width - 10, 1, "#1d2642");
-  const rows = Math.max(0, Math.floor((H - FOOT - 30) / 13) + 1);
-  if (!(sc.events || []).length) T("nothing yet", 8, FOOT + 21, "#68738f");
+  T("RECENT", 8, TK + 6, "#7c87a3");
+  R(8, TK + 17, width - 10, 1, "#1d2642");
+  const rows = Math.max(0, Math.floor((H - TK - 30) / 13) + 1);
+  if (!(sc.events || []).length) T("nothing yet", 8, TK + 21, "#68738f");
   (sc.events || []).slice(0, rows).forEach((e, n) => {
-    const y = FOOT + 21 + n * 13;
+    const y = TK + 21 + n * 13;
     T(e[0], 8, y, "#68738f"); drawEventIcon(e[1], 46, y); T(fitText(e[2], width - 64), 60, y, n === 0 ? "#ffe58a" : "#c8d0de");
   });
 }
@@ -337,8 +347,8 @@ function drawOddProp(kind, sx, G) {
 }
 
 function drawYardSky() { // the yard's background: snow (snow.js) falls through it
-  R(YX, FOOT + 3, YW, H - FOOT - 6, "#0e1628");
-  for (let n = 0; n < 20; n++) px(YX + 4 + Math.floor(hr(n) * (YW - 8)), FOOT + 5 + Math.floor(hr(n + 40) * 16), "#3b4870");
+  R(YX, YT + 3, YW, YB - YT - 6, "#0e1628");
+  for (let n = 0; n < 20; n++) px(YX + 4 + Math.floor(hr(n) * (YW - 8)), YT + 5 + Math.floor(hr(n + 40) * 16), "#3b4870");
 }
 // The yard's house: a small cottage on the snow, 30 wide, its door's centre at x + 15.
 function drawYardHouse(x, G) {
@@ -353,12 +363,12 @@ const YARD_DOOR_X = 15; // the house door's centre, from its left edge
 
 function drawYardStatic(sc) {
   drawYardSky();
-  for (let x = YX + 2; x < YX + YW - 2; x += 8) R(x, FOOT + 22, 2, 12, "#3a3026");
-  R(YX, FOOT + 24, YW, 1, "#4b3e2f"); R(YX, FOOT + 30, YW, 1, "#4b3e2f");
+  for (let x = YX + 2; x < YX + YW - 2; x += 8) R(x, YT + 22, 2, 12, "#3a3026");
+  R(YX, YT + 24, YW, 1, "#4b3e2f"); R(YX, YT + 30, YW, 1, "#4b3e2f");
   const sw = textW("ODD JOBS") + 10;
-  R(YX + 5, FOOT + 5, sw + 2, 14, "#3f2f20"); R(YX + 6, FOOT + 6, sw, 12, "#7a5c3e"); R(YX + 6, FOOT + 6, sw, 1, "#93714d");
-  T("ODD JOBS", YX + 11, FOOT + 8, "#f6e7c8");
-  T(sc.oddMore ? "+" + sc.oddMore + " more outside the repos" : "outside the listed repos", YX + sw + 14, FOOT + 8, "#7c87a3");
+  R(YX + 5, YT + 5, sw + 2, 14, "#3f2f20"); R(YX + 6, YT + 6, sw, 12, "#7a5c3e"); R(YX + 6, YT + 6, sw, 1, "#93714d");
+  T("ODD JOBS", YX + 11, YT + 8, "#f6e7c8");
+  T(sc.oddMore ? "+" + sc.oddMore + " more outside the repos" : "outside the listed repos", YX + sw + 14, YT + 8, "#7c87a3");
   R(YX, YGROUND, YW, 1, "#eef4fa"); R(YX, YGROUND + 1, YW, 4, "#c3d0de");
   for (let x = YX + 3; x < YX + YW; x += 11) px(x, YGROUND + 3, "#aebdcf");
   drawYardHouse(YHOUSE_X, YGROUND);
@@ -387,7 +397,7 @@ function snowOn() { const m = SC && SC.snow; return m === "on" || (m !== "off" &
 // Each lane's air down to its floor, and the yard.
 function snowRegions() {
   const out = LANES.map((r, i) => ({ x: 0, y: laneStart(i), w: W, h: laneTop(i) + 96 - laneStart(i) }));
-  if (HAS_YARD) out.push({ x: YX, y: FOOT + 3, w: YW, h: H - FOOT - 8 });
+  if (HAS_YARD) out.push({ x: YX, y: YT + 3, w: YW, h: YB - YT - 8 });
   return out;
 }
 // What snow can rest on: everything the static layer draws over the backgrounds.
@@ -414,6 +424,7 @@ function buildStatic() {
     LANES.forEach((r, i) => drawLaneBackground(i));
     LANES.forEach((r, i) => drawLaneStatic(i, r));
     R(0, FOOT, W, H - FOOT, "#0a0e1a"); R(0, FOOT, W, 1, "#26304c");
+    if (TK > FOOT) R(0, TK, W, 1, "#26304c"); // portrait: the line between the yard and the events
     drawTicker(SC, TICKER_W);
     if (HAS_YARD) drawYardStatic(SC);
   });
@@ -644,7 +655,7 @@ function stepYard(sc, t) {
 
 function drawYardDyn(sc, t) {
   for (let k = 0; k < 36; k++) {
-    const x = YX + 2 + ((hr(k) * YW + Math.sin(t * 0.8 + k) * 3) % (YW - 4)), y = FOOT + 20 + ((hr(k + 50) * 80 + t * (7 + hr(k + 7) * 6)) % (YGROUND - FOOT - 20));
+    const x = YX + 2 + ((hr(k) * YW + Math.sin(t * 0.8 + k) * 3) % (YW - 4)), y = YT + 20 + ((hr(k + 50) * 80 + t * (7 + hr(k + 7) * 6)) % (YGROUND - YT - 20));
     px(x, y, k % 3 ? "#dfe8f3" : "#9fb0c8");
   }
   const poses = { snowman: "pat", birdhouse: "hammer", rocket: "wrench" };
@@ -667,7 +678,7 @@ function railLogo(x, y) {
   R(x + 7, y + 5, 10, 5, "#2f6f5e"); R(x + 7, y + 5, 10, 1, "#5fa894"); R(x + 13, y + 1, 3, 4, "#2a2d36"); R(x, y + 2, 8, 1, "#4a4f5c");
   R(x, y + 10, 18, 1, "#1b1d24"); for (const cx of [x + 3, x + 10, x + 14]) { R(cx - 1, y + 10, 3, 3, "#1b1d24"); px(cx, y + 11, "#8b93a3"); }
 }
-function drawHeader(t, sc) { HEADER_PEOPLE_X = drawHeaderBar(t, sc, { W, h: 28, name: "BRANCH LINE", big: true, logo: railLogo, logoW: 18 }); }
+function drawHeader(t, sc) { HEADER_PEOPLE_X = drawHeaderBar(t, sc, { W, h: HEADER, row2: HEADER_ROW2, name: "BRANCH LINE", big: true, logo: railLogo, logoW: 18 }); }
 
 // ---------------------------------------------------------------- view=states
 const DEMO = { alex: "#4fb3ff", sam: "#7bdc6a", priya: "#c27bff", jo: "#ffd447", mei: "#ff7fb0" };
@@ -765,7 +776,7 @@ function drawGuide() {
   { const i = LANES.findIndex(r => r.tags && r.tags.length); if (i >= 0) add(stationGeom(i, LANES[i].tags[0]).x2 + 4, L(i) + 89, "platform = release tag"); }
   { const i = LANES.findIndex(r => r.train != null); if (i >= 0) add(xAt(LANES[i].train) - 40, L(i) + 52, "train = a new release"); }
   if ((f = findB(b => b.who && !b.merged))) add(f.xt + 6, f.yb - 25, "pet at the end = a session");
-  if (SC.stats.people.length) add(HEADER_PEOPLE_X + 1, 18, "helmet colour = whose");
+  if (SC.stats.people.length) add(HEADER_PEOPLE_X + 1, PORT ? 34 : 18, "helmet colour = whose");
   if ((f = findB(b => b.who && b.os && b._chipX))) add(f.b._chipX, f.yb - 21, "penguin / panes = Linux / Win");
   if ((f = findB(b => b.remote && b._cloudX))) add(f.b._cloudX + 10, f.yb - 10, "cloud = remote session");
   if ((f = findB(b => b.helpers && b.state === "working"))) add((f.b._labelEnd || f.xh) + 26, f.yb + 8, "helpers + sleepers = sub-agents");
@@ -808,15 +819,16 @@ function setScene(sc) {
   const out = (r, b) => sc.gone && sc.gone.some(g => g.repo === r.id && g.name === b.name);
   LANES = (sc.lanes || []).map(r => sc.gone && sc.gone.length && (r.branches || []).some(b => out(r, b)) ? Object.assign({}, r, { branches: r.branches.filter(b => !out(r, b)) }) : r);
   HAS_YARD = !!(sc.oddjobs && sc.oddjobs.length);
-  TICKER_W = HAS_YARD ? YX - 14 : W - 12;
+  TICKER_W = HAS_YARD && !PORT ? YX - 14 : W - 12;
   FOOT = footFor(sc);
+  YT = FOOT; YB = PORT ? Math.min(H, FOOT + YARD_H) : H; YGROUND = YB - 34; TK = PORT && HAS_YARD ? YB : FOOT;
   STATIC = buildStatic();
   if (boxes) BWDemolish.start(prev, STATIC, boxes.rects, { fade: sc.deleteAnim === "fade", tipX: boxes.tipX, scale: 1.5 });
 }
 function render(ctx, t, overlay) {
   g = ctx;
   if (VIEW === "states") { R(0, 0, W, H, "#0d1222"); drawStates(t); drawHeader(t, { title: "pet states · what each session looks like" }); return; }
-  if (!STATIC) { R(0, 0, W, H, "#0d1222"); drawHeader(t, { title: " " }); drawMessage(W, H, 28, overlay.waiting || ["Connecting..."]); drawOfflineChip(W, 31, overlay.offline); return; }
+  if (!STATIC) { R(0, 0, W, H, "#0d1222"); drawHeader(t, { title: " " }); drawMessage(W, H, HEADER, overlay.waiting || ["Connecting..."]); drawOfflineChip(W, 31, overlay.offline); return; }
   g.drawImage(STATIC, 0, 0);
   if (window.BWMotion) BWMotion.begin("rail", SC, W, H);
   LANES.forEach((r, i) => stepLane(i, r, t));
@@ -830,9 +842,9 @@ function render(ctx, t, overlay) {
     if (snowFor !== STATIC) { const m = snowMasks(); BWSnow.setScene(m.solid, m.bg, snowRegions(), 1.5); snowFor = STATIC; }
     BWSnow.step(t); BWSnow.draw(g);
   }
-  if (SC.events && SC.events.length && Math.floor(t * 2) % 2 === 0) { g.fillStyle = "rgba(255,216,74,0.10)"; g.fillRect(6, FOOT + 19, TICKER_W - 8, 12); }
+  if (SC.events && SC.events.length && Math.floor(t * 2) % 2 === 0) { g.fillStyle = "rgba(255,216,74,0.10)"; g.fillRect(6, TK + 19, TICKER_W - 8, 12); }
   if (SC.evening) {
-    g.fillStyle = "rgba(4,6,22,0.32)"; g.fillRect(0, 28, W, FOOT - 28);
+    g.fillStyle = "rgba(4,6,22,0.32)"; g.fillRect(0, HEADER, W, FOOT - HEADER);
     if (!SP("station")) LANES.forEach((r, i) => { const y = laneTop(i) + 41; for (const wx of [17, 33, 73, 89]) { R(wx + 1, y + 10, 8, 12, "#ffcf6e"); R(wx + 5, y + 10, 1, 12, "#d9a24a"); R(wx + 1, y + 15, 8, 1, "#d9a24a"); } });
   }
   drawHeader(t, SC);
@@ -851,8 +863,9 @@ const builtin = {
 };
 // What a W x H canvas holds, for the adapter (opts.slots, opts.pageUnits): one more slot
 // per SEG px of width, one more lane unit per LANE_H px of height.
-const layoutFor = (w, h) => ({ slots: 56 + Math.floor((w - W0) / SEG), pageUnits: 4.12 + (h - H0) / LANE_H });
+// Portrait counts slots from the landscape width, so its 540 px hold 21 of them.
+const layoutFor = (w, h) => ({ slots: 56 + Math.floor((w - WL) / SEG), pageUnits: PAGE_U0 + (h - H0) / LANE_H });
 // For the scroll layout (app.js): the header band's height, where the footer starts for a
 // scene, and the usual footer height on the style's own canvas.
-return { W, H, W0, H0, scale: 2, layoutFor, header: HEADER, footFor, foot0: H0 - Math.round(HEADER + 4.12 * LANE_H), setScene, render, builtin };
+return { W, H, W0, H0, portrait: PORT, scale: 2, layoutFor, header: HEADER, footFor, foot0: H0 - Math.round(HEADER + PAGE_U0 * LANE_H), setScene, render, builtin };
 };

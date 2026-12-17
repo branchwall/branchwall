@@ -1057,7 +1057,7 @@ ${run}
     const sel = document.getElementById(box.dataset.for), names = { pipes: "Pipes", rail: "Railway" };
     let style = "pipes", frame = null;
     const key = box.dataset.demo === "merge" ? "merge_anim" : "delete_anim";
-    const src = () => "../tv/?state=sample-state.json&now=state&fps=24&layout=pages&snow=off&style=" + style +
+    const src = () => "../tv/?state=sample-state.json&now=state&fps=24&layout=pages&snow=off&orientation=landscape&style=" + style +
       "&demo=" + box.dataset.demo + "&" + key + "=" + encodeURIComponent(sel.value || "full");
     const stage = h("div.pack-preview", { hidden: true });
     const tabs = h("div.pack-preview-styles", { role: "group", "aria-label": "Style" });
@@ -1462,7 +1462,7 @@ ${run}
     const styles = (p.scene && p.scene.length ? p.scene : ["pipes", "rail"]).filter(s => s === "pipes" || s === "rail");
     const names = { pipes: "Pipeworks", rail: "Branch Line" };
     const box = h("div.pack-preview", { hidden: true });
-    const src = st => "../tv/?state=sample-state.json&now=state&fps=12&style=" + st +
+    const src = st => "../tv/?state=sample-state.json&now=state&fps=12&orientation=landscape&style=" + st +
       "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "") +
       (p.workers ? "&workers=" + encodeURIComponent(p.id) : "");
     const show = st => {

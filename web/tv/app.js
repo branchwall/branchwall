@@ -100,6 +100,17 @@
     document.documentElement.style.cursor = document.body.style.cursor = show ? "default" : "none";
   }
 
+  // Orientation: a portrait screen (taller than wide) gets each style's portrait canvas,
+  // 9:16, where lanes are shorter and more of them stack up (pipes.js, rail.js).
+  // ?orientation=portrait|landscape (or the quick settings) fixes it; auto (the default)
+  // goes by the window's shape. view=states is laid out for the landscape canvas.
+  function pickOrient() {
+    if (VIEW === "states") return "landscape";
+    const q = pref("orientation");
+    if (q === "portrait" || q === "landscape") return q;
+    return innerHeight > innerWidth ? "portrait" : "landscape";
+  }
+
   function pickStyle() {
     const q = pref("style");
     if (q === "pipes" || q === "rail") return q;
@@ -124,18 +135,27 @@
   // lines do not drop out. Between whole numbers the pixels stay sharp but uneven.
   const zoomOf = v => { const x = Math.round(Number(v) * 4) / 4; return x >= 0.25 ? Math.min(8, x) : 0; };
   const zoomPick = () => { const v = pref("zoom"); return zoomOf(v != null ? v : state && state.display && state.display.zoom); };
-  const BASE = {}; // style -> a renderer at the style's own size, for W0, H0 and layoutFor
+  const BASE = {}; // style (+ "|p" in portrait) -> a renderer at the style's own size, for W0, H0 and layoutFor
+  // The portrait canvas is the landscape one turned on its side: 360x640, 540x960.
+  function baseOf(st, port) {
+    const k = st + (port ? "|p" : "");
+    if (!BASE[k]) { const l = port ? baseOf(st, false) : null; BASE[k] = port ? RENDERERS[st](l.H0, l.W0, { portrait: true }) : RENDERERS[st](); }
+    return BASE[k];
+  }
+  const curBase = () => baseOf(rendererStyle, !!(zoom && zoom.portrait));
   let zoom = null, zoomView = "", zoomShape = "";
-  // The canvas sizes to try, largest scale first: { W, H, css (null: fitCanvas), scale, slots, pageUnits }.
+  // The canvas sizes to try, largest scale first: { W, H, css (null: fitCanvas), scale, slots, pageUnits, portrait }.
+  // In portrait the same, turned: 9:16 canvases, and a floor of at most 540x960.
   function zoomOptions(st) {
-    const b = BASE[st] || (BASE[st] = RENDERERS[st]()), W0 = b.W0 || b.W, H0 = b.H0 || b.H;
+    const port = pickOrient() === "portrait", b = baseOf(st, port), W0 = b.W0 || b.W, H0 = b.H0 || b.H;
+    const AW = port ? 9 : 16, AH = port ? 16 : 9;
     const dpr = devicePixelRatio || 1, dw = innerWidth * dpr, dh = innerHeight * dpr;
     const fit = Math.min(innerWidth / W0, innerHeight / H0);
     const lay = (W, H) => (b.layoutFor ? b.layoutFor(W, H) : {});
-    const native = Object.assign({ W: W0, H: H0, css: null, scale: fitScale(W0, H0) }, lay(W0, H0)); // as fitCanvas
+    const native = Object.assign({ W: W0, H: H0, css: null, scale: fitScale(W0, H0), portrait: port }, lay(W0, H0)); // as fitCanvas
     const at = n => {
-      const m = Math.floor(Math.min(dw / n / 16, dh / n / 9)), W = 16 * m, H = 9 * m;
-      return W > W0 && H > H0 ? Object.assign({ W, H, css: n / dpr, scale: n }, lay(W, H)) : null;
+      const m = Math.floor(Math.min(dw / n / AW, dh / n / AH)), W = AW * m, H = AH * m;
+      return W > W0 && H > H0 ? Object.assign({ W, H, css: n / dpr, scale: n, portrait: port }, lay(W, H)) : null;
     };
     if (VIEW === "states") return [native]; // the pet-states sheet is laid out for the usual canvas
     const ZQ = zoomPick();
@@ -144,12 +164,12 @@
     // (x2 on 1080p, x3 on 1440p, x4 on 4K), so text stays the same size on any TV; ?zoom=
     // can go lower. Rounded up: rounding down gave x2 on 1440p, a 1280x720 canvas and
     // text two thirds the size. Screens below 1080p (r < 2) go down to x1, as before.
-    const r = Math.min(dw / 960, dh / 540), floor = r < 2 ? 1 : Math.ceil(r - 1e-9);
+    const r = port ? Math.min(dw / 540, dh / 960) : Math.min(dw / 960, dh / 540), floor = r < 2 ? 1 : Math.ceil(r - 1e-9);
     const out = [native];
     for (let n = Math.ceil(native.scale - 1e-9) - 1; n >= floor; n--) { const z = at(n); if (z) out.push(z); }
     return out;
   }
-  const viewKey = () => [rendererStyle, innerWidth, innerHeight, devicePixelRatio, VIEW, pickLayout(), zoomPick()].join(",");
+  const viewKey = () => [rendererStyle, innerWidth, innerHeight, devicePixelRatio, VIEW, pickLayout(), zoomPick(), pickOrient()].join(",");
   const shapeOf = sc => JSON.stringify([sc.repoCount, sc.shapes]);
   const buildAt = (z, n) => {
     // This screen's lane options (quick.js) over the server's; "full"/"start" pick the server's default wording.
@@ -177,8 +197,8 @@
   // lanes and the footer onto the visible canvas (see "Scroll layout" below).
   let off = null, offCtx = null;
   function useZoom(st, z) {
-    if (!renderer || st !== rendererStyle || z.W !== renderer.W || z.H !== renderer.H) {
-      renderer = RENDERERS[st](z.W, z.H);
+    if (!renderer || st !== rendererStyle || z.W !== renderer.W || z.H !== renderer.H || !!renderer.portrait !== !!z.portrait) {
+      renderer = RENDERERS[st](z.W, z.H, { portrait: !!z.portrait });
       sceneKey = ""; dirty = true;
     }
     if (z.composite) {
@@ -196,16 +216,16 @@
   // and between them a window onto the lanes. The renderer's canvas is as tall as every
   // lane plus that footer; pages shrink as the canvas grows, so a binary search finds the
   // page size (pageUnits) that holds every lane at once.
-  const footKey = () => "branchwall.footer." + rendererStyle;
-  function footerFor(Hv) {
-    const b = BASE[rendererStyle], lo = Math.max(12, Math.round(b.foot0 * 0.4));
+  const footKey = port => "branchwall.footer." + rendererStyle + (port ? ".portrait" : "");
+  function footerFor(Hv, b) {
+    const lo = Math.max(12, Math.round(b.foot0 * 0.4));
     const hi = Math.max(lo, Math.floor((Hv - b.header) * 0.7));
     let want = NaN;
-    try { want = parseInt(localStorage.getItem(footKey()), 10); } catch (e) { /* storage off */ }
+    try { want = parseInt(localStorage.getItem(footKey(b.portrait)), 10); } catch (e) { /* storage off */ }
     return Math.max(lo, Math.min(hi, isFinite(want) ? want : b.foot0));
   }
   function scrollZoom(n, z) {
-    const b = BASE[rendererStyle];
+    const b = baseOf(rendererStyle, !!z.portrait);
     const css = z.css != null ? z.css : z.scale / (devicePixelRatio || 1);
     const Hv = Math.max(b.header + 40, Math.floor(innerHeight / css + 1e-6));
     const at = H => Object.assign({}, z, { css }, b.layoutFor ? b.layoutFor(z.W, H) : {});
@@ -216,7 +236,7 @@
       H = hi;
     }
     const t = at(H), sc = buildAt(t, n);
-    const fh = footerFor(Hv), foot = b.footFor(sc);
+    const fh = footerFor(Hv, b), foot = b.footFor(sc);
     return { z: Object.assign(t, { H: foot + fh, Hv, fh, foot, composite: true }), sc };
   }
   function chooseZoom(n) {
@@ -347,12 +367,12 @@
   // For quick.js: this screen's look options changed (or the footer was reset).
   window.BWTV = {
     refresh() { cursorShown = null; zoomView = ""; builtSeq = -1; sceneKey = ""; dirty = true; },
-    resetFooter() { try { localStorage.removeItem("branchwall.footer.pipes"); localStorage.removeItem("branchwall.footer.rail"); } catch (e) { /* storage off */ } this.refresh(); },
+    resetFooter() { try { for (const k of ["pipes", "rail", "pipes.portrait", "rail.portrait"]) localStorage.removeItem("branchwall.footer." + k); } catch (e) { /* storage off */ } this.refresh(); },
     display: () => (state && state.display) || {},
     zoomNow: () => (zoom ? zoom.scale : 0), // device pixels per scene pixel in use (automatic's choice too)
   };
   function setFooter(fh) {
-    try { localStorage.setItem(footKey(), String(Math.round(fh))); } catch (e) { /* storage off */ }
+    try { localStorage.setItem(footKey(!!(zoom && zoom.portrait)), String(Math.round(fh))); } catch (e) { /* storage off */ }
     zoomView = ""; builtSeq = -1; dirty = true; // chooseZoom again with the new footer
   }
   function blit() {
@@ -374,7 +394,7 @@
   // Input: only in the scroll layout.
   const sceneY = e => { const r = cv.getBoundingClientRect(); return (e.clientY - r.top) / zoom.css; };
   const nearEdge = e => composite() && Math.abs(sceneY(e) - (zoom.Hv - zoom.fh)) * zoom.css <= 6;
-  const clampFoot = fh => { const b = BASE[rendererStyle], lo = Math.max(12, Math.round(b.foot0 * 0.4)); return Math.max(lo, Math.min(Math.max(lo, Math.floor((zoom.Hv - b.header) * 0.7)), fh)); };
+  const clampFoot = fh => { const b = curBase(), lo = Math.max(12, Math.round(b.foot0 * 0.4)); return Math.max(lo, Math.min(Math.max(lo, Math.floor((zoom.Hv - b.header) * 0.7)), fh)); };
   addEventListener("wheel", e => {
     if (!composite() || inQuick(e)) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
@@ -383,7 +403,7 @@
   const inQuick = e => !!(e.target && e.target.closest && e.target.closest("#quick, #gear")); // quick.js's dialog
   addEventListener("keydown", e => {
     if (!composite() || inQuick(e)) return;
-    const win = lanesWin(), row = Math.max(4, Math.round(BASE[rendererStyle].foot0 / 7));
+    const win = lanesWin(), row = Math.max(4, Math.round(curBase().foot0 / 7));
     if (e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); setFooter(clampFoot(zoom.fh + (e.key === "ArrowUp" ? row : -row))); return; }
     const d = { ArrowDown: win * 0.15, ArrowUp: -win * 0.15, PageDown: win * 0.9, PageUp: -win * 0.9, " ": win * 0.9, Home: -1e9, End: 1e9 }[e.key];
     if (d != null) { e.preventDefault(); scrollBy(d); }

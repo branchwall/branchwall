@@ -8,14 +8,15 @@
 const Adapter = (() => {
   // A wider canvas (zoomed out, see app.js) has more slots: opts.slots sets SLOT_MAX per
   // build, and the trunk, develop and branch length caps follow it (56 = the usual canvas).
-  const SLOTS = 56;
+  // A portrait canvas has fewer (21 on the usual one), never fewer than MIN_SLOTS.
+  const SLOTS = 56, MIN_SLOTS = 16;
   let SLOT_MAX = SLOTS, TRUNK_MAX = SLOTS + 1, DEV_TO_MAX = SLOTS - 1, WIDE = 1;
   const LANES_PER_PAGE = 4, PAGE_MS = 20000;
   // A lane is one unit of height; each branch row beyond the usual two adds
   // ROW_UNIT (26/100, the rail style's ratio; pipes is 14/66, smaller). A page holds
   // PAGE_UNITS: 4 plain lanes, or fewer taller ones, never so tall that the footer
   // (ticker and odd jobs) gets squeezed. A taller canvas holds more: opts.pageUnits.
-  const ROW_UNIT = 0.26, PAGE_UNITS = 4.12, MAX_BRANCHES = 7;
+  const ROW_UNIT = 0.26, PAGE_UNITS = 4.12, MAX_BRANCHES = 7, PORTRAIT_ROWS = 2;
   let ROWGAP = 0, VUNIT = 0; // display.row_gap, set per build
   const ODD_KINDS = ["snowman", "birdhouse", "rocket"], ODD_SLOTS = 3;
   const STATE_MAP = { yourturn: "idle", thinking: "thinking", working: "working", waiting: "waiting", asleep: "asleep" };
@@ -132,7 +133,8 @@ const Adapter = (() => {
     return false;
   }
 
-  function allocate(cands, levels, cap) {
+  // upOnlySessions: rows above the usual two are for sessions only (a portrait lane's own extra rows).
+  function allocate(cands, levels, cap, upOnlySessions) {
     cands.sort((a, b) => b.weight - a.weight);
     // With extra rows, take the sessions right to left by fork: lowest row first, each
     // further-left branch a row up, so the first answer is already a staircase that fits.
@@ -146,6 +148,7 @@ const Adapter = (() => {
     const opts = cands.map(c => {
       const o = [], ls = labelSlots(c.b), ts = tagSlots(c.b);
       for (const v0 of c.variants) for (const level of levels) {
+        if (upOnlySessions && level > 2 && !c.session) continue;
         // A Branch Line riser climbs diagonally, about 2.2 slots per row above the usual
         // ones: lengthen the branch so 8 slots of it stay level, or drop the option.
         let v = v0;
@@ -346,7 +349,7 @@ const Adapter = (() => {
     const ciOf = b => CI_MAP[b.ci] || null;
     for (const b of branches) {
       const parent = onDev(b) ? "develop" : null;
-      const label = fitText(str(b.name), 150);
+      const label = fitText(str(b.name), WIDE < 1 ? 90 : 150); // portrait: shorter lanes, shorter names
       if (b.merged && typeof b.merged === "object") {
         const mt = ms(b.merged.at);
         if (isFinite(mt) && (now - mt > 7 * 864e5 || mt < since0)) continue;
@@ -398,11 +401,15 @@ const Adapter = (() => {
       }
       const variants = [];
       const lens = [L, Math.max(10, Math.round(L * 0.65))];
-      for (const fs of [0, 4, 8, 14, 20, 28, 36]) for (const len of lens) {
+      // A short (portrait) lane: a branch that forks before the first commit shown starts at the
+      // left edge, and so would every other such branch; it may start a little right of it
+      // instead (its fork is off the edge either way), so sessions can climb in a staircase.
+      const offLeft = WIDE < 1 && !parent && slot(forkIdx(b)) < 1;
+      for (const fs of offLeft ? [0, -3, -6, -9] : [0, 4, 8, 14, 20, 28, 36]) for (const len of lens) {
         const f = from - fs; if (f < (parent ? devFrom + 2 : 1)) continue; // a develop branch forks off develop itself
         const to = Math.min(SLOT_MAX, f + len);
         if (to - f < 8) continue;
-        variants.push({ from: f, to, pen: fs * 2 + (len < L ? 3 : 0) + (to - f < len ? 1 : 0) });
+        variants.push({ from: f, to, pen: Math.abs(fs) * 2 + (len < L ? 3 : 0) + (to - f < len ? 1 : 0) });
       }
       if (!variants.length) {
         const f = parent ? devFrom + 2 : Math.max(1, SLOT_MAX - 10);
@@ -417,10 +424,13 @@ const Adapter = (() => {
     const merged = cands.filter(c => c.b.merged).sort((a, b) => b.weight - a.weight).slice(0, 3);
     // Default: the usual two rows, no cap. N = 1 or 2: up to N branches in the usual rows.
     // N >= 3: up to N branches, the lane growing up to N rows to fit them.
-    const levels = [];
+    // Portrait (fewer slots than the usual 56): a lane is short, so by default its sessions
+    // may climb up to PORTRAIT_ROWS extra rows rather than go unshown; the lane grows to fit.
+    const levels = [], autoRows = nb === 0 && WIDE < 1 ? PORTRAIT_ROWS : 0;
     if (nb > 2) for (let l = dev ? 2 : 1; l <= (dev ? nb + 1 : nb); l++) levels.push(l);
+    else if (autoRows) for (let l = dev ? 2 : 1; l <= 2 + autoRows; l++) levels.push(l);
     else levels.push(...(dev ? [2] : [1, 2]));
-    const { placed, hidden } = allocate(sess.concat(open, merged), levels, nb > 0 ? nb : Infinity);
+    const { placed, hidden } = allocate(sess.concat(open, merged), levels, nb > 0 ? nb : Infinity, autoRows > 0);
     lane.hidden = hidden;
     lane.extra = Math.max(0, ...placed.map(b => b.level - 2));
     // Draw order inside a level does not matter; keep left to right for stable output.
@@ -455,7 +465,7 @@ const Adapter = (() => {
     HGAP = clamp(Math.round(num(disp0.branch_gap)), 0, 8);
     ROWGAP = clamp(Math.round(num(disp0.row_gap)), 0, 4);
     VUNIT = ROWGAP * (TIGHT ? 3 / 66 : 5 / 100); // one row_gap step, in lanes (pipes.js, rail.js: VSTEP / LANE_H)
-    SLOT_MAX = Math.max(SLOTS, Math.floor(num(opts.slots)) || SLOTS);
+    SLOT_MAX = Math.max(MIN_SLOTS, Math.floor(num(opts.slots)) || SLOTS);
     LABEL_END = !!(state && state.display && state.display.branch_label === "end");
     TRUNK_MAX = SLOT_MAX + 1; DEV_TO_MAX = SLOT_MAX - 1; WIDE = SLOT_MAX / SLOTS;
     const pageUnits = Math.max(PAGE_UNITS, num(opts.pageUnits) || PAGE_UNITS);

@@ -55,7 +55,8 @@ drawn differently. For every view:
 | Check | Passes when |
 |---|---|
 | scroll, viewport, centre | the page has no scrollbars; the canvas is inside the window and centred |
-| fill | the canvas fills at least 82% of the window in its limiting direction (a 16:9 scene cannot fill an ultrawide or portrait screen both ways; 82% is fitCanvas's own limit for keeping a whole-number scale) |
+| orientation | a window taller than wide gets the portrait layout (a 9:16 canvas), any other the landscape one |
+| fill | the canvas fills at least 82% of the window in its limiting direction (a 16:9 scene, or 9:16 in portrait, cannot fill an ultrawide screen both ways; 82% is fitCanvas's own limit for keeping a whole-number scale) |
 | crisp | `image-rendering` is pixelated, scene pixels are square, and the device pixels per scene pixel are a whole number whenever the window allows one (a whole-number scale that fills at least 82%, counted in device pixels) or the canvas is zoomed out |
 | text | the smallest text line is at least 1/75 of the screen's short side (1/80 below 1080 device pixels), see below |
 | labels | every text box is inside the visible canvas and not cut off (in the scroll layout the window's edges may cut lane text: that is the scrolling) |
@@ -67,7 +68,8 @@ drawn differently. For every view:
 | console | no console error, page error or failed request |
 
 **Why 1/75.** The design keeps the 9-pixel font on a canvas at most 540 scene
-pixels tall, 1/60 of the screen. Whole-number scaling may leave up to 18% of
+pixels tall, 1/60 of the screen (in portrait, at most 540 wide: 1/60 of the
+short side too). Whole-number scaling may leave up to 18% of
 the screen empty, so the floor is 1/60 × 0.82 ≈ 1/75. HFES 100 gives 16 minutes
 of arc as the minimum character height; 1/75 of the screen meets it from about
 2.9 screen heights away: 2 m from a 55" TV, 2.7 m from a 75", 3 m from an 85".

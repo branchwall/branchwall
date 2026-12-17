@@ -8,7 +8,7 @@ Each repo is a lane, drawn in pixel art as a railway line or a run of pipes. Its
 
 Branchwall is self-hosted: one Go binary with SQLite, plus a small agent on each machine that runs an AI coding tool. A hosted version is planned.
 
-The same board in the pipes style (Pipeworks): [office view](docs/shots/tv/pipes-1-office.png).
+The same board in the pipes style (Pipeworks): [office view](docs/shots/tv/pipes-1-office.png). On a TV hung on its side: [Branch Line](docs/shots/tv/rail-10-portrait.png), [Pipeworks](docs/shots/tv/pipes-10-portrait.png).
 
 ## What it shows
 
@@ -102,7 +102,7 @@ The install scripts never need root or admin rights, and they check the download
 
 ### 5. Open the TV
 
-Open `http://<server>:8080/tv/` in a full-screen browser on the TV. The scene style (railway or pipes), zoom, layout and other display options are on the settings page's **Display** tab. For a Raspberry Pi kiosk and other ways to drive the screen, see [deploy/tv/README.md](deploy/tv/README.md).
+Open `http://<server>:8080/tv/` in a full-screen browser on the TV. The scene style (railway or pipes), zoom, layout and other display options are on the settings page's **Display** tab. A TV hung on its side gets a portrait layout of its own, with shorter lanes and more of them on a screen. For a Raspberry Pi kiosk and other ways to drive the screen, see [deploy/tv/README.md](deploy/tv/README.md).
 
 ## How it works
 

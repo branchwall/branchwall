@@ -215,17 +215,22 @@ function headIcon(x, y, c) {
 // An anonymous entry (person.anon) shows its helmet and count but no name. With
 // display.header_people "totals" people is empty and total is drawn as "3 sessions";
 // with "none" both are empty.
+// o.row2 (portrait, a narrow screen): a second row that tall under the name, clock and
+// page, holding the people and the state chips; o.h is then both rows.
 function drawHeaderBar(t, sc, o) {
-  const W = o.W, h = o.h, ty = Math.floor((h - 1 - 7) / 2);
+  const W = o.W, h = o.h, h1 = h - (o.row2 || 0);
+  let ty = Math.floor((h1 - 1 - 7) / 2);
   R(0, 0, W, h - 1, "#090d19"); R(0, h - 1, W, 1, "#26304c");
-  o.logo(4, Math.floor(h / 2) - 7);
+  o.logo(4, Math.floor(h1 / 2) - 7);
   let x = 4 + o.logoW + 4;
-  x += (o.big ? T2(o.name, x, Math.floor((h - 1 - 14) / 2), "#f4f7fb") : T(o.name, x, ty, "#f4f7fb")) + 12;
+  x += (o.big ? T2(o.name, x, Math.floor((h1 - 1 - 14) / 2), "#f4f7fb") : T(o.name, x, ty, "#f4f7fb")) + 12;
   if (sc.title) { T(sc.title, x, ty, "#9aa5bb"); return x; }
-  const stats = sc.stats || { people: [], st: {} }, st = stats.st, peopleX = x;
+  const stats = sc.stats || { people: [], st: {} }, st = stats.st;
   // Right side first (clock, page, state chips), so the people list can stop short of it.
   let rx = W - 6; const clock = sc.clock || ""; rx -= textW(clock); T(clock, rx, ty, "#d6dceb"); rx -= 12;
   if (sc.pages > 1) { const s = (sc.page + 1) + "/" + sc.pages; rx -= textW(s); T(s, rx, ty, "#7c87a3"); rx -= 12; }
+  if (o.row2) { R(4, h1 - 1, W - 8, 1, "#151b2e"); ty = h1 + Math.floor((o.row2 - 1 - 7) / 2); rx = W - 6; x = 6; }
+  const peopleX = x;
   const chip = (icon, n, word, hot) => {
     n = n || 0;
     const s = word ? n + " " + word : String(n), w = textW(s) + 10; rx -= w;
