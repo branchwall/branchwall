@@ -128,6 +128,7 @@ type Limits struct {
 	MaxRepos            int     // 100: longest repo list PUT /admin/api/repos takes (400 beyond)
 	MaxStreams          int     // 50: open state streams (TVs); more get 503
 	MaxStreamsPerClient int     // 4: of those, per client address (IPv6 /64); a new one closes that client's oldest
+	OneStreamPerDisplay bool    // false: with Displays, one stream per display; a newer one replaces the older (see Displays)
 	TickerKeep          int     // 200: ticker events kept in memory and read from the Store at start
 	AgentRate           float64 // 20 requests a second per agent token...
 	AgentBurst          int     // ...with bursts of 100
@@ -424,6 +425,7 @@ func (s *Server) DisconnectDisplay(id string) int
 - The settings page's previews (`POST /admin/api/tv-pass`) get a random 12-hour pass of the server's own (`bwpv_…`), kept in memory and never sent to `Display`; a preview is not a display.
 - `Config.TVKey` is ignored while `Displays` is set, and the settings page no longer warns that it is unset.
 - Limits on how many displays a workspace may have belong in your store, where you create them; `Limits.MaxStreams` still caps open streams.
+- **One screen per display:** set `Limits.OneStreamPerDisplay` and each display holds at most one stream. A newer stream from the same display (the same ID from `Display`, whatever credential or address it came with) ends the older one, which first gets `event: replaced` ([protocol](protocol.md#server--tv)). A TV that reloads takes its own place; one display link open on two screens keeps one of them off: the TV page that was replaced says "This display is open on another screen", stops polling and tries again about a minute later, so the two take turns at most once a minute instead of fighting. Viewers that are not a display (settings previews) are not affected and count only against `MaxStreams`. Without it a display may hold several streams, up to `MaxStreamsPerClient` from one address. It caps streams only: `GET /api/v1/state` still answers a valid credential, and the TV page polls it only while its stream is down and not replaced. With one stream per display, `MaxStreams` can be the display allowance plus a little room for previews.
 
 The self-hosted server keeps the single TV key: named display links on its settings page would need a table in `sqlitestore`, admin routes and a settings tab, and are not built.
 
