@@ -130,8 +130,8 @@ function rebasedSets(r) {
   return { trunk, dev };
 }
 
-function drawTrunk(i, r) {
-  const top = laneTop(i), yc = top + MAIN_DY, xs = 33, xe = xAt(r.commits);
+function drawTrunk(i, r, run) { // run: the trunk's straight piece (lines.js)
+  const top = laneTop(i), yc = top + MAIN_DY, xs = run ? run.a1 : 33, xe = run ? run.a2 : xAt(r.commits);
   const tagX = (r.tags || []).map(t => xAt(t.at) - 1);
   for (let x = 44; x < xe; x += 40) {
     if (tagX.some(tx => Math.abs(tx - x) < 6)) continue;
@@ -147,8 +147,8 @@ function drawTrunk(i, r) {
   T(fitText(r.trunk, 54), 38, top + 39, "#8590a8");
 }
 
-function drawDevelop(i, r) {
-  const d = r.develop, top = laneTop(i), yd = top + LVL[1], ycM = top + MAIN_DY, xd = xAt(d.from) + 3, xe = xAt(d.to);
+function drawDevelop(i, r, fork, run) { // fork, run: develop's fork and straight pieces (lines.js)
+  const d = r.develop, top = laneTop(i), yd = top + LVL[1], ycM = top + MAIN_DY, xd = (fork ? fork.a : xAt(d.from)) + 3, xe = run ? run.a2 : xAt(d.to);
   pipeV(xd, yd, ycM - 3, TEAL);
   for (const rel of r.releases || []) pipeV(xAt(rel.at) - 3, yd + 3, ycM - 3, TEAL);
   pipeH(xd, xe, yd, TEAL);
@@ -200,6 +200,28 @@ function drawBranchPipeG(G, b) {
   else { R(xt - 1, yb - 3, 2, 7, pal[0]); R(xt - 1, yb - 2, 1, 5, pal[1]); }
   if (!G.noRiser) elbow(xr, yb, pal);
   if (!b.merged) drawLocalPipe(G, b, xEnd);
+}
+// The lane's lines come from the scene engine (lines.js), laid out along and across the
+// trunk, back to front (higher rows first); this is Pipeworks' kit for them: a whole pipe
+// run per line, its riser 3 px right of the commit it forks from, its drop 3 px left of
+// the one it merges into.
+const lineGeo = () => ({ at: xAt, trunkFrom: 33, row: l => MAIN_DY - lvl(l), dev: MAIN_DY - LVL[1], slant: false, after: "keep" });
+function drawLanePipes(i, r) {
+  const F = BWLines.frame("right", 0, laneTop(i) + MAIN_DY), y = c => F.pt(0, c)[1], lines = new Map();
+  for (const p of BWLines.pieces(r, lineGeo())) {
+    const k = p.line === "branch" ? p.b : p.line === "release" ? "develop" : p.line;
+    if (!lines.has(k)) lines.set(k, []);
+    lines.get(k).push(p);
+  }
+  for (const [k, ps] of lines) {
+    if (k === "trunk") drawTrunk(i, r, ps.find(p => p.kind === "straight"));
+    else if (k === "develop") drawDevelop(i, r, ps.find(p => p.kind === "fork" && p.line === "develop"), ps.find(p => p.kind === "straight"));
+    else {
+      const fork = ps.find(p => p.kind === "fork"), tip = ps.find(p => p.kind === "end" || p.kind === "join"), row = ps.find(p => p.kind === "straight");
+      const parentY = y(fork.c);
+      drawBranchPipeG({ top: laneTop(i), yb: y(row.c1), parentY, parentTop: parentY - 3, xr: fork.a + 3, xt: tip.a, labelEnd: k._labelEnd }, k);
+    }
+  }
 }
 // Work only on someone's computer, in pale blue: a whole branch GitHub does not have, or
 // the sections of its newest commits that are not pushed yet (one section per commit).
@@ -452,10 +474,7 @@ function buildStatic() {
     LANES.forEach((r, i) => {
       drawPumpHouse(4, laneTop(i));
       drawRepoLabel(i, r);
-      r.branches.filter(b => b.level >= 2).sort((a, b) => b.level - a.level).forEach(b => drawBranchPipeG(geom(i, r, b), b)); // higher rows first, further back
-      if (r.develop) drawDevelop(i, r);
-      r.branches.filter(b => b.level === 1).forEach(b => drawBranchPipeG(geom(i, r, b), b));
-      drawTrunk(i, r);
+      drawLanePipes(i, r);
       if (r.develop) { collar(xAt(r.develop.from) + 3, laneTop(i) + MAIN_DY, STEEL); for (const rel of r.releases || []) collar(xAt(rel.at) - 3, laneTop(i) + MAIN_DY, BRASS); drawAheadSign(i, r); }
       r.branches.forEach(b => drawCollars(i, r, b));
       (r.tags || []).forEach(t => drawTag(i, t));

@@ -112,7 +112,8 @@ window.BWLines = (() => {
       } else P({ kind: "end", a: ate, c: cr });
     }
     // Back to front; in emission order within a depth.
-    return out.map((p, i) => [p, i]).sort((x, y) => y[0].depth - x[0].depth || x[1] - y[1]).map(x => x[0]);
+    out.forEach((p, i) => { p.seq = i; });
+    return out.sort((x, y) => y.depth - x.depth || x.seq - y.seq);
   }
 
   // ---------------------------------------------------------------- tile kit

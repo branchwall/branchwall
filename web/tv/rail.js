@@ -129,28 +129,46 @@ function squashSets(r) {
   for (const b of r.branches) if (b.merged && b.style === "squash") (b.parent === "develop" ? dev : trunk).add(b.to);
   return { trunk, dev };
 }
+// The lane's lines come from the scene engine (lines.js), laid out along and across the
+// trunk; this is Branch Line's kit for them: beds and rails, diagonal where a line climbs
+// (slant), scarred ground where a branch was lifted by a squash or rebase.
+const lineGeo = () => ({ at: xAt, trunkFrom: 8, row: l => MAIN_Y - lvl(l), dev: MAIN_Y - LVL[1], slant: true, after: "keep" });
+const lanePieces = r => BWLines.pieces(r, lineGeo()).sort((a, b) => a.seq - b.seq); // in the order they were laid out
 function laneSegs(i, r) {
-  const top = laneTop(i), yM = top + MAIN_Y, segs = [], rb = rebasedSets(r), sq = squashSets(r);
-  segs.push({ k: "h", x1: 8, x2: xAt(r.commits), y: yM, P: P_MAIN, main: true, commits: r.commits, layer: 3, rebased: rb.trunk, squashed: sq.trunk });
-  if (r.develop) {
-    const d = r.develop, yd = top + LVL[1], rise = yM - yd, xd = xAt(d.from);
-    segs.push({ k: "d", x1: xd, y1: yM, x2: xd + rise, y2: yd, P: P_DEV, layer: 2 });
-    segs.push({ k: "h", x1: xd + rise, x2: xAt(d.to), y: yd, P: P_DEV, layer: 2, dev: true, from: d.from + 2, to: d.to, rebased: rb.dev, squashed: sq.dev });
-    for (const rel of r.releases || []) { const x = xAt(rel.at); segs.push({ k: "d", x1: x - rise, y1: yd, x2: x, y2: yM, P: P_DEV, layer: 2 }); }
-  }
-  for (const b of r.branches) {
-    const G = geom(i, r, b), st = b.merged ? (b.style || "merge") : null;
-    if (st === "squash" || st === "rebase") { segs.push({ k: "scar", G, layer: -1 }); continue; }
+  const top = laneTop(i), F = BWLines.frame("right", 0, top + MAIN_Y), y = c => F.pt(0, c)[1];
+  const segs = [], rb = rebasedSets(r), sq = squashSets(r), scarred = new Set();
+  for (const p of lanePieces(r)) {
+    if (p.kind !== "straight" && p.kind !== "riser") continue;
+    if (p.line === "trunk") { segs.push({ k: "h", x1: p.a1, x2: p.a2, y: y(0), P: P_MAIN, main: true, commits: r.commits, layer: 3, rebased: rb.trunk, squashed: sq.trunk }); continue; }
+    if (p.line === "develop" || p.line === "release") {
+      const d = r.develop;
+      if (p.kind === "riser") segs.push({ k: "d", x1: p.a1, y1: y(p.c1), x2: p.a2, y2: y(p.c2), P: P_DEV, layer: 2 });
+      else segs.push({ k: "h", x1: p.a1, x2: p.a2, y: y(p.c1), P: P_DEV, layer: 2, dev: true, from: d.from + 2, to: d.to, rebased: rb.dev, squashed: sq.dev });
+      continue;
+    }
+    const b = p.b;
+    if (p.state === "lifted") { if (!scarred.has(b)) { scarred.add(b); segs.push({ k: "scar", G: geom(i, r, b), layer: -1 }); } continue; }
     // Pale blue: a branch only on someone's computer, or the sleepers of commits not pushed yet.
     const P = !b.merged && b.local ? P_LOCAL : b.state === "none" ? P_RUST : P_BRANCH, layer = b.level === 1 ? 1 : -0.01 * (b.level - 2); // higher rows further back
-    segs.push({ k: "d", x1: G.xr, y1: G.py, x2: G.xh, y2: G.yb, P, layer });
+    if (p.kind === "riser") { segs.push({ k: "d", x1: p.a1, y1: y(p.c1), x2: p.a2, y2: y(p.c2), P, layer }); continue; }
     const working = b.who && !b.merged && b.state === "working";
     let local = null;
     if (!b.merged && !b.local && b.unpushed > 0) { local = new Set(); for (let k = Math.max(b.from + 1, b.to - b.unpushed + 1); k <= b.to; k++) local.add(k); }
-    segs.push({ k: "h", x1: G.xh, x2: b.merged ? G.xt - G.rise : G.xt, y: G.yb, P, layer, b, railEnd: working ? G.xt - SEG : null, local });
-    if (b.merged) segs.push({ k: "d", x1: G.xt - G.rise, y1: G.yb, x2: G.xt, y2: G.py, P, layer });
+    segs.push({ k: "h", x1: p.a1, x2: p.a2, y: y(p.c1), P, layer, b, railEnd: working ? xAt(b.to) - SEG : null, local });
   }
   return segs;
+}
+// Junction plates from the same layout: steel where a line forks off, brass where a branch
+// (or a release from develop) joins back by a merge.
+function lanePlates(i, r) {
+  const F = BWLines.frame("right", 0, laneTop(i) + MAIN_Y);
+  for (const p of lanePieces(r)) {
+    if (p.kind !== "fork" && p.kind !== "join") continue;
+    if (p.state === "lifted") continue;
+    if (p.kind === "join" && p.line === "branch" && (p.b.style || "merge") !== "merge") continue;
+    const [x, y] = F.pt(p.a, p.c);
+    plate(x, y, p.kind === "join");
+  }
 }
 
 // ---------------------------------------------------------------- static scene
@@ -287,12 +305,7 @@ function drawLaneStatic(i, r) {
   const sq = squashSets(r), yM = top + MAIN_Y;
   for (const k of sq.trunk) weld(xAt(k - 1) + 1, xAt(k), yM);
   for (const k of sq.dev) weld(xAt(k - 1) + 1, xAt(k), top + LVL[1]);
-  if (r.develop) { plate(xAt(r.develop.from), yM, false); for (const rel of r.releases || []) plate(xAt(rel.at), yM, true); }
-  r.branches.forEach(b => {
-    const G = geom(i, r, b), st = b.merged ? (b.style || "merge") : null;
-    if (st !== "squash" && st !== "rebase") plate(G.xr, G.py, false);
-    if (st === "merge") plate(G.xt, G.py, true);
-  });
+  lanePlates(i, r);
   (r.tags || []).forEach(tg => drawStation(i, tg));
   if (r.develop) drawAheadSign(i, r); else drawStakes(i, r);
   drawRepoTitle(i, r);
