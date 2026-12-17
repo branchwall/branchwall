@@ -25,6 +25,10 @@ function check(cond, msg) { if (!cond) throw new Error("check failed: " + msg); 
     await page.click("#signin-btn");
     await page.waitForSelector("#tabs:not([hidden])");
 
+    // The embedder's header links (Options.SettingsLinks): the safe one only.
+    const links = await page.locator("#header-links a").evaluateAll(as => as.map(a => [a.textContent, a.getAttribute("href")]));
+    check(JSON.stringify(links) === JSON.stringify([["Billing and account", BASE + "/account/"]]), "header links: " + JSON.stringify(links));
+
     // Server update notice, on every tab.
     const notice = page.locator("#server-update");
     await notice.waitFor({ state: "visible" });

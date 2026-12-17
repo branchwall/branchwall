@@ -32,23 +32,12 @@ const JSON_OUT = opt("json", "");
 if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|16k|names] [--port N] [--json file]"); process.exit(2); }
 
 // ---------------------------------------------------------------- what is checked
-// Screens: CSS viewport and device pixel ratio. "fast" is the subset the required CI
+// Screens: CSS viewport and device pixel ratio, from web/settings/screens.js (the
+// settings page's previews offer the same list). "fast" is the subset the required CI
 // job runs; "all" adds the rest; 16k is its own job (memory, see README).
-const SIZES = [
-  { name: "720p", w: 1280, h: 720, dpr: 1, fast: true },
-  { name: "1080p", w: 1920, h: 1080, dpr: 1, fast: true },
-  { name: "1440p", w: 2560, h: 1440, dpr: 1 },
-  { name: "4k", w: 3840, h: 2160, dpr: 1, fast: true },
-  { name: "8k", w: 7680, h: 4320, dpr: 1 },
-  { name: "16k", w: 15360, h: 8640, dpr: 1, heavy: true },
-  { name: "ultrawide-3440", w: 3440, h: 1440, dpr: 1, fast: true },
-  { name: "ultrawide-5120", w: 5120, h: 1440, dpr: 1 },
-  { name: "portrait-1080", w: 1080, h: 1920, dpr: 1, fast: true },
-  { name: "portrait-4k", w: 2160, h: 3840, dpr: 1 },
-  { name: "4k-dpr2", w: 1920, h: 1080, dpr: 2, fast: true },
-  { name: "1080p-dpr1.5", w: 1280, h: 720, dpr: 1.5, fast: true },
-  { name: "1080p-dpr1.25", w: 1536, h: 864, dpr: 1.25 },
-];
+const FAST = new Set(["720p", "1080p", "4k", "ultrawide-3440", "portrait-1080", "4k-dpr2", "1080p-dpr1.5"]);
+const SIZES = require(path.join(ROOT, "web/settings/screens.js")).map(s =>
+  ({ name: s.name, w: s.w, h: s.h, dpr: s.dpr, fast: FAST.has(s.name), heavy: s.name === "16k" }));
 const STYLES = ["pipes", "rail"];
 
 // Text must be at least this fraction of the screen's short side (its height on a

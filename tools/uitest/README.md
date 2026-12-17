@@ -6,7 +6,8 @@ Checks that run the real pages in headless Chromium. Neither is part of
 | Script | What | How it runs |
 |---|---|---|
 | [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-16k` CI jobs |
-| [`updates.js`](updates.js) | the settings page's agent update parts | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
+| [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
+| [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
 
 ## Setup (once)
 
@@ -20,6 +21,10 @@ Any other Chromium or Chrome works too: pass `CHROME=/path/to/chrome` (or
 installs the system libraries it needs.
 
 ## TV page at many screen sizes
+
+The sizes are the list in [`web/settings/screens.js`](../../web/settings/screens.js),
+which the settings page's previews offer too (all but 16K); this script adds which
+are `fast` and that 16K is heavy.
 
 ```
 make tv-sizes                  # every size but 16K, both styles (about 4 minutes)
@@ -81,3 +86,22 @@ listed gap that no longer happens prints a note, so the list can be trimmed.
 **Cost.** Each size takes 10 to 60 s (8K about 60 s) and the browser stays
 under about 750 MB. 16K (15360×8640) takes about 2 minutes and 1.1 GB, which is
 why it is its own CI job, run only on pushes to `main`.
+
+## Settings page previews at each screen
+
+```
+make settings-preview                 # every screen the previews offer (about 20 seconds)
+make settings-preview SIZES=fast      # 1080p, 1080p at 125%, 4K, 3440x1440, portrait 1080
+make settings-preview SIZES=4k,8k     # by name (web/settings/screens.js)
+```
+
+It starts the server with an admin password and a throw-away data directory
+(port 18371), signs in to the settings page, opens the merge animation preview
+on Display → Animations and picks each screen in turn. For each it checks that
+the framed TV page has the screen's CSS size and device pixel ratio, that the
+frame is shrunk to fit inside the preview with the screen's shape, and then opens
+the same TV address (without `dpr=`) in a real browser window of that size and
+ratio: the canvas size, the zoom and the canvas's CSS size must be exactly the
+same in both. So the preview runs the TV's own zoom and `fitCanvas` for that
+screen. It also checks that a TV page opened on its own ignores `?dpr=`, and that
+the settings page logs no errors. `--shot <png>` saves the preview at 3440×1440.

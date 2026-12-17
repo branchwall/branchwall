@@ -174,13 +174,19 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 // getMe serves GET /admin/api/me: the signed-in Identity, or {} when the
 // Auth does not say.
 func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
+	// Identity's fields at the top level (none when it is unknown), and the
+	// embedder's header links.
+	var reply struct {
+		*Identity
+		Links []SettingsLink `json:"links,omitempty"`
+	}
 	if idf, ok := s.auth.(Identifier); ok {
 		if id, ok := idf.Identity(r); ok {
-			writeJSON(w, http.StatusOK, id)
-			return
+			reply.Identity = &id
 		}
 	}
-	writeJSON(w, http.StatusOK, struct{}{})
+	reply.Links = s.settingsLinksFor(r)
+	writeJSON(w, http.StatusOK, reply)
 }
 
 // decodeStrict reads a JSON body of at most adminMaxBody bytes into v,
