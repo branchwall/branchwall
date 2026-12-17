@@ -12,7 +12,8 @@
 // or: make tv-sizes [SIZES=...] [CHROME=...]
 //
 // It starts its own server (--state-file web/tv/sample-state.json, a throw-away
-// data directory) and stops it at the end. Exit status 1 if any check fails.
+// data directory, the example lines pack in its packs folder) and stops it at the end.
+// Exit status 1 if any check fails.
 
 const { chromium } = require("playwright-core");
 const { spawn, execFileSync } = require("child_process");
@@ -38,7 +39,13 @@ if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <bran
 const FAST = new Set(["720p", "1080p", "4k", "ultrawide-3440", "portrait-1080", "4k-dpr2", "1080p-dpr1.5"]);
 const SIZES = require(path.join(ROOT, "web/settings/screens.js")).map(s =>
   ({ name: s.name, w: s.w, h: s.h, dpr: s.dpr, fast: FAST.has(s.name), heavy: s.name === "16k" }));
-const STYLES = ["pipes", "rail"];
+// The scene engine (web/tv/engine.js) in each direction, with the example lines pack
+// (examples/packs/lines-example, copied into the server's packs folder). Up and down
+// always use pages, so they have no scroll scenario.
+const ENGINE = ["right", "up", "down", "left"].map(d => "lines-" + d);
+const STYLES = ["pipes", "rail", ...ENGINE];
+const LINES_PACK = "lines-example";
+const isEngine = style => ENGINE.includes(style);
 
 // Text must be at least this fraction of the screen's short side (its height on a
 // landscape TV). The page's design target is the 9-pixel font on a canvas at most
@@ -90,6 +97,9 @@ function manyState() {
   return s;
 }
 const MANY = manyState();
+// A state with the example lines pack in its packs list (state-file mode lists none).
+const withPack = st => Object.assign({}, st, { packs: [{ id: LINES_PACK, name: "Lines example", hash: "test", scene: ["lines"], directions: ["right", "up", "down", "left"] }] });
+const SAMPLE_P = withPack(sample), MANY_P = withPack(MANY);
 
 // ---------------------------------------------------------------- page instrumentation
 // Runs in the page before its scripts. Records, per canvas, where text is drawn
@@ -146,6 +156,7 @@ function instrument() {
     set(t, k, make) {
       t[k] = function () {
         const r = make.apply(this, arguments), set = r.setScene, render = r.render;
+        r.lines = !!(window.BWScene && BWScene.lines()); // the scene engine: made with the pack's lines
         r.setScene = sc => { r.sc = sc; return set(sc); };
         r.render = function (ctx) { B.frames++; B.active = r; return render.apply(this, arguments); };
         return r;
@@ -208,6 +219,17 @@ function layoutChecks(v, size, fail, opts) {
   const W = v.cv[0], H = v.cv[1];
   const out = texts.filter(t => t.x < -0.01 || t.y < -0.01 || t.x + t.w > W + 0.01 || t.y + t.h > H + 0.01 || (!opts.scroll && t.clipped));
   if (out.length) fail("labels", `${out.length} labels outside the screen or cut: ${out.slice(0, 4).map(t => JSON.stringify(t.s) + "@" + Math.round(t.x) + "," + Math.round(t.y)).join(" ")}`);
+  // The scene engine: no two names, tags or notes in the lanes overlap (in any direction).
+  if (opts.overlap) {
+    const lane = texts.filter(t => t.y >= v.r.header && t.y + t.h <= (opts.scroll ? H : v.r.foot) && !t.clipped);
+    const hit = [];
+    for (let a = 0; a < lane.length && hit.length < 4; a++) for (let b = a + 1; b < lane.length; b++) {
+      const A = lane[a], Bx = lane[b];
+      const ox = Math.min(A.x + A.w, Bx.x + Bx.w) - Math.max(A.x, Bx.x), oy = Math.min(A.y + A.h, Bx.y + Bx.h) - Math.max(A.y, Bx.y);
+      if (ox > 1 && oy > 1) { hit.push(`${JSON.stringify(A.s)}@${Math.round(A.x)},${Math.round(A.y)} / ${JSON.stringify(Bx.s)}@${Math.round(Bx.x)},${Math.round(Bx.y)}`); break; }
+    }
+    if (hit.length) fail("overlap", `labels overlap: ${hit.join("; ")}`);
+  }
   // Header and ticker: text in the header band, and in the footer below the lanes.
   const foot = opts.scroll ? H - (v.r.H - v.r.foot) : v.r.foot;
   if (!texts.some(t => t.y + t.h <= v.r.header + 1)) fail("header", "no header text");
@@ -226,6 +248,7 @@ let srv = null, dataDir = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function startServer() {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "bw-tvres-"));
+  fs.cpSync(path.join(ROOT, "examples/packs", LINES_PACK), path.join(dataDir, "packs", LINES_PACK), { recursive: true });
   const env = Object.assign({}, process.env);
   for (const k of Object.keys(env)) if (k.startsWith("BRANCHWALL_")) delete env[k];
   srv = spawn(SERVER, ["--listen", `127.0.0.1:${PORT}`, "--data", dataDir, "--state-file", path.join(ROOT, "web/tv/sample-state.json"), "--update-check=false"], { env, stdio: ["ignore", "ignore", "pipe"] });
@@ -276,10 +299,12 @@ async function openTV(browser, size, query, opts) {
   return { ctx, page, errors };
 }
 const settle = async (page, clock) => {
-  // Wait until the scene is drawn: a renderer has a scene and has drawn at least once.
+  // Wait until the scene is drawn: a renderer has a scene and has drawn at least once
+  // (the scene engine: once the lines pack has loaded and the engine was made again).
   for (let i = 0; i < 200; i++) {
     if (clock) await page.clock.runFor(100); else await sleep(50);
-    const ok = await page.evaluate(() => !!(window.__bw && __bw.active && __bw.active.sc && __bw.frames > 1));
+    const ok = await page.evaluate(() => !!(window.__bw && __bw.active && __bw.active.sc && __bw.frames > 1 &&
+      (!/^lines/.test(new URLSearchParams(location.search).get("style") || "") || (BWScene.lines() && __bw.active.lines))));
     if (ok) return;
   }
   throw new Error("the TV page never drew a scene");
@@ -288,13 +313,17 @@ const settle = async (page, clock) => {
 // ---------------------------------------------------------------- scenarios
 // office: the server's own state (--state-file), frozen at t=3.3: every layout check.
 async function office(browser, size, style, fail, note) {
-  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&now=state&t=3.3`);
+  const eng = isEngine(style);
+  const { ctx, page, errors } = await openTV(browser, size, eng ? `style=${style}&scene=${LINES_PACK}&state=__state.json&now=state&t=3.3` : `style=${style}&now=state&t=3.3`, eng ? { state: SAMPLE_P } : {});
   try {
     await settle(page);
     await sleep(300);
     const v = await page.evaluate(() => __bw.inspect());
-    const r = layoutChecks(v, size, fail, {});
-    if (v.sc.pages !== 1 || v.sc.lanes.length !== sample.repos.length) fail("pages", `sample state: ${v.sc.lanes.length} of ${v.sc.repoCount} lanes on page 1 of ${v.sc.pages}`);
+    const r = layoutChecks(v, size, fail, { overlap: eng });
+    // (Columns, up and down, are at least 200 scene px wide: a portrait screen holds two
+    // a page, so the sample's four repos take two pages there.)
+    const cols = (style === "lines-up" || style === "lines-down") && v.r.portrait;
+    if (cols ? v.sc.lanes.length !== 2 || v.sc.pages !== 2 : v.sc.pages !== 1 || v.sc.lanes.length !== sample.repos.length) fail("pages", `sample state: ${v.sc.lanes.length} of ${v.sc.repoCount} lanes on page 1 of ${v.sc.pages}`);
     // The browser really paints at this size: a strip of the header is not all one colour.
     const R = v.rect, h = Math.max(4, Math.floor(R.h * 0.04));
     const png = await page.screenshot({ clip: { x: Math.max(0, Math.floor(R.x)), y: Math.max(0, Math.floor(R.y)), width: Math.min(400, Math.floor(R.w)), height: h }, scale: "css" });
@@ -318,7 +347,8 @@ async function office(browser, size, style, fail, note) {
 // repo appears exactly once, and every page passes the layout checks.
 async function pages(browser, size, style, fail, note) {
   const at = Date.parse(MANY.generated_at);
-  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&state=__state.json&now=state&t=3.3`, { state: MANY, clock: at });
+  const eng = isEngine(style);
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}${eng ? "&scene=" + LINES_PACK : ""}&state=__state.json&now=state&t=3.3`, { state: eng ? MANY_P : MANY, clock: at });
   try {
     await settle(page, true);
     const first = await page.evaluate(() => __bw.inspect());
@@ -326,7 +356,7 @@ async function pages(browser, size, style, fail, note) {
     if (first.sc.repoCount !== MANY.repos.length) fail("pages", `repoCount ${first.sc.repoCount}`);
     for (let p = 0; p < n; p++) {
       const v = p === 0 ? first : await page.evaluate(() => __bw.inspect());
-      layoutChecks(v, size, (k, m) => fail(k, `page ${v.sc.page + 1}/${n}: ${m}`), {});
+      layoutChecks(v, size, (k, m) => fail(k, `page ${v.sc.page + 1}/${n}: ${m}`), { overlap: eng });
       seen.push(...v.sc.lanes);
       await page.clock.runFor(20000);
       await page.clock.runFor(200);
@@ -345,11 +375,12 @@ async function pages(browser, size, style, fail, note) {
 // automatic scroll pans from the top to the bottom, so every lane comes into view.
 async function scroll(browser, size, style, fail, note) {
   const at = Date.parse(MANY.generated_at);
-  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&layout=scroll&state=__state.json&now=state`, { state: MANY, clock: at });
+  const eng = isEngine(style);
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}${eng ? "&scene=" + LINES_PACK : ""}&layout=scroll&state=__state.json&now=state`, { state: eng ? MANY_P : MANY, clock: at });
   try {
     await settle(page, true);
     const v = await page.evaluate(() => __bw.inspect());
-    layoutChecks(v, size, fail, { scroll: true });
+    layoutChecks(v, size, fail, { scroll: true, overlap: eng });
     if (!v.composite) fail("scroll", "not drawn as a scrolling column");
     if (v.sc.lanes.length !== MANY.repos.length) fail("scroll", `${v.sc.lanes.length} of ${MANY.repos.length} lanes in the column`);
     const hdr = v.r.header, fh = v.r.H - v.r.foot, win = v.cv[1] - hdr - fh, travel = Math.max(0, v.r.foot - hdr - win);
@@ -382,6 +413,7 @@ async function scroll(browser, size, style, fail, note) {
       let peak = 0;
       console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)`);
       for (const style of STYLES) for (const [name, fn] of [["office", office], ["pages", pages], ["scroll", scroll]]) {
+        if (name === "scroll" && (style === "lines-up" || style === "lines-down")) continue; // always pages
         const msgs = [], notes = [];
         const fail = (check, msg) => msgs.push({ check, msg });
         try { await fn(browser, size, style, fail, s => notes.push(s)); }
@@ -405,6 +437,6 @@ async function scroll(browser, size, style, fail, note) {
     await stopServer();
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
-  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x 3 scenarios in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
+  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x 3 scenarios (up and down: 2) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
   process.exit(failed ? 1 : 0);
 })().catch(async e => { console.error(e); await stopServer(); process.exit(1); });
