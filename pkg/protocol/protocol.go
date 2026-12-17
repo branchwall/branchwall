@@ -478,6 +478,10 @@ type Display struct {
 	// read as a comparison between people; "none" neither. The state chips
 	// (working, waiting, ...) show either way.
 	HeaderPeople string `json:"header_people,omitempty"`
+	// Markers is which project markers the TV draws (milestones, labels,
+	// releases, review states and so on; markers.go) and how. nil means
+	// every kind the server allows, with the defaults.
+	Markers *MarkerDisplay `json:"markers,omitempty"`
 }
 
 // DefaultOfflineAfter, MinOfflineAfter and MaxOfflineAfter bound
@@ -580,16 +584,19 @@ type TickerEvent struct {
 // one from agent updates (trunk "main", one branch per live session).
 
 type RepoGit struct {
-	ID       string    `json:"id"`    // "github.com/<owner>/<name>", lowercase
-	Name     string    `json:"name"`  // "<name>"
-	Trunk    string    `json:"trunk"` // default branch, e.g. "main"
-	TrunkCI  CI        `json:"trunk_ci"`
-	Develop  *Develop  `json:"develop,omitempty"` // present if the repo has a develop branch
-	Commits  []Commit  `json:"commits"`           // recent trunk commits, oldest first, at most 60
-	Branches []Branch  `json:"branches"`          // open branches plus branches merged in the last 7 days
-	Tags     []Tag     `json:"tags"`              // tags pointing at commits in Commits
-	Release  *Release  `json:"release,omitempty"` // most recent release, if in the last 24 h (the train)
-	Updated  time.Time `json:"updated"`
+	ID       string   `json:"id"`    // "github.com/<owner>/<name>", lowercase
+	Name     string   `json:"name"`  // "<name>"
+	Trunk    string   `json:"trunk"` // default branch, e.g. "main"
+	TrunkCI  CI       `json:"trunk_ci"`
+	Develop  *Develop `json:"develop,omitempty"` // present if the repo has a develop branch
+	Commits  []Commit `json:"commits"`           // recent trunk commits, oldest first, at most 60
+	Branches []Branch `json:"branches"`          // open branches plus branches merged in the last 7 days
+	Tags     []Tag    `json:"tags"`              // tags pointing at commits in Commits
+	Release  *Release `json:"release,omitempty"` // most recent release, if in the last 24 h (the train)
+	// Milestones are the milestones the open PRs in Branches belong to
+	// (PR.Milestone), soonest due first; left out when none.
+	Milestones []Milestone `json:"milestones,omitempty"`
+	Updated    time.Time   `json:"updated"`
 }
 
 type Develop struct {
@@ -621,6 +628,31 @@ type Branch struct {
 type PR struct {
 	Number int  `json:"number"`
 	Draft  bool `json:"draft"`
+	// The fields below are for the TV's markers (markers.go); all are left
+	// out when empty, and only open PRs carry them.
+	//
+	// Labels are the PR's labels, in GitHub's order; the server keeps the
+	// ones Display.Markers lets through.
+	Labels []Label `json:"labels,omitempty"`
+	// Milestone is the number of the PR's milestone in
+	// RepoGit.Milestones, 0 for none.
+	Milestone int `json:"milestone,omitempty"`
+	// Review is where the PR's review stands; "" when unknown.
+	Review Review `json:"review,omitempty"`
+	// Conflict: GitHub says the PR cannot be merged as it is (merge
+	// conflicts with its base).
+	Conflict bool `json:"conflict,omitempty"`
+	// Blocked: the PR has a label the display calls blocking
+	// (MarkerDisplay.BlockedLabels). Set by the server.
+	Blocked bool `json:"blocked,omitempty"`
+	// Opened is when the PR was opened; Updated when anything on it last
+	// changed (a push, a comment, a label).
+	Opened  time.Time `json:"opened,omitzero"`
+	Updated time.Time `json:"updated,omitzero"`
+	// WaitingSince is when the PR started waiting for its next review: the
+	// newest of its opening, its last review and its head commit. Zero
+	// when it is a draft or already approved.
+	WaitingSince time.Time `json:"waiting_since,omitzero"`
 }
 
 type Merged struct {
@@ -633,6 +665,10 @@ type Tag struct {
 	Name string    `json:"name"`
 	SHA  string    `json:"sha"`
 	At   time.Time `json:"at"`
+	// Release: a published GitHub release is made from this tag;
+	// Prerelease: that release is marked as a pre-release.
+	Release    bool `json:"release,omitempty"`
+	Prerelease bool `json:"prerelease,omitempty"`
 }
 
 type Release struct {

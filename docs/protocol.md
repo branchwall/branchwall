@@ -139,6 +139,28 @@ The policy (`protocol.AgentUpdatePolicy`) is workspace-wide: `mode` is `auto` (t
 - CI values are `""`, `pending`, `pass` and `fail`.
 - The privacy settings (below) are already applied: what they hide is not in the state at all.
 
+### Markers
+
+Facts the GitHub source already reads with its read-only permissions, for the TV to draw as markers (milestone signposts, release stations, label badges, review and status signs). Every field is new in protocol 1 and left out when empty, so `v` stays 1: an older TV ignores them, and a newer TV with an older server draws no markers.
+
+- `repos[].git.milestones`: up to 10 open milestones of the repo's open PRs, soonest due first, then undated ones by number: `{"number":12,"title":"Spring launch","due":"2026-12-14T08:00:00Z","open":7,"closed":12,"state":"open"}`. `open` and `closed` count the milestone's issues and PRs together (GitHub's numbers). `due` is left out when it has none.
+- `tags[].release` (left out when false): the tag has a published, non-draft GitHub release among the newest 10. `tags[].prerelease`: that release is a pre-release.
+- `branches[].pr` gains:
+  - `labels`: `[{"name":"priority: high","color":"#d93f0b"}]`, in GitHub's order, after the board's label filter (below).
+  - `milestone`: the number of its milestone in `milestones` (0: none).
+  - `review`: `requested` (a reviewer or team is asked and none has decided), `approved`, `changes` (changes requested), or left out for none. The latest decision of each reviewer counts (a dismissed review clears it; comments don't count); a reviewer asked again counts as not decided yet; any `changes` wins over approvals.
+  - `conflict` (left out when false): GitHub says the PR cannot merge cleanly (`mergeable_state` `dirty`).
+  - `blocked` (left out when false): the PR has one of the board's blocking labels. Set by the server, so it works even when labels are not shown.
+  - `opened`, `updated`: when the PR was opened and last updated. `waiting_since`: when the PR started waiting for review (the newest of: opened, the last review, the head commit), left out for drafts and approved PRs.
+  - Review, conflict and `waiting_since` cost two calls per PR, so the source fetches them only for the 30 most recently updated open PRs of a repo; the others have just labels, milestone, draft and the times.
+- `display.markers` (left out when all defaults), set on the settings page's Display → Markers: `{"off":["stale"],"labels":["priority:*"],"hide_labels":["dependencies"],"max_labels":2,"blocked_labels":["blocked"],"milestone":"next","stale_days":14,"wip_limit":5}`.
+  - `off`: marker kinds not to draw: `milestone`, `release`, `labels`, `review`, `draft`, `conflict`, `blocked`, `stale`, `wip`. The server also adds the kinds it does not offer (`server.Limits.Markers`) and leaves their facts out of the state.
+  - `labels` (show only these; empty: all) and `hide_labels` (never these; wins over `labels`): up to 20 patterns each, `*` any text, `?` one character, case ignored. `max_labels`: badges per branch, 1–4 (0: 2). The server applies these to `pr.labels` before sending them.
+  - `blocked_labels`: patterns that make a PR `blocked` (empty: `blocked`, `on hold`, `on-hold`, `do not merge`, `do-not-merge`, `dnm`).
+  - `milestone`: which milestone a lane's signpost shows: empty for the current one (the soonest due, overdue included), `next` for the one after it.
+  - `stale_days`: a pushed branch with no session that has not moved (no push, no PR update) for this many days is stale, 1–365 (0: 14). `wip_limit`: a lane with more open PRs than this shows a WIP sign, 1–99 (0: none).
+- Pull request reviews, milestones and labels change without a push. With webhooks, the `pull_request_review`, `milestone` and `label` events (and `pull_request` `labeled`, `milestoned`, `review_requested` and the like) resync the repo; without them the next poll picks them up.
+
 ### Privacy
 
 The server applies the workspace's privacy settings (`server.Privacy`, set on the settings page's Privacy tab, `GET/PUT /admin/api/privacy`) while it builds every `State`, so the state, the stream and the ticker all get the same result. The settings page keeps showing real names. With no settings saved, or a store without `PrivacyStore`, nothing changes.
@@ -148,7 +170,7 @@ The server applies the workspace's privacy settings (`server.Privacy`, set on th
   - Every anonymous person's sessions use the one key `anon` (`protocol.AnonPerson`): `{"name":"a worker","color":"#9aa3b8","anon":true}`. Their own worker designs (person or token) are ignored in favour of `display.workers`, so neither colour nor design tells them apart. The TV draws `anon` workers without a name tag (branch, odd-jobs yard and header). Ticker lines say "A worker's session …".
 - **Hidden person** (`people.<id>.hidden`): not in `people`, no sessions, no ticker lines; lines about them are not even kept. Their agent's events are still accepted (the Status page counts their sessions).
 - **Hidden repo** (`hidden_repos`): no lane, its sessions left out, its ticker lines dropped, and odd jobs whose folder has the repo's name left out (with their ticker lines). It stays on the agents' repo list, so agents report it as a repo rather than a folder name, but it is not fetched from GitHub.
-- **Hidden branch names** (`hidden_branches`, up to 50 patterns): `*` matches any run of characters including `/`, `?` one character, case is ignored (`server.MatchBranchPattern`). A matching branch name becomes `private branch <4 hex>` everywhere it occurs: `branches[].name` and `.base`, `develop.name`, `commits[].branch`, `sessions[].branch` (odd jobs too) and the words of the ticker. The code is an HMAC of repo and name, the same for the same branch while the server runs, so sessions, merges and bases still line up; the space in it means it can never be a real branch. A hidden branch also loses `pr.number` (0), `fork_sha` and `merged.sha`; the TV then forks it from the trunk tip and finds a merge by the `commits[]` entry with its stand-in name. A repo's trunk is never hidden.
+- **Hidden branch names** (`hidden_branches`, up to 50 patterns): `*` matches any run of characters including `/`, `?` one character, case is ignored (`server.MatchBranchPattern`). A matching branch name becomes `private branch <4 hex>` everywhere it occurs: `branches[].name` and `.base`, `develop.name`, `commits[].branch`, `sessions[].branch` (odd jobs too) and the words of the ticker. The code is an HMAC of repo and name, the same for the same branch while the server runs, so sessions, merges and bases still line up; the space in it means it can never be a real branch. A hidden branch also loses `pr.number` (0), `pr.labels`, `pr.milestone`, `fork_sha` and `merged.sha`; the TV then forks it from the trunk tip and finds a merge by the `commits[]` entry with its stand-in name. A repo's trunk is never hidden.
 - `TickerEvent.person` is the id of the person a line is about. The server records it (the SQLite store keeps it) to apply that person's setting later, and never sends it to a TV. Lines without it (from a store that does not keep it) are matched by "<name>'s session" at the start.
 
 `State` example: `web/tv/sample-state.json` (written with the TV page). The server's `--state-file` mode serves that file as is, reloading it when it changes.

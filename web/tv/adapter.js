@@ -93,6 +93,7 @@ const Adapter = (() => {
   // A scene that puts names beside its lines instead of along them (lines.js, the up and
   // down directions) gives fixed extents: SIDE = { label, tag } in slots along the line.
   let SIDE = null;
+  let MK = null; // display.markers (BWMarkers.settings), set per build
   function tagSlots(b) {
     if (b.merged) return 0;
     if (SIDE) return b.state === "asleep" || b.state === "idle" ? SIDE.tag2 : SIDE.tag;
@@ -104,6 +105,8 @@ const Adapter = (() => {
     else if (b.state === "idle") w2 = 22 + textW("your turn " + b.since);
     return Math.max(w1, w2) / SEGPX;
   }
+  // An open branch's markers (markers.js) are not counted: they are drawn after its name
+  // only in the room left before its tip, so they never change the layout.
   function labelSlots(b) {
     if (SIDE) return SIDE.label;
     if (LABEL_END && !b.merged) return 7 / SEGPX;
@@ -296,6 +299,8 @@ const Adapter = (() => {
     const lane = {
       id: str(repo.id), name, nick, trunk, commits: trunkEnd, tags: [], branches: [],
       mainCI: CI_MAP[repo.trunk_ci] || null, live: sessions.length,
+      // Lane markers (markers.js): { milestone, wip }, each null when there is none.
+      markers: MK ? BWMarkers.laneMarks(repo, { now, set: MK }) : { milestone: null, wip: null },
     };
 
     let devFrom = 0, devTo = 0, t0 = now - 14 * 864e5;
@@ -339,7 +344,9 @@ const Adapter = (() => {
       const at = slot(x.i), label = fitText(str(x.t.name), 60);
       if (lane.tags.some(k => Math.abs(k.at - at) < pxSlots(textW(label) + 14))) continue;
       if (lane.tags.length >= 3) break;
-      lane.tags.push({ at, label });
+      // A tag with a published release (markers: "release") is drawn as a station or gauge.
+      const release = !!(MK && MK.on("release") && x.t.release);
+      lane.tags.push({ at, label, release, pre: release && !!x.t.prerelease });
     }
     lane.tags.reverse();
     const rel = repo.release;
@@ -392,6 +399,8 @@ const Adapter = (() => {
       // Work only on someone's computer: a branch GitHub does not have (local), and how many of
       // the newest commits its sessions' agents have not pushed (unpushed; the most any saw).
       const out = { name: str(b.name), label, merged: false, parent, ci: ciOf(b), local: b.pushed === false, unpushed: Math.max(0, ...ss.map(s => s.unpushed || 0)) };
+      // Branch markers (markers.js): review state, labels, ... after the name.
+      if (MK) out.marks = BWMarkers.branchMarks(b, { now, set: MK, session: ss.length > 0 });
       if (ss.length) {
         const s = ss[0];
         Object.assign(out, { sid: s.id, who: s.who, anon: s.anon, color: s.color, state: s.state, agent: s.agent, worker: s.worker, os: s.os, remote: s.remote, helpers: s.helpers, since: s.since });
@@ -476,6 +485,7 @@ const Adapter = (() => {
     VUNIT = ROWGAP * (TIGHT ? 3 / 66 : 5 / 100); // one row_gap step, in lanes (pipes.js, rail.js: VSTEP / LANE_H)
     SLOT_MAX = Math.max(MIN_SLOTS, Math.floor(num(opts.slots)) || SLOTS);
     LABEL_END = !!(state && state.display && state.display.branch_label === "end");
+    MK = typeof BWMarkers !== "undefined" ? BWMarkers.settings(state && state.display) : null;
     TRUNK_MAX = SLOT_MAX + 1; DEV_TO_MAX = SLOT_MAX - 1; WIDE = SLOT_MAX / SLOTS;
     // opts.pageUnitsMin: a scene whose lanes stand side by side (lines.js, up and down) may hold fewer than 4.
     const minUnits = num(opts.pageUnitsMin) > 0 ? num(opts.pageUnitsMin) : PAGE_UNITS;

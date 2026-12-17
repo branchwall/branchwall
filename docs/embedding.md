@@ -136,8 +136,11 @@ type Limits struct {
 	JoinGlobalPerMinute int     // 60: failed POST /api/v1/join for everyone together
 	MaxPacks            int     // 32 (packs.MaxPacks): only for the default DiskPacks
 	WebhookFailuresPerMinute int // 10: bad signatures on POST /github/webhook per client address, then 429
+	Markers             []protocol.MarkerKind // nil: every kind; the marker kinds this server offers (see below)
 }
 ```
+
+`Markers` lets a plan offer only some of the TV's markers ([protocol](protocol.md#markers)): `nil` (the default) offers them all, an empty non-nil slice none, otherwise the kinds listed (`protocol.MarkerMilestone`, `MarkerRelease`, `MarkerLabels`, `MarkerReview`, `MarkerDraft`, `MarkerConflict`, `MarkerBlocked`, `MarkerStale`, `MarkerWIP`; `protocol.MarkerKinds` lists them all). For a kind not offered the server leaves its facts out of every state (labels, milestones, review state, release flags…) and adds it to `display.markers.off`, whatever the workspace saved, so a TV cannot draw it. The settings page greys it out (`GET /admin/api/me` lists the offered kinds as `markers`, only when some are missing). The workspace's own choices are kept, so offering a kind again brings them back. `Server.SetMarkerKinds(kinds)` changes the set on a running `Server` (a plan change) and pushes a new state; `Server.MarkerKinds()` returns it. The GitHub source fetches the same facts whatever is offered: limiting markers saves no API calls.
 
 To give workspaces different limits, build `Options.Limits` from the workspace's own settings when you create its `Server`; a change takes effect with a new `Server` (close the old one). A `Store` can still refuse writes over a limit of its own and say why with a `UserError` (people, for example, have no server-side limit). `sqlitestore.Store` keeps 200 ticker events whatever `TickerKeep` is. A stream cap across all workspaces is still the embedder's: count in your own handler before calling the `Server`'s.
 

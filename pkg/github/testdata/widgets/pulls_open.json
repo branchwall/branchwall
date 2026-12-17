@@ -136,6 +136,20 @@
     "merged_at": null,
     "merge_commit_sha": "f000014000000000000000000000000000000000",
     "draft": false,
+    "labels": [
+      {"id": 7001, "node_id": "LA_1", "url": "https://api.github.com/repos/acme/widgets/labels/priority:%20high", "name": "priority: high", "color": "D93F0B", "default": false, "description": ""},
+      {"id": 7002, "node_id": "LA_2", "url": "https://api.github.com/repos/acme/widgets/labels/payments", "name": "payments", "color": "0e8a16", "default": false, "description": null}
+    ],
+    "milestone": {
+      "url": "https://api.github.com/repos/acme/widgets/milestones/3", "html_url": "https://github.com/acme/widgets/milestone/3",
+      "id": 9003, "node_id": "MI_3", "number": 3, "title": "v1.3", "description": "", "state": "open",
+      "open_issues": 4, "closed_issues": 6,
+      "created_at": "2026-11-20T09:00:00Z", "updated_at": "2026-12-09T16:05:00Z", "closed_at": null, "due_on": "2026-12-14T08:00:00Z"
+    },
+    "requested_reviewers": [
+      {"login": "Bob", "id": 1002, "type": "User"}
+    ],
+    "requested_teams": [],
     "head": {
       "label": "acme:feature/pay",
       "ref": "feature/pay",

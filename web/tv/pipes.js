@@ -302,8 +302,27 @@ function drawCollars(i, r, b) {
 
 function drawTag(i, t) {
   const top = laneTop(i), x = xAt(t.at) - 1, y = top + FLOOR_DY - 1;
+  if (t.release) { drawReleaseGauge(x, y, t); T(t.label, x + 9, top + FLOOR_DY + 1, t.pre ? "#a6efd6" : "#ffe39a"); return; }
   R(x, y, 1, 8, "#c9a64a"); R(x + 1, y, 6, 4, "#e8c15a"); R(x + 1, y, 6, 1, "#ffe39a"); R(x + 1, y + 3, 6, 1, "#a8862e");
   T(t.label, x + 9, top + FLOOR_DY + 1, "#e8c15a");
+}
+// Markers (markers.js): a tag with a published release is a brass pressure gauge on a
+// stand: a dial with its needle up (a pre-release: a teal dial, needle half way).
+function drawReleaseGauge(x, y, t) {
+  const rim = t.pre ? "#2f7262" : "#b38a2e", face = t.pre ? "#d4fff0" : "#fff4c8", ink = t.pre ? "#2f7262" : "#a8362f";
+  R(x, y + 4, 1, 4, "#8a6a3a"); R(x - 2, y + 7, 5, 1, "#5e4630");
+  circle(x + 3, y + 1, 3, rim); circle(x + 3, y + 1, 2, face);
+  if (t.pre) { px(x + 3, y + 1, ink); px(x + 4, y, ink); } else { px(x + 3, y + 1, ink); px(x + 3, y, ink); px(x + 3, y - 1, ink); }
+}
+// The lane's milestone (markers.js), a plate on the floor right of the tags, at the
+// trunk's far (future) end: pennant, title, progress, "6/10", due.
+function drawMilestoneSign(i, r) {
+  const m = r.markers && r.markers.milestone; if (!m) return;
+  const top = laneTop(i), right = W - 14;
+  let left = X0;
+  for (const t of r.tags || []) left = Math.max(left, xAt(t.at) - 1 + 9 + textW(t.label) + 6);
+  const f = BWMarkers.milestoneFit(m, right - left); if (!f) return;
+  BWMarkers.drawMilestone(m, f, right - f.w, top + FLOOR_DY - 2, { plate: "#161c30", edge: "#3a4670", ink: "#d6dceb", dim: "#8d97ad" }, 10);
 }
 
 function drawBranchLabelG(G, b, mergedWord) {
@@ -314,11 +333,21 @@ function drawBranchLabelG(G, b, mergedWord) {
     const suffix = b.mergingNow ? "✓ merged" : st === "squash" ? "✓ squashed" : st === "rebase" ? "✓ rebased" : (mergedWord ? "✓ merged" : "✓");
     T(suffix, x, y, b.mergingNow ? "#6ee07a" : "#4c8a5e"); return;
   }
-  if (SC && SC.labelEnd) { localChip(x, y, b); b._labelEnd = x; return; } // display.branch_label "end": the name is drawn right of the tip
-  // An open branch's label stops at its tip, where the worker and name tag stand.
+  // Markers (markers.js) follow the name and its chip; they stop short of the CI lamp.
+  const hasMarks = !!(b.marks && b.marks.length), marksTo = G.xt - (b.ci ? 12 : 0);
+  if (SC && SC.labelEnd) { // display.branch_label "end": the name is drawn right of the tip
+    const cw = localChip(x, y, b);
+    b._labelEnd = hasMarks ? BWMarkers.drawMarks(b.marks, cw ? x + cw : x - BWMarkers.GAP, y, marksTo) : x;
+    return;
+  }
+  // An open branch's label stops at its tip, where the worker and name tag stand. The name
+  // keeps at least 40 px; the state markers get the room after that before the rest of
+  // the name, and label badges what is left.
   const chipW = localText(b) ? textW(localText(b)) + 8 : 0;
-  x += T(fitText(name, Math.max(40, G.xt - x + 2 - chipW)), x, y, b.state === "none" ? "#9aa3b8" : "#e4e9f2");
+  const fit = hasMarks ? BWMarkers.fitBranch(b.marks, textW(name), 40, marksTo - x - chipW) : null;
+  x += T(fitText(name, fit ? fit.nameMax : Math.max(40, G.xt - x + 2 - chipW)), x, y, b.state === "none" ? "#9aa3b8" : "#e4e9f2");
   if (chipW) x += 3 + localChip(x + 3, y, b);
+  if (fit) x = BWMarkers.drawMarks(fit.marks, x, y, marksTo + 2);
   b._labelEnd = x;
 }
 
@@ -350,7 +379,16 @@ function drawRepoLabel(i, r) {
   const lw = PORT ? Math.max(60, Math.floor((W - 90) / (nick ? 2 : 1))) : 300; // portrait: the name and "n live" fit across
   x += T(fitText(nick || r.name, lw), x, top + 2, "#f4f7fb") + 6;
   if (nick) x += T(fitText(r.name, lw), x, top + 2, "#5f6a86") + 7;
-  T(r.live + " live" + (r.hidden ? ", " + r.hidden + " not shown" : ""), x, top + 2, "#7c87a3");
+  x += T(r.live + " live" + (r.hidden ? ", " + r.hidden + " not shown" : ""), x, top + 2, "#7c87a3");
+  // markers.js: more open PRs than display.markers.wip_limit. The top row's workers put
+  // their speech bubbles up on this line: the sign moves right past them, or is left out.
+  const wip = r.markers && r.markers.wip;
+  if (!wip) return;
+  const top2 = Math.max(0, ...r.branches.map(b => b.level)), w = BWMarkers.wipW(wip);
+  const busy = r.branches.filter(b => b.level === top2 && b.who && !b.merged && (b.state === "waiting" || b.state === "thinking")).map(b => [xAt(b.to) - 2, xAt(b.to) + 18]);
+  let wx = x + 8;
+  for (let moved = true; moved;) { moved = false; for (const [a, z] of busy) if (wx < z && wx + w > a) { wx = z + 4; moved = true; } }
+  if (wx + w <= W - 4) BWMarkers.drawWip(wip, wx, top + 2);
 }
 
 const YX = PORT ? 4 : W - 236, YW = W - YX - 4; // the odd-jobs yard, bottom right (portrait: full width, at the top of the footer)
@@ -478,6 +516,7 @@ function buildStatic() {
       if (r.develop) { collar(xAt(r.develop.from) + 3, laneTop(i) + MAIN_DY, STEEL); for (const rel of r.releases || []) collar(xAt(rel.at) - 3, laneTop(i) + MAIN_DY, BRASS); drawAheadSign(i, r); }
       r.branches.forEach(b => drawCollars(i, r, b));
       (r.tags || []).forEach(t => drawTag(i, t));
+      drawMilestoneSign(i, r);
       r.branches.forEach(b => {
         const G = geom(i, r, b);
         drawBranchLabelG(G, b, false);

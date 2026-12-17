@@ -26,6 +26,12 @@ const (
 	mergedWindow    = 7 * 24 * time.Hour
 	releaseWindow   = 24 * time.Hour
 	maxMergedPRs    = 40
+	// maxDetailPRs is how many open PRs (the most recently updated) get
+	// their reviews and mergeability read for the TV's markers: 2 calls
+	// each, both answered from the ETag cache (free) while nothing changed.
+	maxDetailPRs = 30
+	// maxMilestones bounds RepoGit.Milestones.
+	maxMilestones = 10
 	// maxMemoEntries bounds the memo's commits and compares (each); a
 	// merged PR's commit lists get a tenth of it. Least recently used
 	// entries go first, one at a time.
@@ -162,11 +168,49 @@ type ghPR struct {
 	Number         int        `json:"number"`
 	State          string     `json:"state"`
 	Draft          bool       `json:"draft"`
+	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	MergedAt       *time.Time `json:"merged_at"`
 	MergeCommitSHA string     `json:"merge_commit_sha"`
 	Head           ghRef      `json:"head"`
 	Base           ghRef      `json:"base"`
+	// For the markers (open PRs only).
+	Labels             []ghLabel    `json:"labels"`
+	Milestone          *ghMilestone `json:"milestone"`
+	RequestedReviewers []struct {
+		Login string `json:"login"`
+	} `json:"requested_reviewers"`
+	RequestedTeams []struct {
+		Slug string `json:"slug"`
+	} `json:"requested_teams"`
+}
+
+type ghLabel struct {
+	Name  string `json:"name"`
+	Color string `json:"color"` // "rrggbb", no '#'
+}
+
+type ghMilestone struct {
+	Number       int        `json:"number"`
+	Title        string     `json:"title"`
+	State        string     `json:"state"`
+	DueOn        *time.Time `json:"due_on"`
+	OpenIssues   int        `json:"open_issues"`
+	ClosedIssues int        `json:"closed_issues"`
+}
+
+// ghReview is one entry of GET /pulls/{n}/reviews.
+type ghReview struct {
+	User *struct {
+		Login string `json:"login"`
+	} `json:"user"`
+	State       string     `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING
+	SubmittedAt *time.Time `json:"submitted_at"`
+}
+
+// ghPRDetail is the part of GET /pulls/{n} the list does not have.
+type ghPRDetail struct {
+	MergeableState string `json:"mergeable_state"` // "dirty" = merge conflicts
 }
 
 type compareResult struct {
@@ -184,6 +228,7 @@ type ghTag struct {
 type ghRelease struct {
 	TagName     string     `json:"tag_name"`
 	Draft       bool       `json:"draft"`
+	Prerelease  bool       `json:"prerelease"`
 	PublishedAt *time.Time `json:"published_at"`
 }
 
@@ -328,6 +373,28 @@ func (r *repoSync) run() (protocol.RepoGit, map[string]string, error) {
 		}
 	}
 
+	// The most recently updated open PRs get their reviews and
+	// mergeability read (markers); the rest go without.
+	detail := map[int]bool{}
+	{
+		byUpdate := make([]*ghPR, 0, len(openByBranch))
+		for _, p := range openByBranch {
+			byUpdate = append(byUpdate, p)
+		}
+		sort.Slice(byUpdate, func(i, j int) bool {
+			if !byUpdate[i].UpdatedAt.Equal(byUpdate[j].UpdatedAt) {
+				return byUpdate[i].UpdatedAt.After(byUpdate[j].UpdatedAt)
+			}
+			return byUpdate[i].Number > byUpdate[j].Number
+		})
+		for i, p := range byUpdate {
+			if i >= maxDetailPRs {
+				break
+			}
+			detail[p.Number] = true
+		}
+	}
+
 	heads := map[string]string{trunk: trunkHead}
 	developHead := ""
 	for _, b := range branches {
@@ -382,7 +449,7 @@ func (r *repoSync) run() (protocol.RepoGit, map[string]string, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i], errs[i] = r.openBranch(j.b, j.pr, trunk, trunkHead, developHead)
+			results[i], errs[i] = r.openBranch(j.b, j.pr, trunk, trunkHead, developHead, j.pr != nil && detail[j.pr.Number])
 		}()
 	}
 	var dev *protocol.Develop
@@ -426,8 +493,12 @@ func (r *repoSync) run() (protocol.RepoGit, map[string]string, error) {
 		if b != nil {
 			git.Branches = append(git.Branches, *b)
 			heads[b.Name] = jobs[i].b.Commit.SHA
+			if p := jobs[i].pr; p != nil && p.Milestone != nil {
+				git.Milestones = addMilestone(git.Milestones, p.Milestone)
+			}
 		}
 	}
+	git.Milestones = sortMilestones(git.Milestones)
 
 	// Recently merged PRs: infer the method, mark trunk commits, and list
 	// the merged branch unless it is open again.
@@ -476,6 +547,18 @@ func (r *repoSync) run() (protocol.RepoGit, map[string]string, error) {
 			git.Tags = append(git.Tags, protocol.Tag{Name: t.Name, SHA: git.Commits[idx].SHA, At: git.Commits[idx].At})
 		}
 	}
+	// A tag with a published release is marked (the release marker).
+	allRels, err := getCached[[]ghRelease](r.ctx, r.s.c, r.inst, r.prefix+"/releases?per_page=10", r.tr)
+	if err != nil {
+		return protocol.RepoGit{}, nil, fmt.Errorf("releases: %w", err)
+	}
+	for i := range git.Tags {
+		for _, rel := range allRels {
+			if !rel.Draft && rel.PublishedAt != nil && rel.TagName == git.Tags[i].Name {
+				git.Tags[i].Release, git.Tags[i].Prerelease = true, rel.Prerelease
+			}
+		}
+	}
 	sort.Slice(git.Tags, func(i, j int) bool {
 		if !git.Tags[i].At.Equal(git.Tags[j].At) {
 			return git.Tags[i].At.Before(git.Tags[j].At)
@@ -483,11 +566,7 @@ func (r *repoSync) run() (protocol.RepoGit, map[string]string, error) {
 		return git.Tags[i].Name < git.Tags[j].Name
 	})
 
-	rels, err := getCached[[]ghRelease](r.ctx, r.s.c, r.inst, r.prefix+"/releases?per_page=10", r.tr)
-	if err != nil {
-		return protocol.RepoGit{}, nil, fmt.Errorf("releases: %w", err)
-	}
-	for _, rel := range rels {
+	for _, rel := range allRels {
 		if rel.Draft || rel.PublishedAt == nil || r.now.Sub(*rel.PublishedAt) > releaseWindow {
 			continue
 		}
@@ -527,7 +606,8 @@ func equalFold(a, b string) bool {
 }
 
 // openBranch builds one open branch, or nil if it is stale and skipped.
-func (r *repoSync) openBranch(b ghBranch, pr *ghPR, trunk, trunkHead, developHead string) (*protocol.Branch, error) {
+// detail: also read the PR's reviews and mergeability (markers).
+func (r *repoSync) openBranch(b ghBranch, pr *ghPR, trunk, trunkHead, developHead string, detail bool) (*protocol.Branch, error) {
 	head, err := r.commit(b.Commit.SHA)
 	if err != nil {
 		return nil, err
@@ -563,7 +643,10 @@ func (r *repoSync) openBranch(b ghBranch, pr *ghPR, trunk, trunkHead, developHea
 		Ahead: cmp.Ahead, Behind: cmp.Behind, CI: ci, Pushed: true, LastAt: head.CommitterDate,
 	}
 	if pr != nil {
-		out.PR = &protocol.PR{Number: pr.Number, Draft: pr.Draft}
+		out.PR, err = r.openPR(pr, head.CommitterDate, detail)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

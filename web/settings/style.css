@@ -466,3 +466,6 @@ input[type=range]#zoom:disabled { opacity: .45; }
 /* Status: security warnings */
 .security-warnings { list-style: none; padding: 0; margin: .5rem 0 0; }
 .security-warnings li { margin: .4rem 0; }
+
+/* Display → Markers: a kind this server does not offer (GET me markers). */
+.switch.unavailable { opacity: .45; cursor: not-allowed; }

@@ -260,14 +260,15 @@ func TestResyncRebuildsAfterRebuildEveryAndTrunkChange(t *testing.T) {
 // to these types, compare it there and update the counts here.
 func TestSameRepoGitCoversFields(t *testing.T) {
 	for typ, n := range map[reflect.Type]int{
-		reflect.TypeFor[protocol.RepoGit](): 10,
-		reflect.TypeFor[protocol.Branch]():  10,
-		reflect.TypeFor[protocol.Commit]():  4,
-		reflect.TypeFor[protocol.Tag]():     3,
-		reflect.TypeFor[protocol.Develop](): 3,
-		reflect.TypeFor[protocol.Release](): 2,
-		reflect.TypeFor[protocol.PR]():      2,
-		reflect.TypeFor[protocol.Merged]():  3,
+		reflect.TypeFor[protocol.RepoGit]():   11,
+		reflect.TypeFor[protocol.Branch]():    10,
+		reflect.TypeFor[protocol.Commit]():    4,
+		reflect.TypeFor[protocol.Tag]():       5,
+		reflect.TypeFor[protocol.Develop]():   3,
+		reflect.TypeFor[protocol.Release]():   2,
+		reflect.TypeFor[protocol.PR]():        10, // protocol.SamePR
+		reflect.TypeFor[protocol.Milestone](): 6,
+		reflect.TypeFor[protocol.Merged]():    3,
 	} {
 		if typ.NumField() != n {
 			t.Errorf("%s has %d fields, sameRepoGit knows %d", typ, typ.NumField(), n)
@@ -293,8 +294,29 @@ func TestSameRepoGitCoversFields(t *testing.T) {
 			}
 			t.Fatal("no PR in fixture")
 		},
-		"merged sha": func(g *protocol.RepoGit) { g.Branches[0].Merged.SHA = "fffffff" },
-		"release":    func(g *protocol.RepoGit) { g.Release = &protocol.Release{Tag: "v9"} },
+		"merged sha":    func(g *protocol.RepoGit) { g.Branches[0].Merged.SHA = "fffffff" },
+		"release":       func(g *protocol.RepoGit) { g.Release = &protocol.Release{Tag: "v9"} },
+		"tag release":   func(g *protocol.RepoGit) { g.Tags[0].Prerelease = true },
+		"milestone":     func(g *protocol.RepoGit) { g.Milestones[0].Closed++ },
+		"no milestones": func(g *protocol.RepoGit) { g.Milestones = nil },
+		"pr label": func(g *protocol.RepoGit) {
+			for i := range g.Branches {
+				if p := g.Branches[i].PR; p != nil && len(p.Labels) > 0 {
+					p.Labels[0].Color = "#000000"
+					return
+				}
+			}
+			t.Fatal("no labelled PR in fixture")
+		},
+		"pr review": func(g *protocol.RepoGit) {
+			for i := range g.Branches {
+				if p := g.Branches[i].PR; p != nil && p.Review != "" {
+					p.Review = protocol.ReviewChanges
+					return
+				}
+			}
+			t.Fatal("no reviewed PR in fixture")
+		},
 	}
 	for name, m := range muts {
 		g := copyRepoGit(base)

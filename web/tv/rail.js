@@ -214,15 +214,46 @@ function drawRepoTitle(i, r) {
   T2(fitText(nick || r.name, 110), 8, top + 4, "#f4f7fb");
   let x = 8;
   if (nick) x += T(fitText(r.name, 180), x, top + 25, "#7b86a2") + 8;
-  T(r.live + " live" + (r.hidden ? ", " + r.hidden + " not shown" : ""), x, top + 25, "#8d97ad");
+  x += T(r.live + " live" + (r.hidden ? ", " + r.hidden + " not shown" : ""), x, top + 25, "#8d97ad");
+  const wip = r.markers && r.markers.wip; // markers.js: more open PRs than display.markers.wip_limit
+  // Only where it stays clear of the rows above the first (their curves and labels).
+  if (wip) {
+    const clear = Math.min(W - 4, ...r.branches.filter(b => b.level >= 2).map(b => { const G = geom(i, r, b); return G.xh - 4; }));
+    if (x + 8 + BWMarkers.wipW(wip) <= clear) BWMarkers.drawWip(wip, x + 8, top + 25);
+  }
 }
 
-function stationGeom(i, tg) { const label = "⚑ " + tg.label, pw = textW(label) + 12, x2 = xAt(tg.at) + 8; return { label, x1: x2 - pw, x2, pw, y: laneTop(i) + 89 }; }
+function stationGeom(i, tg) { const label = tg.release ? tg.label : "⚑ " + tg.label, pw = textW(label) + 12 + (tg.release ? 9 : 0), x2 = xAt(tg.at) + 8; return { label, x1: x2 - pw, x2, pw, y: laneTop(i) + 89 }; }
 function drawStation(i, tg) {
   const s = stationGeom(i, tg);
+  if (tg.release) { drawReleaseStation(s, tg); return; }
   R(s.x1, s.y, s.pw, 11, "#8f897c"); R(s.x1, s.y, s.pw, 1, BRASS); R(s.x1, s.y + 1, s.pw, 1, "#b9b2a3"); R(s.x1, s.y + 10, s.pw, 1, "#5f5a50");
   R(s.x1, s.y, 1, 11, "#6f695d"); R(s.x2 - 1, s.y, 1, 11, "#6f695d");
   T(s.label, s.x1 + 6, s.y + 2, "#2a2010");
+}
+// Markers (markers.js): a tag with a published release gets a proper station: the
+// platform in cream with a red canopy edge and a little station lamp (pre-release: a
+// teal canopy and a dark lamp).
+function drawReleaseStation(s, tg) {
+  const canopy = tg.pre ? "#2f7262" : "#b8322a", hi = tg.pre ? "#5fbfa2" : "#e0675c";
+  R(s.x1, s.y, s.pw, 11, "#d8cfb8"); R(s.x1, s.y + 10, s.pw, 1, "#7a6f58");
+  R(s.x1, s.y, 1, 11, "#8f8470"); R(s.x2 - 1, s.y, 1, 11, "#8f8470");
+  for (let x = s.x1; x < s.x2; x += 4) { R(x, s.y, 2, 2, canopy); R(x + 2, s.y, 2, 2, hi); }
+  const lx = s.x1 + 5;
+  R(lx, s.y + 3, 1, 7, "#3a3530"); R(lx - 1, s.y + 2, 3, 2, tg.pre ? "#4a5266" : "#ffcf6e");
+  T(s.label, s.x1 + 10, s.y + 2, tg.pre ? "#1d4b40" : "#5a1e14");
+}
+// The lane's milestone (markers.js): a signboard on the platform strip at the far
+// (future) end of the line, right of the stations: pennant, title, progress, "6/10", due.
+function drawMilestoneSign(i, r) {
+  const m = r.markers && r.markers.milestone; if (!m) return;
+  const right = W - 16;
+  let left = X0;
+  for (const tg of r.tags || []) left = Math.max(left, stationGeom(i, tg).x2 + 8);
+  const f = BWMarkers.milestoneFit(m, right - left); if (!f) return;
+  const x = right - f.w, y = laneTop(i) + 89;
+  R(x + 4, y + 11, 1, 2, "#5a4a36"); R(x + f.w - 5, y + 11, 1, 2, "#5a4a36");
+  BWMarkers.drawMilestone(m, f, x, y, { plate: "#2a2216", edge: "#7a5a30", ink: "#f0e6c8", dim: "#c8b890" }, 11);
 }
 
 function drawStakes(i, r) {
@@ -255,11 +286,21 @@ function drawBranchLabel(G, b, mergedWord) {
     const suffix = b.mergingNow ? "✓ merged" : st === "squash" ? "✓ squashed" : st === "rebase" ? "✓ rebased" : (mergedWord ? "✓ merged" : "✓");
     T(suffix, x, y, b.mergingNow ? "#6ee07a" : "#5fa070"); return;
   }
-  if (SC && SC.labelEnd) { localChip(x, y + 1, b); b._labelEnd = x; return; } // display.branch_label "end": the name is drawn right of the tip
-  // An open branch's label stops at its tip, where the worker and name tag stand.
+  // Markers (markers.js) follow the name and its chip; they stop short of the CI signal.
+  const hasMarks = !!(b.marks && b.marks.length), marksTo = G.xt - (b.ci ? 18 : 0);
+  if (SC && SC.labelEnd) { // display.branch_label "end": the name is drawn right of the tip
+    const cw = localChip(x, y + 1, b);
+    b._labelEnd = hasMarks ? BWMarkers.drawMarks(b.marks, cw ? x + cw + 1 : x - BWMarkers.GAP, y + 1, marksTo) : x;
+    return;
+  }
+  // An open branch's label stops at its tip, where the worker and name tag stand. The name
+  // keeps at least 50 px; the state markers get the room after that before the rest of
+  // the name, and label badges what is left.
   const chipW = localText(b) ? textW(localText(b)) + 9 : 0;
-  x += T(fitText(name, Math.max(50, G.xt - x + 4 - chipW)), x, y, b.state === "none" ? "#a3acc0" : "#f0f3f8");
+  const fit = hasMarks ? BWMarkers.fitBranch(b.marks, textW(name), 50, marksTo - x - chipW - 1) : null;
+  x += T(fitText(name, fit ? fit.nameMax : Math.max(50, G.xt - x + 4 - chipW)), x, y, b.state === "none" ? "#a3acc0" : "#f0f3f8");
   if (chipW) x += 4 + localChip(x + 4, y + 1, b);
+  if (fit) x = BWMarkers.drawMarks(fit.marks, x + 1, y + 1, marksTo + 2);
   b._labelEnd = x;
 }
 // Name, OS and remote marker beside the pet; a second line for "asleep" / "your turn".
@@ -307,6 +348,7 @@ function drawLaneStatic(i, r) {
   for (const k of sq.dev) weld(xAt(k - 1) + 1, xAt(k), top + LVL[1]);
   lanePlates(i, r);
   (r.tags || []).forEach(tg => drawStation(i, tg));
+  drawMilestoneSign(i, r);
   if (r.develop) drawAheadSign(i, r); else drawStakes(i, r);
   drawRepoTitle(i, r);
   T(fitText(r.trunk, 100), 114, top + 64, "#9aa5bd");

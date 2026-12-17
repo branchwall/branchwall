@@ -100,6 +100,9 @@ const MANY = manyState();
 // A state with the example lines pack in its packs list (state-file mode lists none).
 const withPack = st => Object.assign({}, st, { packs: [{ id: LINES_PACK, name: "Lines example", hash: "test", scene: ["lines"], directions: ["right", "up", "down", "left"] }] });
 const SAMPLE_P = withPack(sample), MANY_P = withPack(MANY);
+// Markers (web/tv/markers.js): milestones, release tags, labels, review states, a WIP
+// limit, on the sample's lanes.
+const MARKERS = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/samples/markers.json"), "utf8"));
 
 // ---------------------------------------------------------------- page instrumentation
 // Runs in the page before its scripts. Records, per canvas, where text is drawn
@@ -136,7 +139,7 @@ function instrument() {
         if (t.x + t.w <= sx || t.x >= sx + sw || t.y + t.h <= sy || t.y >= sy + sh) continue; // not in the copied part
         const clipped = t.clipped || t.x < sx || t.y < sy || t.x + t.w > sx + sw || t.y + t.h > sy + sh;
         const b = box(m, dx + (t.x - sx) * kx, dy + (t.y - sy) * ky, t.w * kx, t.h * ky);
-        to.push(Object.assign(b, { s: t.s, clipped }));
+        to.push(Object.assign(b, { s: t.s, clipped, m: t.m }));
       }
     }
     if (c.id === "c" && src instanceof HTMLCanvasElement && src.width === c.width && src.height !== c.height && B.blits.length < 100000) B.blits.push(sy);
@@ -150,6 +153,22 @@ function instrument() {
     const rec = (s, x, y, w, h) => { if (w > 0 && g) list(g.canvas).push(Object.assign(box(g.getTransform(), Math.round(x), Math.round(y), w, h), { s })); };
     window.T = function (s, x, y) { const w = T0.apply(this, arguments); rec(String(s), x, y, w, FONT.h); return w; };
     window.T2 = function (s, x, y) { const w = T20.apply(this, arguments); rec(String(s), x, y, w, FONT.h * 2); return w; };
+  }, true);
+  // markers.js: text drawn by its glyph functions is marked (m), so the markers scenario
+  // can check that markers never land on other text. The renderers call these through
+  // the BWMarkers object, so wrapping its properties catches every marker they draw.
+  document.addEventListener("load", e => {
+    if (!e.target || !/\/markers\.js$/.test(e.target.src || "")) return;
+    /* global BWMarkers */
+    if (typeof BWMarkers === "undefined") return;
+    for (const k of ["drawMarks", "drawMilestone", "drawWip"]) {
+      const f = BWMarkers[k];
+      BWMarkers[k] = function () {
+        const T0 = window.T;
+        window.T = function (s, x, y) { const w = T0.apply(this, arguments); const l = lists.get(g.canvas); if (l && l.length) l[l.length - 1].m = true; return w; };
+        try { return f.apply(this, arguments); } finally { window.T = T0; }
+      };
+    }
   }, true);
   // Each renderer (pipes.js, rail.js): its scene, and which one drew last.
   window.RENDERERS = new Proxy({}, {
@@ -175,7 +194,7 @@ function instrument() {
       r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null },
       composite: !!off,
       sc: sc && { page: sc.page, pages: sc.pages, repoCount: sc.repoCount, lanes: sc.lanes.map(l => l.id), hidden: sc.lanes.reduce((n, l) => n + (l.hidden || 0), 0) },
-      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x, y: t.y, w: t.w, h: t.h, clipped: !!t.clipped })),
+      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x, y: t.y, w: t.w, h: t.h, clipped: !!t.clipped, m: !!t.m })),
       fontH: typeof FONT !== "undefined" ? FONT.h : 0, frames: B.frames, zoom: window.BWTV ? BWTV.zoomNow() : 0,
     };
   };
@@ -400,6 +419,30 @@ async function scroll(browser, size, style, fail, note) {
   }
 }
 
+// markers: the markers sample, frozen: every layout check, and no marker text on top of
+// other text (or another marker's). Text boxes are a whole font cell tall, so two lines
+// that merely touch are allowed (up to 2 scene px of overlap in height).
+async function markers(browser, size, style, fail, note) {
+  const at = Date.parse(MARKERS.generated_at);
+  const eng = isEngine(style);
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}${eng ? "&scene=" + LINES_PACK : ""}&state=__state.json&now=state&t=3.3`, { state: eng ? withPack(MARKERS) : MARKERS, clock: at });
+  try {
+    await settle(page, true);
+    const v = await page.evaluate(() => __bw.inspect());
+    const r = layoutChecks(v, size, fail, {});
+    const k = r.k || 1, texts = v.texts.filter(t => t.s.trim()), marks = texts.filter(t => t.m);
+    if (!marks.length) fail("markers", "no marker drawn");
+    const hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 * k && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2 * k;
+    const bad = [];
+    for (const a of marks) for (const b of texts) if (a !== b && !(b.m && texts.indexOf(b) < texts.indexOf(a)) && hit(a, b)) bad.push(`${JSON.stringify(a.s)} on ${JSON.stringify(b.s)}`);
+    if (bad.length) fail("markers", `${bad.length} marker texts overlap other text: ${bad.slice(0, 4).join(", ")}`);
+    note(`${marks.length} marker texts`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
 // ---------------------------------------------------------------- run
 (async () => {
   const results = [];
@@ -412,7 +455,7 @@ async function scroll(browser, size, style, fail, note) {
       const ts = Date.now(), hit = new Set();
       let peak = 0;
       console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)`);
-      for (const style of STYLES) for (const [name, fn] of [["office", office], ["pages", pages], ["scroll", scroll]]) {
+      for (const style of STYLES) for (const [name, fn] of [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers]]) {
         if (name === "scroll" && (style === "lines-up" || style === "lines-down")) continue; // always pages
         const msgs = [], notes = [];
         const fail = (check, msg) => msgs.push({ check, msg });
@@ -437,6 +480,6 @@ async function scroll(browser, size, style, fail, note) {
     await stopServer();
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
-  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x 3 scenarios (up and down: 2) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
+  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x 4 scenarios (up and down: 3) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
   process.exit(failed ? 1 : 0);
 })().catch(async e => { console.error(e); await stopServer(); process.exit(1); });
