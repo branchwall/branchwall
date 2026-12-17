@@ -77,7 +77,7 @@ Uploaded art packs (see [docs/packs.md](../../docs/packs.md)) add worker designs
 
 ## Markers
 
-Facts from GitHub ([protocol](../../docs/protocol.md#markers)) drawn as small signs, in both styles. Each kind can be turned off in `display.markers.off`; the server also turns off the kinds it does not offer.
+Facts from GitHub ([protocol](../../docs/protocol.md#markers)) drawn as small signs, in both styles and in the scene engine (`engine.js`, every direction). Each kind can be turned off in `display.markers.off`; the server also turns off the kinds it does not offer.
 
 | Kind | Where | Pipeworks | Branch Line |
 |---|---|---|---|
@@ -109,6 +109,15 @@ Markers never change the layout: branch markers use only the room between the na
   - `wipW(wip)`, `drawWip(wip, x, y)`.
 
 A renderer decides only where: the free room on a branch's label line (`fitBranch`), a spot on the lane's floor for the milestone, and the tag drawing for releases. A new engine with lanes in any direction needs the same three: a text line next to each branch's name, a free strip along each trunk, and its own release tag drawing.
+
+The scene engine (`engine.js`) places them like this; labels never turn:
+
+| | right, left (bands) | up, down (columns) |
+|---|---|---|
+| branch markers | after the name on its label line, up to the CI lamp before the tip; mirrored (left): the name stays at the fork and the markers go before it | after the name beside the row, up to the column's edge; on the left of the trunk the markers go before the name, so they always run outward |
+| milestone | on the strip under the trunk at the lane's far end, clear of the tags (left: at the left end) | across the trunk, just past its end, clear of the lines, workers and names beside it; further on if they are in the way, left out when the column has no room |
+| release | the tag's plate as a station: cream, red canopy edge, lamp (teal: pre-release) | the same plate across the trunk at the tag's commit, no wider than the gap between the rows' names (the column's title strip still shows the newest tag) |
+| wip | after "n live" (left: before it), only short of the first fork of a row above the first | after "n live" in the column's title strip; the newest tag gets what is left |
 
 ## Connection and status
 

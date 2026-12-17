@@ -134,7 +134,14 @@ function drawRepoTitle(i, r) {
     const name = nick || r.name, big = textW(name) * 2 <= w;
     if (big) T2(name, x, y, "#f4f7fb"); else T(fitText(name, w), x, y + 4, "#f4f7fb");
     const tag = r.tags && r.tags.length ? "  \u2691 " + r.tags[r.tags.length - 1].label : "";
-    T(fitText(live + tag, w), x, y + 19, "#8d97ad");
+    // markers.js: more open PRs than display.markers.wip_limit: the WIP sign follows the
+    // live count, and the newest tag gets what is left.
+    const wip = r.markers && r.markers.wip, ww = wip ? BWMarkers.wipW(wip) : 0;
+    if (wip && textW(live) + 6 + ww <= w) {
+      let x2 = x + T(live, x, y + 19, "#8d97ad") + 6;
+      BWMarkers.drawWip(wip, x2, y + 19); x2 += ww;
+      if (tag && x + w - x2 >= textW("  \u2691 v1..")) T(fitText(tag, x + w - x2), x2, y + 19, "#8d97ad");
+    } else T(fitText(live + tag, w), x, y + 19, "#8d97ad");
     return;
   }
   const top = laneStart(i), xL = FLIP ? W - 9 : 8;
@@ -147,22 +154,119 @@ function drawRepoTitle(i, r) {
   // The second line reads left to right either way: right-aligned as a whole when mirrored.
   const s1 = nick ? fitText(r.name, 180) : "", w = (s1 ? textW(s1) + 8 : 0) + textW(live);
   let x = FLIP ? xL - w + 1 : xL;
+  const x1 = x;
   if (s1) x += T(s1, x, top + 25, "#7b86a2") + 8;
-  T(live, x, top + 25, "#8d97ad");
+  x += T(live, x, top + 25, "#8d97ad");
+  // markers.js: more open PRs than display.markers.wip_limit. The sign follows the line
+  // (mirrored: goes before it), only where it stays clear of the rows above the first,
+  // whose risers cross this line's height.
+  const wip = r.markers && r.markers.wip;
+  if (!wip) return;
+  const ww = BWMarkers.wipW(wip), forks = r.branches.filter(b => b.level >= 2).map(b => frameOf(i).pt(at(b.from), 0)[0]);
+  if (!FLIP) { if (x + 8 + ww <= Math.min(W - 4, ...forks.map(f => f - 4))) BWMarkers.drawWip(wip, x + 8, top + 25); }
+  else if (x1 - 8 - ww >= Math.max(4, ...forks.map(f => f + 4))) BWMarkers.drawWip(wip, x1 - 8 - ww, top + 25);
 }
 function drawTrunkName(i, r) {
   if (VERT) return; // a column's trunk is named by its repo
   const F = frameOf(i), p = F.pt(114, MAIN_Y - 64);
   textAt(fitText(r.trunk, 100), p[0], p[1], "#9aa5bd", FLIP);
 }
+// A tag's plate on the strip under the trunk (bands): { x1, w, y, label }. A tag with a
+// published release (markers.js) is a little station: no flag, room for its lamp.
+function tagBox(i, tg) {
+  const label = tg.release ? tg.label : "\u2691 " + tg.label, w = textW(label) + 12 + (tg.release ? 9 : 0), p = frameOf(i).pt(at(tg.at), 0);
+  return { x1: FLIP ? p[0] - 8 : p[0] + 8 - w, w, y: p[1] + 7, label };
+}
 function drawTags(i, r) {
-  if (VERT) return; // the newest tag is in the column's title strip
-  const F = frameOf(i);
+  if (VERT) { // the newest tag is in the column's title strip; releases also stand on the trunk
+    for (const tg of r.tags || []) if (tg.release) drawReleaseOnTrunk(i, r, tg);
+    return;
+  }
   for (const tg of r.tags || []) {
-    const label = "\u2691 " + tg.label, w = textW(label) + 12, p = F.pt(at(tg.at), 0);
-    const x1 = FLIP ? p[0] - 8 : p[0] + 8 - w, y = p[1] + 7;
-    R(x1, y, w, 11, "#8f897c"); R(x1, y, w, 1, "#e8c15a"); R(x1, y + 10, w, 1, "#5f5a50");
-    T(label, x1 + 6, y + 2, "#2a2010");
+    const b = tagBox(i, tg);
+    if (tg.release) { drawReleasePlate(b.x1, b.y, b.w, b.label, tg, FLIP); continue; }
+    R(b.x1, b.y, b.w, 11, "#8f897c"); R(b.x1, b.y, b.w, 1, "#e8c15a"); R(b.x1, b.y + 10, b.w, 1, "#5f5a50");
+    T(b.label, b.x1 + 6, b.y + 2, "#2a2010");
+  }
+}
+// markers.js: a release's plate, as Branch Line's release station: cream, with a red
+// canopy edge and a station lamp at the end away from the trunk point (pre-release: a teal
+// canopy and a dark lamp). lampRight: the lamp at the right end (mirrored lanes).
+function drawReleasePlate(x1, y, w, label, tg, lampRight) {
+  const canopy = tg.pre ? "#2f7262" : "#b8322a", hi = tg.pre ? "#5fbfa2" : "#e0675c", x2 = x1 + w;
+  R(x1, y, w, 11, "#d8cfb8"); R(x1, y + 10, w, 1, "#7a6f58");
+  R(x1, y, 1, 11, "#8f8470"); R(x2 - 1, y, 1, 11, "#8f8470");
+  for (let x = x1; x < x2; x += 4) { R(x, y, Math.min(2, x2 - x), 2, canopy); if (x + 2 < x2) R(x + 2, y, Math.min(2, x2 - x - 2), 2, hi); }
+  const lx = lampRight ? x2 - 6 : x1 + 5;
+  R(lx, y + 3, 1, 7, "#3a3530"); R(lx - 1, y + 2, 3, 2, tg.pre ? "#4a5266" : "#ffcf6e");
+  T(label, lampRight ? x1 + 5 : x1 + 10, y + 2, tg.pre ? "#1d4b40" : "#5a1e14");
+}
+// Columns: a release's plate on the trunk at its commit. It reaches out over a side of
+// the trunk with no line, worker or name at that height; with both sides taken it is
+// centred, over the rows' lines but short of their names, its label cut to fit.
+function drawReleaseOnTrunk(i, r, tg) {
+  const F = frameOf(i), a = at(tg.at), q = F.pt(a, 0), cx = q[0];
+  const taken = { 1: false, "-1": false }, near = (a1, a2) => a2 >= a - 8 && a1 <= a + 8;
+  if (r.develop && near(at(r.develop.from), at(r.develop.to) + 8)) taken[1] = true;
+  for (const b of r.branches) {
+    const P = branchPoints(i, r, b), open = !b.merged && (b.who || b.state === "none");
+    if (near(P.af - 2, P.at + (open ? 34 : 8))) taken[P.side] = true;
+  }
+  const lo = colX(i) + 4, hi = colX(i) + colW() - 4;
+  let x1, maxW;
+  if (!taken[1]) { x1 = cx - 4; maxW = hi - x1; }
+  else if (!taken[-1]) { x1 = null; maxW = cx + 5 - lo; }
+  else maxW = 2 * (ROW_V + 4);
+  const label = fitText(tg.label, Math.max(12, maxW - 21)), w = textW(label) + 21;
+  if (x1 == null) x1 = taken[1] && taken[-1] ? cx - Math.floor(w / 2) : cx + 5 - w;
+  drawReleasePlate(x1, q[1] - 5, w, label, tg, !taken[1]); // the lamp at the end away from the trunk
+}
+// markers.js: the lane's milestone signpost, at the trunk's far (future) end.
+// Bands: on the strip under the trunk, at the lane's far end, clear of the tags.
+// Columns: just past the trunk's end, across it, clear of the workers, names and lines
+// beside it; left out when there is no room.
+const MS_PAL = { plate: "#2a2216", edge: "#7a5a30", ink: "#f0e6c8", dim: "#c8b890" };
+function drawMilestoneSign(i, r) {
+  const m = r.markers && r.markers.milestone; if (!m) return;
+  if (VERT) { drawMilestoneColumn(i, r, m); return; }
+  const y = frameOf(i).pt(0, 0)[1] + 7, far = FLIP ? 16 : W - 16;
+  let near = FLIP ? W - 1 - X0 : X0;
+  for (const tg of r.tags || []) { const b = tagBox(i, tg); near = FLIP ? Math.min(near, b.x1 - 8) : Math.max(near, b.x1 + b.w + 8); }
+  const f = BWMarkers.milestoneFit(m, FLIP ? near - far : far - near); if (!f) return;
+  const x = FLIP ? far : far - f.w;
+  R(x + 4, y + 11, 1, 2, "#5a4a36"); R(x + f.w - 5, y + 11, 1, 2, "#5a4a36");
+  BWMarkers.drawMilestone(m, f, x, y, MS_PAL, 11);
+}
+function drawMilestoneColumn(i, r, m) {
+  const F = frameOf(i), cx = F.pt(0, 0)[0], H = 11, te = at(r.commits);
+  // What stands beside the trunk: each line (with its end tile), each worker past its
+  // tip (pet, speech bubble, name tag) and each name, as along ranges each blocking its
+  // side of the column outward from just short of its row.
+  const blocks = [], side = c => (c >= 0 ? 1 : -1);
+  const block = (a1, a2, c) => blocks.push({ a1, a2, s: side(c), x: cx + c - side(c) * 10 });
+  if (r.develop) block(at(r.develop.from), at(r.develop.to) + 8, laneGeo().dev);
+  for (const b of r.branches) {
+    const P = branchPoints(i, r, b), open = !b.merged && (b.who || b.state === "none");
+    block(P.af - 2, P.at + (open ? 34 : 8), P.cr);
+  }
+  const lim = DIR === "up" ? F.pt(0, 0)[1] - HEADER - 2 : FOOT - 2 - F.pt(0, 0)[1]; // the most along the column allows
+  let a1 = te + 10;
+  for (let tries = 0; tries < 6 && a1 + H <= lim; tries++) {
+    let L = colX(i) + 4, Rr = colX(i) + colW() - 4, past = -1;
+    for (const k of blocks) {
+      if (k.a2 < a1 || k.a1 > a1 + H) continue;
+      if (k.s > 0) Rr = Math.min(Rr, k.x - 2); else L = Math.max(L, k.x + 2);
+      past = Math.max(past, k.a2 + 2);
+    }
+    const f = L < cx && Rr > cx ? BWMarkers.milestoneFit(m, Rr - L) : null;
+    if (f) {
+      const x = Math.max(L, Math.min(Rr - f.w, cx - Math.floor(f.w / 2)));
+      const ya = F.pt(a1, 0)[1], yb = F.pt(a1 + H - 1, 0)[1];
+      BWMarkers.drawMilestone(m, f, x, Math.min(ya, yb), MS_PAL, H);
+      return;
+    }
+    if (past <= a1) return;
+    a1 = past;
   }
 }
 function drawDevelopName(i, r) {
@@ -182,17 +286,36 @@ function drawBranchLabel(i, r, b) {
   const col = b.merged ? (b.mergingNow ? "#d6dceb" : "#7c879f") : b.state === "none" ? "#a3acc0" : "#f0f3f8";
   let s = merged ? name + " " + merged : name;
   if (!b.merged && localText(b)) s += " " + localText(b);
+  // markers.js: an open branch's markers follow its name, in the room the name leaves.
+  const marks = !b.merged && b.marks && b.marks.length ? b.marks : null;
   if (VERT) {
     const p = P.F.pt(P.af + 4, P.cr), x0 = P.side > 0 ? p[0] + 7 : p[0] - 7, y = DIR === "up" ? p[1] - 9 : p[1];
     const room = sideRoom(i, x0, P.side);
+    if (marks) { const fit = BWMarkers.fitBranch(marks, textW(s), Math.min(40, Math.max(20, room)), room); nameMarks(fitText(s, fit.nameMax), fit.marks, x0, y, col, P.side < 0); return; }
     s = fitText(s, Math.max(20, room));
     const b0 = textAt(s, x0, y, col, P.side < 0);
     b._labelEnd = b0;
     return;
   }
   const p = P.F.pt(P.af + 4, P.cr), room = Math.max(50, Math.abs(P.tip[0] - p[0]) + 4);
+  if (marks) {
+    // The markers stop short of the CI lamp (drawBranchDyn), which stands a little before the tip.
+    const lampA = b.ci && b.state !== "none" ? Math.max(P.af + 10, P.at - 14) - 4 : P.at;
+    const fit = BWMarkers.fitBranch(marks, textW(s), 50, lampA - (P.af + 4));
+    nameMarks(fitText(s, fit.nameMax), fit.marks, p[0], p[1] - 19, col, FLIP);
+    return;
+  }
   s = fitText(s, b.merged ? 400 : room);
   textAt(s, p[0], p[1] - 19, col, FLIP);
+}
+// A branch's name and its markers on one text line, running outward from the fork: from
+// x to the right, or (right) the name ending at x and the markers before it, the most
+// important next to the name.
+function nameMarks(s, marks, x, y, col, right) {
+  if (!right) { BWMarkers.drawMarks(marks, x + T(s, x, y, col), y, Infinity); return; }
+  const x1 = x - textW(s) + 1;
+  T(s, x1, y, col);
+  BWMarkers.drawMarks(marks.slice().reverse(), x1 - BWMarkers.GAP - BWMarkers.marksW(marks), y, Infinity);
 }
 // Name, OS and remote marker beside the worker; a second line for asleep / your turn.
 function tagSpot(i, r, b) {
@@ -404,6 +527,7 @@ function drawLaneStatic(i, r) {
   drawLines(i, r, 0, false);
   if (VERT && !anim) drawStation(i, 0, 0);
   drawTags(i, r);
+  drawMilestoneSign(i, r);
   drawRepoTitle(i, r);
   drawTrunkName(i, r);
   if (r.develop) drawDevelopName(i, r);
