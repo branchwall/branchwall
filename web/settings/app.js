@@ -1237,15 +1237,29 @@ ${run}
   }
 
   // fillSceneOptions lists the scene packs in the Display → Scene select.
-  function fillSceneOptions(value) {
+  function fillSceneOptions(value, direction) {
     const sel = $("#scene");
     const cur = value ?? sel.value ?? "";
-    const styleName = { pipes: "Pipeworks", rail: "Branch Line" };
+    const styleName = { pipes: "Pipeworks", rail: "Branch Line", lines: "its own lines" };
     const scenes = validPacks().filter(p => Array.isArray(p.scene) && p.scene.length);
     sel.replaceChildren(h("option", { value: "", text: "Built-in" }),
       ...scenes.map(p => h("option", { value: p.id, text: `${p.name} (${p.scene.map(s => styleName[s] || s).join(", ")})` })));
     sel.value = scenes.some(p => p.id === cur) ? cur : "";
+    fillDirections(direction);
   }
+  // Display → Scene → Direction: only for a pack with its own lines, and only the
+  // directions it declares (pack.json "directions"; the first is its default).
+  const DIRECTION_NAMES = { right: "Left to right", left: "Right to left", up: "Upwards", down: "Downwards" };
+  const packDirections = id => { const p = validPacks().find(p => p.id === id); return p && p.scene?.includes("lines") ? (p.directions?.length ? p.directions : ["right"]) : []; };
+  function fillDirections(value) {
+    const sel = $("#direction"), dirs = packDirections($("#scene").value), cur = value ?? sel.value ?? "";
+    sel.replaceChildren(...dirs.map((d, k) => h("option", { value: k ? d : "", text: DIRECTION_NAMES[d] + (k ? "" : " (the pack's default)") })));
+    sel.value = dirs.indexOf(cur) > 0 ? cur : "";
+    $("#direction-field").hidden = dirs.length < 2;
+  }
+  // The saved direction, as the select holds it: "" for the pack's first (or no choice).
+  const normDirection = (d, scene) => { const dirs = packDirections(scene); return dirs.indexOf(d) > 0 ? d : ""; };
+  $("#scene").addEventListener("change", () => fillDirections(""));
 
   function fillWorkers(w) {
     if (!designs) return;
@@ -1354,6 +1368,7 @@ ${run}
       dim_until: dimOn ? $("#dim-until").value : "",
       workers: readWorkers(),
       scene: $("#scene").value,
+      direction: $("#direction").value,
     };
   }
   const displayDirty = () => displaySaved != null && JSON.stringify(readDisplay()) !== JSON.stringify(displaySaved);
@@ -1425,7 +1440,7 @@ ${run}
     $("#dim-from").value = d.dim_from || "18:00";
     $("#dim-until").value = d.dim_until || "08:00";
     fillWorkers(d.workers);
-    fillSceneOptions(d.scene || "");
+    fillSceneOptions(d.scene || "", d.direction || "");
     showError($("#display-error"), "");
     updateDisplayBar();
   }
@@ -1446,7 +1461,7 @@ ${run}
       merge_anim: oneOf(d.merge_anim, ["confetti", "none"]), delete_anim: oneOf(d.delete_anim, ["fade", "none"]),
       timezone: d.timezone || "", dim_from: d.dim_from || "", dim_until: d.dim_until || "",
       workers: normWorkers(d.workers),
-      scene,
+      scene, direction: normDirection(d.direction, scene),
     };
     fillDisplay(displaySaved);
   };
@@ -1494,7 +1509,7 @@ ${run}
       const badges = [];
       if (p.error) badges.push(h("span.badge.broken", { text: "not usable" }));
       if (p.workers) badges.push(h("span.badge.worker", { text: "worker" }));
-      for (const s of p.scene || []) badges.push(h("span.badge.scene", { text: "scene: " + (styleName[s] || s) }));
+      for (const s of p.scene || []) badges.push(h("span.badge.scene", { text: s === "lines" ? "scene: own lines, " + (p.directions?.length ? p.directions : ["right"]).join(", ") : "scene: " + (styleName[s] || s) }));
       const meta = [];
       if (p.author) meta.push("by " + p.author);
       if (!p.error) meta.push(fmtBytes(p.bytes || 0), `${(p.files || []).length} files`);
@@ -1527,11 +1542,15 @@ ${run}
   // example state with this pack: its scene (or the built-in one) and, for a worker
   // pack, every worker in its design. One style at a time, switchable.
   function packPreview(p) {
-    const styles = (p.scene && p.scene.length ? p.scene : ["pipes", "rail"]).filter(s => s === "pipes" || s === "rail");
+    // A pack with its own lines is previewed in each direction it declares instead of per style.
+    const dirs = p.scene && p.scene.includes("lines") ? (p.directions?.length ? p.directions : ["right"]) : [];
+    const styles = dirs.length ? dirs.map(d => "lines:" + d) : (p.scene && p.scene.length ? p.scene : ["pipes", "rail"]).filter(s => s === "pipes" || s === "rail");
     const names = { pipes: "Pipeworks", rail: "Branch Line" };
+    for (const d of dirs) names["lines:" + d] = DIRECTION_NAMES[d];
     const box = h("div.pack-preview", { hidden: true });
-    const src = st => "../tv/?state=sample-state.json&now=state&fps=12&style=" + st +
-      "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "") +
+    const src = st => "../tv/?state=sample-state.json&now=state&fps=12" +
+      (st.startsWith("lines:") ? "&scene=" + encodeURIComponent(p.id) + "&direction=" + st.slice(6)
+        : "&style=" + st + "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "")) +
       (p.workers ? "&workers=" + encodeURIComponent(p.id) : "");
     const show = st => {
       const tabs = styles.length > 1 ? h("div.pack-preview-styles", { role: "group", "aria-label": "Style" },
