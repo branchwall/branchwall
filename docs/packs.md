@@ -318,7 +318,13 @@ tile kinds:
 
 A tile may have **variants**, named `<kind>.<variant>`: the state of the
 branch first, then the line. The engine takes the first one the pack has,
-else the plain tile:
+else the plain tile. A branch has one state, the first of these that applies:
+`merged`, `stale`, `working`, `local`, else none (open). So a local-only
+branch that is being worked on shows its `.working` tiles, and a local-only
+branch without a session its `.stale` ones; either falls back to its
+`.local` tile when the pack has no tile for that state. The order of tries
+for a tile is therefore: `<kind>.<state>`, `<kind>.local` (local branches
+only), `<kind>.trunk` or `<kind>.develop` (those lines only), `<kind>`.
 
 | Variant | When |
 |---|---|
