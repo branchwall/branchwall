@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,8 +26,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/state", s.tvGuard(http.HandlerFunc(s.handleState)))
 	mux.Handle("GET /api/v1/stream", s.tvGuard(http.HandlerFunc(s.handleStream)))
 
-	// Art pack files: pictures only, no TV key (like the TV's scripts).
-	mux.HandleFunc("GET /packs/{id}/{file}", s.servePackFile)
+	// Art pack files: the TV's, so behind the same TV credential check as
+	// the state (not the TV page's, which may redirect to pairing).
+	mux.Handle("GET /packs/{id}/{file}", s.tvGuard(http.HandlerFunc(s.servePackFile)))
 
 	s.adminRoutes(mux)
 	s.staticRoutes(mux)
@@ -86,7 +86,7 @@ func (s *Server) agentRoutes(mux *http.ServeMux) {
 func (s *Server) staticRoutes(mux *http.ServeMux) {
 	if s.static != nil {
 		st := newStatic(s.static, s.log)
-		guarded := s.tvGuard(st)
+		guarded := s.tvGuardPage(st, true)
 		mux.Handle("GET /tv/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Scripts hold drawing code only, no names or state, and the
 			// settings page loads the worker sprites from here for its previews.
@@ -212,24 +212,32 @@ const tvCookie = "bw_tv"
 // request from there gets 429 until the bucket refills.
 const tvKeyFailuresPerMinute = 10
 
-// tvGuard requires the TV key when one is configured, from ?key= or from the
-// cookie set the first time the page is opened with the key, so the page's
-// own requests (scripts, the stream) need not carry it. Wrong keys are
-// rate-limited per client address, like sign-in.
-func (s *Server) tvGuard(h http.Handler) http.Handler {
-	if s.cfg.TVKey == "" {
+// tvGuard requires a TV credential when a TV key or Displays is
+// configured: from ?key= or from the cookie set the first time the page is
+// opened with it, so the page's own requests (scripts, the stream) need
+// not carry it. Wrong credentials are rate-limited per client address,
+// like sign-in. A request let through carries its tvAccess in the context.
+// page is set for the TV page itself, which a DisplayPairer may redirect.
+func (s *Server) tvGuard(h http.Handler) http.Handler { return s.tvGuardPage(h, false) }
+
+func (s *Server) tvGuardPage(h http.Handler, page bool) http.Handler {
+	if !s.tvGuarded() {
 		return h
 	}
-	want := sha256.Sum256([]byte(s.cfg.TVKey))
-	match := func(v string) bool {
-		got := sha256.Sum256([]byte(v))
-		return subtle.ConstantTimeCompare(got[:], want[:]) == 1
+	refuse := func(w http.ResponseWriter, r *http.Request) {
+		if pr, ok := s.displays.(DisplayPairer); ok && page {
+			if u := pr.PairURL(r); u != "" {
+				http.Redirect(w, r, u, http.StatusSeeOther)
+				return
+			}
+		}
+		httpError(w, http.StatusUnauthorized, "TV key required: open the page with ?key=")
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		qk := r.URL.Query().Get("key")
 		ck, cerr := r.Cookie(tvCookie)
 		if qk == "" && (cerr != nil || ck.Value == "") {
-			httpError(w, http.StatusUnauthorized, "TV key required: open the page with ?key=")
+			refuse(w, r)
 			return
 		}
 		ip := rateKey(ClientIP(r))
@@ -238,26 +246,41 @@ func (s *Server) tvGuard(h http.Handler) http.Handler {
 			httpError(w, http.StatusTooManyRequests, "too many wrong TV keys; wait a minute")
 			return
 		}
-		if k := qk; k != "" && match(k) {
-			http.SetCookie(w, &http.Cookie{
-				Name: tvCookie, Value: k, Path: "/", HttpOnly: true,
-				SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: 400 * 24 * 3600,
-			})
-			h.ServeHTTP(w, r)
-			return
+		pass := func(cred, display string) {
+			ctx := context.WithValue(r.Context(), tvAccessKey{}, tvAccess{display: display, credential: cred})
+			h.ServeHTTP(w, r.WithContext(ctx))
 		}
-		if cerr == nil && match(ck.Value) {
-			h.ServeHTTP(w, r)
-			return
+		if qk != "" {
+			id, ok, err := s.checkTV(r.Context(), qk)
+			if err != nil {
+				s.storeError(w, "display lookup", err)
+				return
+			}
+			if ok {
+				SetTVCookie(w, qk, isHTTPS(r))
+				pass(qk, id)
+				return
+			}
+		}
+		if cerr == nil && ck.Value != "" {
+			id, ok, err := s.checkTV(r.Context(), ck.Value)
+			if err != nil {
+				s.storeError(w, "display lookup", err)
+				return
+			}
+			if ok {
+				pass(ck.Value, id)
+				return
+			}
 		}
 		s.tvFails.allow(ip)
 		if cerr == nil {
-			// A stale cookie (the key changed): drop it, so the page's
-			// own retries stop counting as wrong keys.
+			// A stale cookie (the key changed, the display was revoked):
+			// drop it, so the page's own retries stop counting as wrong keys.
 			http.SetCookie(w, &http.Cookie{Name: tvCookie, Value: "", Path: "/", HttpOnly: true,
 				SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: -1})
 		}
-		httpError(w, http.StatusUnauthorized, "TV key required: open the page with ?key=")
+		refuse(w, r)
 	})
 }
 
