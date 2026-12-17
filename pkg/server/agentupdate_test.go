@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -619,38 +620,19 @@ func TestParseConfigUpdates(t *testing.T) {
 
 // The one-line install: `curl <server>/install.sh | sh -s BWJ-…`. The
 // served script knows the server (the SERVED_BY line), downloads the agent
-// from it and runs join with the code.
+// (here from the server, as GitHub is down) and runs join with the code.
 func TestOneLineInstallFromServer(t *testing.T) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
-		t.Skip("sh script")
-	}
-	for _, tool := range []string{"sh", "curl"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skip("no " + tool)
-		}
-	}
-	if _, err := exec.LookPath("sha256sum"); err != nil {
-		if _, err := exec.LookPath("shasum"); err != nil {
-			t.Skip("no sha256sum")
-		}
-	}
-	arch := map[string]string{"amd64": "amd64", "arm64": "arm64"}[runtime.GOARCH]
-	if arch == "" {
-		t.Skip("no build for this CPU")
-	}
+	asset := installScriptTools(t)
 	dist := t.TempDir()
 	key := releasetest.NewKey()
-	asset := protocol.AgentAssetName(runtime.GOOS, arch)
 	// A stand-in agent that records how it was run.
 	bin := []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/agent-args\"\n")
 	releasetest.Write(dist, "v0.5.0", map[string][]byte{asset: bin}, &key)
 
-	real, err := os.ReadFile("../../deploy/install-agent.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	keyLine := `RELEASE_KEY="` + buildinfo.ReleaseKey + `"`
-	testScript := bytes.Replace(real, []byte(keyLine), []byte(`RELEASE_KEY="`+base64.StdEncoding.EncodeToString(key.Pub)+`"`), 1)
+	down := &atomic.Value{}
+	down.Store("down")
+	ghURL, ca := fakeGitHub(t, t.TempDir(), "v0.5.0", down)
+	testScript := installScriptFor(t, key.Pub, ghURL)
 	f := newFixtureWith(t, func(c *Config) { c.AgentDist = dist }, func(o *Options) {
 		o.InstallScripts = fstest.MapFS{"install-agent.sh": {Data: testScript}, "install-agent.ps1": {Data: []byte("x")}}
 	})
@@ -660,7 +642,7 @@ func TestOneLineInstallFromServer(t *testing.T) {
 	dir := filepath.Join(home, "bin")
 	run := func(pipeline string) (string, error) {
 		cmd := exec.Command("sh", "-c", pipeline)
-		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "CURL_CA_BUNDLE=" + ca}
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
@@ -677,7 +659,7 @@ func TestOneLineInstallFromServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("one-line install failed: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "downloading from "+f.ts.URL+"/api/v1/agent/download/latest") || !strings.Contains(out, "checksum ok") {
+	if !strings.Contains(out, "GitHub could not be reached") || !strings.Contains(out, "downloading from "+f.ts.URL+"/api/v1/agent/download/latest") || !strings.Contains(out, "checksum ok") {
 		t.Fatalf("not downloaded from the serving server:\n%s", out)
 	}
 	args, err := os.ReadFile(filepath.Join(home, "agent-args"))
