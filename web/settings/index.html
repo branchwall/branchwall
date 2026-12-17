@@ -130,6 +130,7 @@
       <a href="#display/scene" data-sub="scene">Scene</a>
       <a href="#display/workers" data-sub="workers">Workers</a>
       <a href="#display/lanes" data-sub="lanes">Lanes</a>
+      <a href="#display/markers" data-sub="markers">Markers</a>
       <a href="#display/screen" data-sub="screen">Screen</a>
       <a href="#display/animations" data-sub="animations">Animations</a>
     </nav>
@@ -353,6 +354,117 @@
             <label for="dim-until">Until</label>
             <input id="dim-until" name="dim_until" type="time" step="60">
           </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="card" data-sub="markers">
+        <legend>Markers</legend>
+        <p class="hint">Facts from GitHub drawn on the board: they need the repo connected through GitHub, and are drawn only where there is room. <span id="markers-limited" hidden>Kinds this server does not offer are greyed out.</span></p>
+        <div id="marker-kinds">
+          <label class="switch" data-kind="review">
+            <input type="checkbox" name="mk_review" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Reviews</span>
+            <span class="hint">An hourglass and how long a pull request has waited for review, a tick when approved, a pencil when changes are requested.</span></span>
+          </label>
+          <label class="switch" data-kind="draft">
+            <input type="checkbox" name="mk_draft" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Draft pull requests</span>
+            <span class="hint">A grey "draft" badge.</span></span>
+          </label>
+          <label class="switch" data-kind="conflict">
+            <input type="checkbox" name="mk_conflict" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Merge conflicts</span>
+            <span class="hint">A red lightning bolt when the pull request can't merge cleanly.</span></span>
+          </label>
+          <label class="switch" data-kind="blocked">
+            <input type="checkbox" name="mk_blocked" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Blocked</span>
+            <span class="hint">A no-entry sign when the pull request has one of the blocking labels below.</span></span>
+          </label>
+          <label class="switch" data-kind="stale">
+            <input type="checkbox" name="mk_stale" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Stale branches</span>
+            <span class="hint">A clock and the age, on a pushed branch with no session that hasn't changed for a while.</span></span>
+          </label>
+          <label class="switch" data-kind="labels">
+            <input type="checkbox" name="mk_labels" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Pull request labels</span>
+            <span class="hint">Small coloured badges after the branch name, in the label's colour (nearest board colour).</span></span>
+          </label>
+          <label class="switch" data-kind="milestone">
+            <input type="checkbox" name="mk_milestone" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Milestones</span>
+            <span class="hint">A signpost at the end of main: the milestone, a progress bar, closed / total and the days left.</span></span>
+          </label>
+          <label class="switch" data-kind="release">
+            <input type="checkbox" name="mk_release" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Releases</span>
+            <span class="hint">A tag with a GitHub release gets a gauge (Pipes) or a station (Railway); teal for a pre-release.</span></span>
+          </label>
+          <label class="switch" data-kind="wip">
+            <input type="checkbox" name="mk_wip" role="switch">
+            <span class="track" aria-hidden="true"></span>
+            <span><span class="switch-label">Work-in-progress limit</span>
+            <span class="hint">A red "WIP 5/4" next to the repo's name when it has more open pull requests than the limit below.</span></span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="mk-show">Show only these labels (empty: all)</label>
+          <textarea id="mk-show" rows="2" spellcheck="false" placeholder="priority:*&#10;release-blocker" aria-describedby="mk-pattern-hint"></textarea>
+        </div>
+        <div class="field">
+          <label for="mk-hide">Never show these labels</label>
+          <textarea id="mk-hide" rows="2" spellcheck="false" placeholder="dependencies" aria-describedby="mk-pattern-hint"></textarea>
+          <span class="hint" id="mk-pattern-hint">One label per line. * matches any text and ? one character; case doesn't matter.</span>
+        </div>
+        <div class="field">
+          <label for="mk-blocking">Labels that mean blocked (empty: blocked, on hold, do not merge, dnm)</label>
+          <textarea id="mk-blocking" rows="2" spellcheck="false" placeholder="blocked&#10;waiting-on-*"></textarea>
+        </div>
+        <div class="field">
+          <label for="mk-max">Labels per branch, at most</label>
+          <select id="mk-max">
+            <option value="1">1</option>
+            <option value="0">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mk-milestone">Milestone on the signpost</label>
+          <select id="mk-milestone">
+            <option value="">The current one: the next due date, or overdue</option>
+            <option value="next">The one after the current one</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mk-stale">A branch is stale after</label>
+          <select id="mk-stale">
+            <option value="3">3 days</option>
+            <option value="7">7 days</option>
+            <option value="0">14 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mk-wip">Work-in-progress limit (open pull requests per repo)</label>
+          <select id="mk-wip">
+            <option value="0">No limit</option>
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="8">8</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+          </select>
         </div>
       </fieldset>
 

@@ -251,6 +251,7 @@
   // Identity); the default password sign-in says nothing. Also the header links.
   function showIdentity(me) {
     showLinks(me);
+    showMarkerKinds(me);
     const el = $("#whoami");
     const who = me && (me.name || me.login);
     el.hidden = !who;
@@ -1326,6 +1327,64 @@ ${run}
   $("#zoom-auto").addEventListener("change", showZoom);
   $("#zoom").addEventListener("input", showZoom);
   const normZoom = v => { const x = Math.round(Number(v) * 4) / 4; return x >= 0.25 && x <= 8 ? x : 0; };
+  // ---- display.markers (protocol.MarkerDisplay): kinds turned off, label patterns, numbers.
+  // A default value is left out, and markers itself when everything is default, so a board
+  // that never touched this section saves what it saved before. Keys in the server's order
+  // (protocol.MarkerDisplay), as the unsaved-changes check compares JSON text.
+  const MARKER_KINDS = ["milestone", "release", "labels", "review", "draft", "conflict", "blocked", "stale", "wip"];
+  const lines = v => String(v || "").split("\n").map(x => x.trim()).filter(Boolean);
+  const strList = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x.trim()).map(x => x.trim()) : []);
+  // Only values the menus offer (or that were saved through the API, see addOption).
+  const normMarkers = m => {
+    if (!m || typeof m !== "object") return undefined;
+    const out = {};
+    const off = strList(m.off).filter(k => MARKER_KINDS.includes(k));
+    if (off.length) out.off = MARKER_KINDS.filter(k => off.includes(k));
+    const n = (v, max) => { const x = Math.round(Number(v)); return x > 0 && x <= max ? x : 0; };
+    for (const k of ["labels", "hide_labels"]) { const l = strList(m[k]); if (l.length) out[k] = l; }
+    if (n(m.max_labels, 4) && n(m.max_labels, 4) !== 2) out.max_labels = n(m.max_labels, 4);
+    { const l = strList(m.blocked_labels); if (l.length) out.blocked_labels = l; }
+    if (m.milestone === "next") out.milestone = "next";
+    if (n(m.stale_days, 365) && n(m.stale_days, 365) !== 14) out.stale_days = n(m.stale_days, 365);
+    if (n(m.wip_limit, 99)) out.wip_limit = n(m.wip_limit, 99);
+    return Object.keys(out).length ? out : undefined;
+  };
+  function addOption(sel, v, text) {
+    if (![...sel.options].some(o => o.value === v)) sel.add(new Option(text, v));
+    sel.value = v;
+  }
+  function readMarkers() {
+    return normMarkers({
+      off: MARKER_KINDS.filter(k => !form.elements["mk_" + k].checked),
+      labels: lines($("#mk-show").value), hide_labels: lines($("#mk-hide").value), blocked_labels: lines($("#mk-blocking").value),
+      max_labels: Number($("#mk-max").value), milestone: $("#mk-milestone").value,
+      stale_days: Number($("#mk-stale").value), wip_limit: Number($("#mk-wip").value),
+    });
+  }
+  function fillMarkers(m) {
+    m = m || {};
+    for (const k of MARKER_KINDS) form.elements["mk_" + k].checked = !(m.off || []).includes(k);
+    $("#mk-show").value = (m.labels || []).join("\n");
+    $("#mk-hide").value = (m.hide_labels || []).join("\n");
+    $("#mk-blocking").value = (m.blocked_labels || []).join("\n");
+    addOption($("#mk-max"), String(m.max_labels && m.max_labels !== 2 ? m.max_labels : 0), String(m.max_labels));
+    $("#mk-milestone").value = m.milestone === "next" ? "next" : "";
+    addOption($("#mk-stale"), String(m.stale_days && m.stale_days !== 14 ? m.stale_days : 0), `${m.stale_days} days`);
+    addOption($("#mk-wip"), String(m.wip_limit || 0), String(m.wip_limit));
+  }
+  // GET me lists the marker kinds this server offers when it offers fewer than all of
+  // them (server.Limits.Markers): the others are greyed out, and not saved as turned off.
+  function showMarkerKinds(me) {
+    const allowed = me && Array.isArray(me.markers) ? me.markers : null;
+    $("#markers-limited").hidden = !allowed;
+    for (const el of document.querySelectorAll("#marker-kinds [data-kind]")) {
+      const off = !!allowed && !allowed.includes(el.dataset.kind);
+      el.querySelector("input").disabled = off;
+      el.classList.toggle("unavailable", off);
+      el.title = off ? "Not offered by this server" : "";
+    }
+  }
+
   function readDisplay() {
     const dimOn = $("#dim-on").checked;
     return {
@@ -1354,6 +1413,7 @@ ${run}
       dim_until: dimOn ? $("#dim-until").value : "",
       workers: readWorkers(),
       scene: $("#scene").value,
+      markers: readMarkers(),
     };
   }
   const displayDirty = () => displaySaved != null && JSON.stringify(readDisplay()) !== JSON.stringify(displaySaved);
@@ -1425,6 +1485,7 @@ ${run}
     $("#dim-from").value = d.dim_from || "18:00";
     $("#dim-until").value = d.dim_until || "08:00";
     fillWorkers(d.workers);
+    fillMarkers(d.markers);
     fillSceneOptions(d.scene || "");
     showError($("#display-error"), "");
     updateDisplayBar();
@@ -1447,6 +1508,7 @@ ${run}
       timezone: d.timezone || "", dim_from: d.dim_from || "", dim_until: d.dim_until || "",
       workers: normWorkers(d.workers),
       scene,
+      markers: normMarkers(d.markers),
     };
     fillDisplay(displaySaved);
   };
