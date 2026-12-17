@@ -29,6 +29,8 @@ Branchwall shows metadata about work in progress, not the work itself. It is not
 
 **What it never sends:** prompts, the AI's replies, chat titles, code, diffs, file names or paths, commands, tool names, tool input or output. The server rejects any field it does not expect.
 
+**Each person can send less.** `branchwall-agent privacy` turns off the OS, SSH, branch, unpushed count, worker name or event detail on that machine; the agent then neither reads nor sends it, and the server is not told the choice.
+
 **What the TV shows** is up to the admin, on the settings page's **Privacy** tab. Each person can appear by name, initials, a pseudonym, or as an anonymous worker with no label. People, repos and branch names (for example `security/*`) can be hidden. The server applies these before anything reaches a TV. Anyone can keep their own machine off the board with `branchwall-agent hide`, or stop sending entirely with `branchwall-agent pause`.
 
 You can check all of this yourself: `branchwall-agent log` prints the last 20 requests exactly as they were sent. The full list of what is collected, how long it is kept and who sees it is in [docs/privacy.md](docs/privacy.md).
