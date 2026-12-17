@@ -420,6 +420,13 @@ input[type=range]#zoom:disabled { opacity: .45; }
 .privacy-people .pid { display: block; color: var(--dim); font-size: .8rem; }
 .privacy-people .shown { color: var(--muted); white-space: nowrap; }
 .privacy-people tr.is-hidden .shown { color: var(--dim); font-style: italic; }
+/* Views (Repos page): one block per view, its repos as ticks. */
+.views { margin-top: 1.5rem; }
+.view-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .9rem; }
+.view-item { border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem; }
+.view-item-head { display: flex; gap: .6rem; align-items: flex-end; flex-wrap: wrap; }
+.view-item-head .field { flex: 1 1 14rem; }
+.view-repos { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .35rem .9rem; }
 .privacy-repos { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .35rem; }
 .privacy-statement h3 { font-size: .95rem; margin: 1rem 0 .3rem; color: var(--muted); }
 .privacy-statement ul { margin: .2rem 0; padding-left: 1.2rem; }

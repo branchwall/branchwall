@@ -246,30 +246,30 @@ func (s *Server) tvGuardPage(h http.Handler, page bool) http.Handler {
 			httpError(w, http.StatusTooManyRequests, "too many wrong TV keys; wait a minute")
 			return
 		}
-		pass := func(cred, display string) {
-			ctx := context.WithValue(r.Context(), tvAccessKey{}, tvAccess{display: display, credential: cred})
+		pass := func(a tvAccess) {
+			ctx := context.WithValue(r.Context(), tvAccessKey{}, a)
 			h.ServeHTTP(w, r.WithContext(ctx))
 		}
 		if qk != "" {
-			id, ok, err := s.checkTV(r.Context(), qk)
+			a, ok, err := s.checkTV(r.Context(), qk)
 			if err != nil {
 				s.storeError(w, "display lookup", err)
 				return
 			}
 			if ok {
 				SetTVCookie(w, qk, isHTTPS(r))
-				pass(qk, id)
+				pass(a)
 				return
 			}
 		}
 		if cerr == nil && ck.Value != "" {
-			id, ok, err := s.checkTV(r.Context(), ck.Value)
+			a, ok, err := s.checkTV(r.Context(), ck.Value)
 			if err != nil {
 				s.storeError(w, "display lookup", err)
 				return
 			}
 			if ok {
-				pass(ck.Value, id)
+				pass(a)
 				return
 			}
 		}

@@ -388,7 +388,7 @@ function drawEmpty() {
   for (let i = 0; i < 4; i++) drawLaneBackground(i);
   drawDepot(laneTop(1), true);
   const s = { k: "h", x1: 8, x2: 300, y: laneTop(1) + MAIN_Y, P: P_MAIN, card: true }; bedH(s); railSeg(s); bufferStop(300, laneTop(1) + MAIN_Y);
-  drawMessage(W, FOOT, HEADER, ["No repos on the board yet.", "Add repos on the settings page and they appear here, one lane per repo."]);
+  drawMessage(W, FOOT, HEADER, emptyMessage(SC, ["No repos on the board yet.", "Add repos on the settings page and they appear here, one lane per repo."]));
 }
 
 // Snow (snow.js): display.snow "on", or "" (automatic) with a scene pack whose rail scenery has "weather": "snow".

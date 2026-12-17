@@ -236,6 +236,8 @@ function drawHeaderBar(t, sc, o) {
   o.logo(4, Math.floor(h1 / 2) - 7);
   let x = 4 + o.logoW + 4;
   x += (o.big ? T2(o.name, x, Math.floor((h1 - 1 - 14) / 2), "#f4f7fb") : T(o.name, x, ty, "#f4f7fb")) + 12;
+  // The view this screen shows (state.view), quietly after the name.
+  if (sc.view) x += T(sc.view, x, ty, "#7c87a3") + 12;
   if (sc.title) { T(sc.title, x, ty, "#9aa5bb"); return x; }
   const stats = sc.stats || { people: [], st: {} }, st = stats.st;
   // Right side first (clock, page, state chips), so the people list can stop short of it.
@@ -278,6 +280,13 @@ function drawOfflineChip(W, y, text) {
   R(x - 1, y - 1, w + 2, 13, "#04060c"); R(x, y, w, 11, "#2a1214"); R(x, y, w, 1, "#5a2a2c");
   R(x + 4, y + 4, 3, 3, "#ff5a52");
   T(text, x + 11, y + 2, "#ffb3ad", false);
+}
+// The empty board's message: a view's own when the state is a view's (state.view, or
+// the server's "view-unknown" notice for a view that does not exist).
+function emptyMessage(sc, lines) {
+  if (sc && sc.viewMissing) return ["This screen's view does not exist.", "Check the view in its link, or its display in Settings."];
+  if (sc && sc.view) return ["No repos in the view " + sc.view + " yet.", "Tick its repos on the settings page, Repos tab."];
+  return lines;
 }
 // A centred message panel, used before the first state arrives.
 function drawMessage(W, H, top, lines) {

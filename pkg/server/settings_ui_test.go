@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +86,81 @@ func TestSettingsUpdatesUI(t *testing.T) {
 	defer hs.Close()
 
 	script, _ := filepath.Abs("../../tools/uitest/updates.js")
+	args := []string{script, "--base", "http://" + addr, "--chrome", os.Getenv("BW_CHROME"), "--password", "ui-test-pw"}
+	if d := os.Getenv("BW_UI_SHOTS"); d != "" {
+		args = append(args, "--shots", d)
+	}
+	cmd := exec.Command(node, args...)
+	cmd.Env = os.Environ()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser check failed: %v\n%s", err, out)
+	}
+	t.Logf("%s", out)
+}
+
+// TestSettingsViewsUI drives the settings page's views and the TV page with
+// ?view= in a browser (tools/uitest/views.js). Opt-in like the one above:
+//
+//	BW_UI_TEST=1 NODE_PATH=<dir with playwright-core> BW_CHROME=<chrome> \
+//	  [BW_UI_VIEWS_ADDR=127.0.0.1:18390] [BW_UI_SHOTS=<dir>] go test ./pkg/server -run SettingsViewsUI
+func TestSettingsViewsUI(t *testing.T) {
+	if os.Getenv("BW_UI_TEST") != "1" {
+		t.Skip("set BW_UI_TEST=1 (with NODE_PATH and BW_CHROME) to run the browser check")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil || os.Getenv("BW_CHROME") == "" {
+		t.Fatal("needs node and BW_CHROME")
+	}
+	addr := os.Getenv("BW_UI_VIEWS_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:18390"
+	}
+	st := newTestStore()
+	now := time.Now()
+	st.UpsertPerson(tctx, "alex", "Alex", "#4fb3ff", now)
+	st.UpsertPerson(tctx, "sam", "Sam", "#ff8a4f", now)
+	_, alex, _ := st.CreateToken(tctx, "alex", "laptop", now)
+	_, sam, _ := st.CreateToken(tctx, "sam", "desktop", now)
+	st.SetRepos(tctx, []RepoConfig{{ID: "github.com/acme/app", Nick: "Frontend"}, {ID: "github.com/acme/infra", Nick: "Infra"}, {ID: "github.com/acme/mobile", Nick: "Phone app"}})
+	st.SetViews(tctx, []View{
+		{Name: "platform", Repos: []string{"github.com/acme/app", "github.com/acme/infra"}},
+		{Name: "mobile", Repos: []string{"github.com/acme/mobile"}},
+	}, nil)
+	srv, err := New(Options{Config: Config{AdminPassword: "ui-test-pw", DataDir: t.TempDir()}, Store: st, Static: web.FS, Logger: quietLog()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.Start(ctx)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: srv.Handler()}
+	go hs.Serve(ln)
+	defer hs.Close()
+
+	// Sessions in each repo and an odd job.
+	for i, ev := range []struct{ token, where string }{
+		{alex, `"repo":"github.com/acme/app","branch":"feat/login"`},
+		{sam, `"repo":"github.com/acme/mobile","branch":"fix/push"`},
+		{alex, `"repo":"github.com/acme/infra","branch":"feat/terraform"`},
+		{sam, `"folder":"notes"`},
+	} {
+		body := fmt.Sprintf(`{"v":1,"events":[{"session":"%012x%052x","kind":"prompt","os":"linux","remote":false,"at":"%s",%s}]}`,
+			0xbeef00+i, 0, time.Now().UTC().Format(time.RFC3339Nano), ev.where)
+		req, _ := http.NewRequest("POST", "http://"+addr+"/api/v1/events", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+ev.token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil || resp.StatusCode != 202 {
+			t.Fatalf("event %d: %v %v", i, err, resp)
+		}
+		resp.Body.Close()
+	}
+
+	script, _ := filepath.Abs("../../tools/uitest/views.js")
 	args := []string{script, "--base", "http://" + addr, "--chrome", os.Getenv("BW_CHROME"), "--password", "ui-test-pw"}
 	if d := os.Getenv("BW_UI_SHOTS"); d != "" {
 		args = append(args, "--shots", d)

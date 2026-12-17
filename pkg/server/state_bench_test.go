@@ -125,7 +125,7 @@ func BenchmarkStateJSON(b *testing.B) {
 	for b.Loop() {
 		touch(n)
 		n++
-		out, err := srv.stateJSON()
+		out, err := srv.stateJSON("")
 		if err != nil {
 			b.Fatal(err)
 		}

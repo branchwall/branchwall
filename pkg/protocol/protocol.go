@@ -372,6 +372,10 @@ type State struct {
 	// Notices are the active notices from the people who run the server,
 	// most severe first; left out when there are none.
 	Notices []Notice `json:"notices,omitempty"`
+	// View is the name of the view this state shows (docs/protocol.md
+	// "Views"): only that view's repos, the sessions in them and the
+	// ticker lines about them, and no odd jobs. Left out for all repos.
+	View string `json:"view,omitempty"`
 }
 
 // PackRef is one installed art pack (docs/packs.md).

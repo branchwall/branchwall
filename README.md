@@ -104,6 +104,8 @@ The install scripts never need root or admin rights, and they check the download
 
 Open `http://<server>:8080/tv/` in a full-screen browser on the TV. The scene style (railway or pipes), zoom, layout and other display options are on the settings page's **Display** tab. A TV hung on its side gets a portrait layout of its own, with shorter lanes and more of them on a screen. For a Raspberry Pi kiosk and other ways to drive the screen, see [deploy/tv/README.md](deploy/tv/README.md).
 
+One TV per team? Make a **view** (a named set of repos) at the bottom of the settings page's **Repos** tab and open that TV with `http://<server>:8080/tv/?view=<name>`. It shows only the view's repos, the sessions in them and their ticker lines.
+
 ## How it works
 
 ```

@@ -229,19 +229,19 @@ func TestHubOnePerDisplayRace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ch, err := h.subscribe(1000, fmt.Sprintf("client%d", i), "d1", 4, true)
+			ch, err := h.subscribe(1000, fmt.Sprintf("client%d", i), "d1", "", 4, true)
 			if err != nil {
 				t.Error(err)
 				return
 			}
 			chs[i] = ch
-			h.publish([]byte("{}"))
+			h.publish(map[string][]byte{"": []byte("{}")}, []string{""})
 		}()
 		wg.Add(1)
 		go func() { // another display alongside, left alone
 			defer wg.Done()
 			if i == 0 {
-				if _, err := h.subscribe(1000, "other", "d2", 4, true); err != nil {
+				if _, err := h.subscribe(1000, "other", "d2", "", 4, true); err != nil {
 					t.Error(err)
 				}
 			}

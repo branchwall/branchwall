@@ -86,6 +86,21 @@
       <button type="button" class="btn ghost" id="repos-revert" disabled>Revert</button>
       <button type="button" class="btn primary" id="repos-save" disabled>Save repos</button>
     </div>
+
+    <section class="card views" id="views-card" hidden aria-labelledby="views-h">
+      <h2 id="views-h">Views</h2>
+      <p class="hint">A view is a named set of these repos that a TV can show instead of all of them, for example one TV per team. A TV shows a view when its link ends in <code>?view=</code> and the view's name, as in <code id="views-example">/tv/?view=platform</code>. It shows the view's lanes, the sessions in its repos and their ticker lines. People in the header stay the whole team, counted within the view; odd jobs (work outside these repos) show only on TVs with all repos. Hidden repos and people stay hidden in every view. A repo can be in several views.</p>
+      <p class="warn" id="views-off" hidden>Views are not available on this server.</p>
+      <ul class="view-list" id="view-list" aria-label="Views"></ul>
+      <p id="view-empty" class="empty" hidden>No views yet: every TV shows all repos.</p>
+      <p class="hint" id="views-unsaved-repos" hidden>Save the repo list first to tick newly added repos.</p>
+      <div class="savebar">
+        <button type="button" class="btn" id="view-add">New view</button>
+        <span class="dirty" id="views-dirty" hidden>Unsaved changes</span>
+        <button type="button" class="btn ghost" id="views-revert" disabled>Revert</button>
+        <button type="button" class="btn primary" id="views-save" disabled>Save views</button>
+      </div>
+    </section>
   </section>
 
   <!-- ============================================================ people -->

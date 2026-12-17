@@ -38,7 +38,7 @@ func TestStateWireMirrorsProtocol(t *testing.T) {
 		}
 		return out
 	}
-	gotState := cat(names(reflect.TypeFor[stateHead]()), []string{"repos", "oddjobs", "events", "packs,omitempty", "health,omitempty", "notices,omitempty"})
+	gotState := cat(names(reflect.TypeFor[stateHead]()), []string{"repos", "oddjobs", "events", "packs,omitempty", "health,omitempty", "notices,omitempty", "view,omitempty"})
 	if want := names(reflect.TypeFor[protocol.State]()); !reflect.DeepEqual(gotState, want) {
 		t.Errorf("state fields %v, protocol.State %v", gotState, want)
 	}
@@ -215,6 +215,7 @@ func TestStateEncoderMatchesMarshalStatus(t *testing.T) {
 		}},
 		{"empty notices", func(st *protocol.State) { st.Notices = []protocol.Notice{} }},
 		{"no health", func(st *protocol.State) { st.Health = nil }},
+		{"view", func(st *protocol.State) { st.View = "platform" }},
 		{"anonymous person", func(st *protocol.State) {
 			st.People = map[string]protocol.Person{protocol.AnonPerson: {Name: "a worker", Color: "#9aa3b8", Anon: true}}
 			st.Events = []protocol.TickerEvent{{At: now, Kind: "ok", Text: "A worker's session x"}}
@@ -266,7 +267,7 @@ func TestStateJSONInvalidation(t *testing.T) {
 	}
 	state := func(what string) string {
 		t.Helper()
-		got, err := srv.stateJSON()
+		got, err := srv.stateJSON("")
 		if err != nil {
 			t.Fatal(err)
 		}

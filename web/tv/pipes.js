@@ -414,7 +414,7 @@ function drawEmpty() {
   drawPumpHouse(4, laneTop(1), true);
   pipeH(33, 140, laneTop(1) + MAIN_DY, STEEL);
   R(140, laneTop(1) + MAIN_DY - 4, 2, 9, STEEL[0]);
-  drawMessage(W, FOOT, HEADER, ["No repos on the board yet.", "Add repos on the settings page and they appear here,", "one lane per repo."]);
+  drawMessage(W, FOOT, HEADER, emptyMessage(SC, ["No repos on the board yet.", "Add repos on the settings page and they appear here,", "one lane per repo."]));
 }
 
 // Snow (snow.js): display.snow "on", or "" (automatic) with a scene pack whose pipes scenery has "weather": "snow".

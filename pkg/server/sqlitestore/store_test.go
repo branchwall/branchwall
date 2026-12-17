@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -448,5 +449,40 @@ func TestPruneBefore(t *testing.T) {
 	}
 	if n, err := st.PruneBefore(tctx, cutoff, 0); n != 0 || err != nil {
 		t.Errorf("limit 0 = %d, %v", n, err)
+	}
+}
+
+func TestViewsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vs, err := s.Views(tctx); err != nil || vs == nil || len(vs) != 0 {
+		t.Fatalf("empty: %v %v", vs, err)
+	}
+	want := []server.View{
+		{Name: "mobile", Repos: []string{"github.com/acme/mobile"}},
+		{Name: "platform", Repos: []string{"github.com/acme/app", "github.com/acme/infra"}},
+		{Name: "empty", Repos: []string{}},
+	}
+	if err := s.SetViews(tctx, want, map[string]string{"old": "mobile"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s, err = Open(dir) // survives a restart
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, err := s.Views(tctx)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if err := s.SetViews(tctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Views(tctx); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("cleared: %+v %v", got, err)
 	}
 }

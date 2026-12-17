@@ -31,8 +31,8 @@ type stateHead struct {
 	GeneratedAt time.Time                  `json:"generated_at"`
 	Display     protocol.Display           `json:"display"`
 	People      map[string]protocol.Person `json:"people"`
-	// then "repos", "oddjobs", "events", and "packs", "health" and
-	// "notices" (each omitempty)
+	// then "repos", "oddjobs", "events", and "packs", "health",
+	// "notices" and "view" (each omitempty)
 }
 
 type repoHead struct {
@@ -204,6 +204,11 @@ func (e *stateEncoder) encode(st protocol.State) ([]byte, error) {
 	}
 	if len(st.Notices) > 0 {
 		if buf, err = appendField(buf, "notices", st.Notices); err != nil {
+			return nil, err
+		}
+	}
+	if st.View != "" {
+		if buf, err = appendField(buf, "view", st.View); err != nil {
 			return nil, err
 		}
 	}
