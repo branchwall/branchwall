@@ -5,12 +5,7 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 ## Unreleased
 
-### Fixed
-- TV: the page has an icon (the settings page's), so browsers no longer ask for `/favicon.ico` and log a 404 console error on every TV.
-- TV: with display scaling such as 125%, the scene is drawn at a whole number of screen pixels per scene pixel, so the pixel art stays even and fills the screen (Pipeworks on a 1080p screen at 125% was 2.5 pixels per scene pixel and left a border).
-
-### Changed
-- TV: on 1440p screens (2560×1440, and ultrawides 1440 pixels tall) automatic zoom stops at ×3, as its description says, instead of ×2. Text there is half as big again when the board is zoomed out to fit more repos; a busy board may need one more page. Zoom 2 (Settings → Display → Zoom) keeps the smaller text and more lanes per page.
+Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
 ## v0.1.1 (2026-12-16)
 

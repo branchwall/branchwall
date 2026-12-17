@@ -4,12 +4,17 @@
 //	release tag [-dry-run] vX.Y.Z
 //	    check that the tree is clean and on main, that vX.Y.Z is valid semver
 //	    and newer than every existing v* tag, that CHANGELOG.md has an entry
-//	    for it and that `go test ./...` passes; then create the annotated tag
-//	    (message: the CHANGELOG entry). It never pushes: it prints the
+//	    for it, that changelog.d/ has no fragments left and that
+//	    `go test ./...` passes; then create the annotated tag (message: the
+//	    CHANGELOG entry). It never pushes: it prints the
 //	    `git push origin vX.Y.Z` that starts the release workflow.
 //	release notes vX.Y.Z
 //	    print the CHANGELOG.md entry for vX.Y.Z (the release workflow uses it
 //	    as the release notes). Fails if there is none.
+//	release changelog [-dry-run] [-date YYYY-MM-DD] vX.Y.Z
+//	    gather the items under Unreleased and the fragments in changelog.d/
+//	    into a "## vX.Y.Z (date)" entry, by heading, and delete the
+//	    fragments. `make changelog VERSION=vX.Y.Z` runs it.
 package main
 
 import (
@@ -22,6 +27,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const changelog = "CHANGELOG.md"
@@ -32,7 +38,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	usage := func() int {
-		fmt.Fprintln(stderr, "usage: release tag [-dry-run] vX.Y.Z | release notes vX.Y.Z")
+		fmt.Fprintln(stderr, "usage: release tag [-dry-run] vX.Y.Z | release notes vX.Y.Z | release changelog [-dry-run] [-date YYYY-MM-DD] vX.Y.Z")
 		return 2
 	}
 	if len(args) == 0 {
@@ -49,6 +55,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprintln(stdout, notes)
+		return 0
+	case "changelog":
+		fs := flag.NewFlagSet("changelog", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dry := fs.Bool("dry-run", false, "print the entry; change nothing")
+		date := fs.String("date", time.Now().UTC().Format("2006-01-02"), "the release date, YYYY-MM-DD")
+		if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 1 {
+			return usage()
+		}
+		if err := gather(changelog, fragmentDir, fs.Arg(0), *date, *dry, stdout); err != nil {
+			fmt.Fprintln(stderr, "release:", err)
+			return 1
+		}
 		return 0
 	case "tag":
 		fs := flag.NewFlagSet("tag", flag.ContinueOnError)
@@ -126,6 +145,15 @@ func tag(version string, dry bool, stdout, stderr io.Writer) error {
 		return err
 	}
 	step("%s has an entry for %s", changelog, version)
+
+	left, err := fragments(fragmentDir)
+	if err != nil {
+		return err
+	}
+	if len(left) > 0 {
+		return fmt.Errorf("%s/ still has %d fragment(s) not in the changelog: run make changelog VERSION=%s, merge that, then tag", fragmentDir, len(left), version)
+	}
+	step("no fragments left in %s/", fragmentDir)
 
 	fmt.Fprintln(stdout, "  ..  go test ./...")
 	cmd := exec.Command("go", "test", "./...")
