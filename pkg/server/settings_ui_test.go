@@ -59,6 +59,9 @@ func TestSettingsUpdatesUI(t *testing.T) {
 	srv, err := New(Options{
 		Config: Config{AdminPassword: "ui-test-pw", UpdateFeed: feed.URL, AgentDist: dist},
 		Store:  st, Static: web.FS, Version: "v1.0.0", Logger: quietLog(),
+		SettingsLinks: func(*http.Request) []SettingsLink {
+			return []SettingsLink{{Label: "Billing and account", URL: "/account/"}, {Label: "Script", URL: "javascript:alert(1)"}}
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

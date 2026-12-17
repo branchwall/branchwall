@@ -269,6 +269,10 @@ dimmed as a whole. Re-run the exporter after changing the built-in art; see
   Display → Workers (per AI tool) and in People (per person or token), with
   the same live previews.
 - **Scene**: Display → Scene picks one scene pack, or the built-in scene.
+- **Preview**: each pack on the Packs tab has a Preview button that draws the
+  example board with it. Its Screen picker shows the board as a TV of that size
+  draws it (720p to 8K, ultrawide, portrait, and 125%, 150% or 200% display
+  scaling), shrunk to fit, so you can check how the art scales before using it.
 
 Deleting a pack that is in use is allowed; anything that used it falls back
 to the next choice (machine → person → AI tool → the tool's default). A

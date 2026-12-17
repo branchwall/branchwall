@@ -212,6 +212,7 @@
     $("#tabs").hidden = true;
     $("#signout").hidden = true;
     $("#whoami").hidden = true;
+    showLinks(null);
     setView("signin");
     document.title = "Sign in · Branchwall settings";
     const link = safeLoginURL(data && data.login_url);
@@ -234,9 +235,22 @@
     pw.focus();
   }
 
+  // showLinks puts the embedder's links (GET me "links", Options.SettingsLinks)
+  // in the header: same-site paths and http(s) URLs only, at most six.
+  function showLinks(me) {
+    const nav = $("#header-links");
+    const links = (me && Array.isArray(me.links) ? me.links : []).slice(0, 6).flatMap(l => {
+      const href = l && safeLoginURL(l.url), label = l && typeof l.label === "string" ? l.label.trim().slice(0, 40) : "";
+      return href && label ? [h("a.btn.ghost.small", { href, text: label })] : [];
+    });
+    nav.replaceChildren(...links);
+    nav.hidden = !links.length;
+  }
+
   // showIdentity shows who is signed in, when GET me says (an Auth with
-  // Identity); the default password sign-in says nothing.
+  // Identity); the default password sign-in says nothing. Also the header links.
   function showIdentity(me) {
+    showLinks(me);
     const el = $("#whoami");
     const who = me && (me.name || me.login);
     el.hidden = !who;
@@ -1048,6 +1062,61 @@ ${run}
     return tvPassDone;
   }
 
+  // ------------------------------------------------------------------ TV previews
+  // The previews show the TV page as a chosen screen draws it (screens.js, the
+  // sizes tools/uitest/tv-resolutions.js tests): a frame at the screen's size in
+  // CSS pixels, told the screen's device pixel ratio with ?dpr= (the TV page
+  // honours it only in a frame on this origin), shrunk to fit with a transform.
+  // The TV's own zoom and fitCanvas then pick the canvas and whole-number scale
+  // that screen would get. The choice is kept in this browser for every preview.
+  const SCREENS = (window.BWScreens || []).filter(s => s.preview !== false);
+  const SCREEN_KEY = "branchwall.settings.preview-screen";
+  function previewScreen() {
+    let name = null;
+    try { name = localStorage.getItem(SCREEN_KEY); } catch { /* storage off */ }
+    return SCREENS.find(s => s.name === name) || SCREENS.find(s => s.name === "1080p") || SCREENS[0];
+  }
+  const fitObserver = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => fitTV(e.target))) : null;
+  // screenQuery is what tells the framed TV page it is on screen sc: its pixel
+  // ratio, and its orientation pinned to the screen's shape, so a portrait
+  // layout chosen for this browser's own TV (quick settings) doesn't turn it.
+  const screenQuery = sc => "&dpr=" + sc.dpr + "&orientation=" + (sc.h > sc.w ? "portrait" : "landscape");
+
+  // fitTV sizes the stage's screen box to the space there is (at most 960 wide
+  // and 600 tall) and scales its frame to match.
+  function fitTV(stage) {
+    const box = stage.querySelector(".tv-screen"), frame = box && box.querySelector("iframe");
+    if (!frame) return;
+    const w = Number(box.dataset.w), hgt = Number(box.dataset.h), avail = stage.clientWidth - 2; // the box's border
+    if (avail <= 0) return; // hidden: fitted again when shown
+    const bw = Math.max(1, Math.floor(Math.min(avail, 960, 600 * w / hgt))), k = bw / w;
+    box.style.width = bw + "px"; box.style.height = Math.round(hgt * k) + "px";
+    frame.style.transform = `scale(${k})`;
+    const note = stage.querySelector(".tv-screen-note"), dpr = Number(box.dataset.dpr) || 1;
+    if (note) note.textContent = `${Math.round(w * dpr)} × ${Math.round(hgt * dpr)} device pixels` +
+      (dpr !== 1 ? ` (${w} × ${hgt} at ${Math.round(dpr * 100)}% scaling)` : "") + `, shown at ${Math.round(k * 1000) / 10}%`;
+  }
+  let screenPicks = 0;
+  // tvPreview fills stage: tabs (a style switch, or null), a screen picker and
+  // the TV page at src (a /tv/ address with its query, without dpr) in that screen.
+  function tvPreview(stage, tabs, src, title, attrs) {
+    const sc = previewScreen();
+    const id = stage.dataset.pick || (stage.dataset.pick = "screen-pick-" + ++screenPicks);
+    const pick = h("select", { id, onchange: e => {
+      try { localStorage.setItem(SCREEN_KEY, e.target.value); } catch { /* storage off */ }
+      tvPreview(stage, tabs, src, title, attrs);
+      document.getElementById(id)?.focus();
+    } }, SCREENS.map(s => h("option", { value: s.name, text: s.label, selected: s.name === sc.name })));
+    const frame = h("iframe", Object.assign({ title: `${title}, on a ${sc.label} screen`, src: src + screenQuery(sc) }, attrs));
+    frame.style.width = sc.w + "px"; frame.style.height = sc.h + "px";
+    const box = h("div.tv-screen", { "data-w": String(sc.w), "data-h": String(sc.h), "data-dpr": String(sc.dpr), "data-screen": sc.name }, frame);
+    stage.replaceChildren(
+      h("div.tv-preview-bar", null, tabs, h("span.tv-screen-pick", null, h("label", { for: id, text: "Screen" }), pick)),
+      box, h("p.hint.tv-screen-note"));
+    if (fitObserver && !stage.dataset.fitted) { stage.dataset.fitted = "1"; fitObserver.observe(stage); }
+    fitTV(stage);
+  }
+
   // animPreview fills a .anim-preview box (Display → Animations): a "Preview" toggle that
   // shows the TV page in a frame, on the example state, playing the animation chosen in
   // the select named by data-for (saved or not) over and over (?demo=merge|delete).
@@ -1055,17 +1124,16 @@ ${run}
     if (box.dataset.ready) return;
     box.dataset.ready = "1";
     const sel = document.getElementById(box.dataset.for), names = { pipes: "Pipes", rail: "Railway" };
-    let style = "pipes", frame = null;
+    let style = "pipes";
     const key = box.dataset.demo === "merge" ? "merge_anim" : "delete_anim";
-    const src = () => "../tv/?state=sample-state.json&now=state&fps=24&layout=pages&snow=off&orientation=landscape&style=" + style +
+    const src = () => "../tv/?state=sample-state.json&now=state&fps=24&layout=pages&snow=off&style=" + style +
       "&demo=" + box.dataset.demo + "&" + key + "=" + encodeURIComponent(sel.value || "full");
     const stage = h("div.pack-preview", { hidden: true });
     const tabs = h("div.pack-preview-styles", { role: "group", "aria-label": "Style" });
     const draw = () => {
       tabs.replaceChildren(...["pipes", "rail"].map(s2 => h("button.btn.small" + (s2 === style ? ".primary" : ""), {
         type: "button", text: names[s2], "aria-pressed": String(s2 === style), onclick: () => { style = s2; draw(); } })));
-      frame = h("iframe", { title: `${box.dataset.demo === "merge" ? "Merge" : "Delete"} animation preview, ${names[style]}`, src: src() });
-      stage.replaceChildren(tabs, frame);
+      tvPreview(stage, tabs, src(), `${box.dataset.demo === "merge" ? "Merge" : "Delete"} animation preview, ${names[style]}`);
     };
     const btn = h("button.btn.small", { type: "button", text: "Preview", "aria-expanded": "false", onclick: () => {
       const open = stage.hidden;
@@ -1462,16 +1530,15 @@ ${run}
     const styles = (p.scene && p.scene.length ? p.scene : ["pipes", "rail"]).filter(s => s === "pipes" || s === "rail");
     const names = { pipes: "Pipeworks", rail: "Branch Line" };
     const box = h("div.pack-preview", { hidden: true });
-    const src = st => "../tv/?state=sample-state.json&now=state&fps=12&orientation=landscape&style=" + st +
+    const src = st => "../tv/?state=sample-state.json&now=state&fps=12&style=" + st +
       "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "") +
       (p.workers ? "&workers=" + encodeURIComponent(p.id) : "");
     const show = st => {
-      const frame = h("iframe", { title: `${p.name || p.id} in ${names[st]}`, src: src(st), loading: "lazy" });
       const tabs = styles.length > 1 ? h("div.pack-preview-styles", { role: "group", "aria-label": "Style" },
         styles.map(s2 => h("button.btn.small" + (s2 === st ? ".primary" : ""), {
           type: "button", text: names[s2], "aria-pressed": String(s2 === st), onclick: () => show(s2),
         }))) : null;
-      box.replaceChildren(...[tabs, frame].filter(Boolean));
+      tvPreview(box, tabs, src(st), `${p.name || p.id} in ${names[st]}`, { loading: "lazy" });
     };
     const btn = h("button.btn.small", {
       type: "button", text: "Preview", "aria-expanded": "false",

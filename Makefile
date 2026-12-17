@@ -12,6 +12,9 @@
 #   make tv-sizes [SIZES=fast|all|every|16k] [CHROME=<chrome>]
 #                 the TV page at screen sizes from 720p to 16K in headless Chromium
 #                 (tools/uitest/README.md; needs node and npm ci --prefix tools/uitest)
+#   make settings-preview [SIZES=fast|all|<names>] [CHROME=<chrome>]
+#                 the settings page's TV previews at every screen they offer, against
+#                 the TV page in a real window of that size (tools/uitest/README.md)
 #   make clean
 #
 # Version, commit and build source live in pkg/buildinfo and are set here
@@ -51,7 +54,7 @@ GOFLAGS_SRV := -trimpath -buildvcs=false -tags timetzdata -ldflags "$(LDFLAGS)"
 AGENT_TARGETS  := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 SERVER_TARGETS := linux/amd64 linux/arm64
 
-.PHONY: all build test vet tv-sizes agents server checksums dist licenses check-vars go-version verify-reproducible changelog release docker clean
+.PHONY: all build test vet tv-sizes settings-preview agents server checksums dist licenses check-vars go-version verify-reproducible changelog release docker clean
 
 all: build
 
@@ -71,6 +74,8 @@ vet:
 export SIZES CHROME
 tv-sizes: build
 	node tools/uitest/tv-resolutions.js --server bin/branchwall-server --sizes "$${SIZES:-all}" $${CHROME:+--chrome "$$CHROME"}
+settings-preview: build
+	node tools/uitest/settings-preview.js --server bin/branchwall-server --sizes "$${SIZES:-all}" $${CHROME:+--chrome "$$CHROME"}
 
 # VERSION: letters, digits and . _ + - (a tag, `git describe` output or dev).
 # COMMIT: empty or a hex commit hash.

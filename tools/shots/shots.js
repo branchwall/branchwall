@@ -447,6 +447,24 @@ async function settingsShots() {
       await page.locator("#workers-by-agent fieldset").first().screenshot({ path: f }); done(f);
       await page.setViewportSize(vp);
     }
+    if (v === "desktop") {
+      // The merge animation preview on a 3440x1440 screen (the Screen picker).
+      const f = `${SET}/display-preview-screen.png`;
+      await page.click('.subnav a[data-sub="animations"]');
+      const box = page.locator('.anim-preview[data-demo="merge"]');
+      await box.locator("button", { hasText: "Preview" }).click();
+      await box.locator("select").selectOption("ultrawide-3440");
+      const frame = await (await box.locator('.tv-screen[data-screen="ultrawide-3440"] iframe').elementHandle()).contentFrame();
+      await frame.waitForFunction(() => window.BWTV && BWTV.zoomNow() > 0);
+      await box.locator("select").evaluate(el => el.blur());
+      await page.waitForTimeout(1500);
+      const h = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width: vp.width, height: h });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await box.locator("xpath=ancestor::div[contains(@class,'field')]").screenshot({ path: f }); done(f);
+      await page.setViewportSize(vp);
+      await box.locator("button", { hasText: "Hide preview" }).click();
+    }
     await page.click("#display-revert");
     // 9: status.
     await page.goto(BASE + "/settings/#status"); await page.waitForTimeout(1200);

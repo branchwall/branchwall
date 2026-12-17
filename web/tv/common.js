@@ -8,6 +8,18 @@
 const Q = new URLSearchParams(location.search);
 const VIEW = Q.get("view") || "tv";
 const FIXED_T = Q.has("t") ? parseFloat(Q.get("t")) : null;
+// ?dpr=: the device pixel ratio of the screen a settings page preview stands for
+// (web/settings/screens.js). The preview frames this page at that screen's CSS size
+// and scales the frame down to fit; the zoom and fitCanvas then decide in that screen's
+// device pixels, as the real TV would. Honoured only inside a frame on the same origin
+// (the settings page), so a TV opened with it in the address keeps its own ratio.
+const PREVIEW_DPR = (() => {
+  const v = parseFloat(Q.get("dpr"));
+  if (!(v >= 0.5 && v <= 4)) return 0;
+  try { return window.parent !== window && window.parent.location.origin === location.origin ? v : 0; } catch (e) { return 0; }
+})();
+// The device pixel ratio the layout uses: the preview's, else the screen's.
+function screenDPR() { return PREVIEW_DPR || devicePixelRatio || 1; }
 
 let g = null; // the 2D context currently being drawn on
 // ---------------------------------------------------------------- helpers
@@ -279,10 +291,10 @@ function drawMessage(W, H, top, lines) {
 // pixel when that fills at least 82% of it. Counted in device pixels, not CSS pixels:
 // at 125% scaling a whole CSS multiple is not a whole device multiple (2 CSS = 2.5).
 function fitScale(W, H) {
-  const s = Math.min(innerWidth / W, innerHeight / H) * (devicePixelRatio || 1);
+  const s = Math.min(innerWidth / W, innerHeight / H) * screenDPR();
   return Math.floor(s) >= 1 && Math.floor(s) / s > 0.82 ? Math.floor(s) : s;
 }
 function fitCanvas(cv, W, H) {
-  const k = fitScale(W, H), dpr = devicePixelRatio || 1;
+  const k = fitScale(W, H), dpr = screenDPR();
   cv.style.width = Math.round(W * k) / dpr + "px"; cv.style.height = Math.round(H * k) / dpr + "px";
 }

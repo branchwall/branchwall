@@ -76,6 +76,8 @@ main:focus { outline: none; }
 .tabs a:hover { color: var(--text); background: var(--panel-2); }
 .tabs a[aria-current="page"] { color: var(--yellow); border-color: var(--line-2); background: var(--panel); box-shadow: inset 0 -2px 0 var(--yellow); }
 #signout { margin-left: .25rem; }
+.header-links { display: flex; gap: .4rem; flex-wrap: wrap; }
+.header-links .btn { text-decoration: none; }
 .whoami { color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
 #signin-sso .btn { margin-top: .5rem; text-decoration: none; }
 
@@ -265,8 +267,16 @@ input[type="file"]::file-selector-button {
 .pack-meta { color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
 .pack-preview-wrap { margin-top: .5rem; }
 .pack-preview { margin-top: .5rem; }
-.pack-preview-styles { display: flex; gap: .4rem; margin-bottom: .4rem; }
-.pack-preview iframe { display: block; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 6px; background: #0b0f1a; }
+.pack-preview-styles { display: flex; gap: .4rem; }
+/* TV previews (app.js tvPreview): the frame is the chosen screen's size in CSS
+   pixels, scaled down to the box with a transform set from app.js. */
+.tv-preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-bottom: .4rem; }
+.tv-screen-pick { display: flex; align-items: center; gap: .4rem; }
+.tv-screen-pick label { margin: 0; color: var(--muted); font-size: .85rem; }
+.tv-screen-pick select { width: auto; max-width: 100%; }
+.tv-screen { position: relative; overflow: hidden; width: 100%; max-width: 960px; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 6px; background: #05070d; }
+.tv-screen iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+.tv-screen-note { margin: .3rem 0 0; }
 .pack-list .error { margin-top: .25rem; font-weight: 600; overflow-wrap: anywhere; }
 .badges { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .3rem; }
 .badge {

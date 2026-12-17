@@ -30,6 +30,8 @@
     <a href="#updates" data-tab="updates">Updates</a>
     <a href="#status" data-tab="status">Status</a>
   </nav>
+  <!-- Links an embedder adds (GET /admin/api/me "links", Options.SettingsLinks). -->
+  <nav class="header-links" id="header-links" aria-label="More" hidden></nav>
   <span class="whoami" id="whoami" hidden></span>
   <button type="button" class="btn ghost small" id="signout" hidden>Sign out</button>
 </header>
@@ -374,7 +376,7 @@
           </select>
           <div class="anim-preview" data-demo="delete" data-for="delete-anim"></div>
         </div>
-        <p class="hint">The previews use example repos and repeat every few seconds, with the choice above (saved or not).</p>
+        <p class="hint">The previews use example repos and repeat every few seconds, with the choice above (saved or not). Pick a screen to see the board as a TV of that size draws it, shrunk to fit here.</p>
       </fieldset>
 
       <p class="error" id="display-error" role="alert" hidden></p>
@@ -720,6 +722,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="workers-preview.js"></script>
+<script src="screens.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
