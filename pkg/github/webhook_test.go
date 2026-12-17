@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -356,5 +359,50 @@ func TestRunFirstPollOffset(t *testing.T) {
 	waitFor(t, "first resync", func() bool { return f.hit(repo) >= 2 })
 	if d := time.Since(start); d < 290*time.Millisecond {
 		t.Errorf("first resync after %v, want about 300ms", d)
+	}
+}
+
+// TestPushPayloadNotKept: a push delivery lists commit messages, authors
+// and changed file names. ParseEvent keeps none of it: the Event has only
+// the event name, action, kind, repo, a CI SHA and the installation id,
+// and the webhook handler logs nothing about the body.
+func TestPushPayloadNotKept(t *testing.T) {
+	if n := reflect.TypeFor[Event]().NumField(); n != 6 {
+		t.Fatalf("Event has %d fields; check that a new one cannot carry payload content, then update this test", n)
+	}
+	body := []byte(`{"ref":"refs/heads/feat/x","after":"` + sha40("e1") + `",
+	  "repository":{"full_name":"Acme/Widgets"},"installation":{"id":4242},
+	  "head_commit":{"id":"` + sha40("e1") + `","message":"SECRET_SUBJECT\n\nSECRET_BODY","author":{"name":"SECRET_AUTHOR","email":"secret@example.com"},
+	    "added":["SECRET_FILE_ADDED.go"],"removed":["SECRET_FILE_REMOVED.go"],"modified":["SECRET_FILE_MODIFIED.go"]},
+	  "commits":[{"id":"` + sha40("e1") + `","message":"SECRET_SUBJECT\n\nSECRET_BODY","added":["SECRET_FILE_ADDED.go"]}],
+	  "pusher":{"name":"SECRET_PUSHER"}}`)
+	ev, err := ParseEvent("push", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Kind != EventRepo || ev.Repo != "github.com/acme/widgets" || ev.Installation != 4242 || ev.SHA != "" {
+		t.Fatalf("event %+v", ev)
+	}
+	if s := fmt.Sprintf("%#v", ev); strings.Contains(s, "SECRET") {
+		t.Fatalf("event keeps payload content: %s", s)
+	}
+
+	// Through the handler, with a logger that records everything.
+	var logs bytes.Buffer
+	f := newFake(t)
+	s := newTestSource(t, f, &clock{t: testNow})
+	s.log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s.c.log = s.log
+	req := httptest.NewRequest("POST", "/github/webhook", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-GitHub-Event", "push")
+	req.Header.Set("X-Hub-Signature-256", signBody("s3cret", body))
+	rec := httptest.NewRecorder()
+	s.WebhookHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if strings.Contains(logs.String(), "SECRET") || strings.Contains(rec.Body.String(), "SECRET") {
+		t.Fatalf("payload content logged or echoed:\n%s", logs.String())
 	}
 }
