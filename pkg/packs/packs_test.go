@@ -577,7 +577,9 @@ func TestCheckLines(t *testing.T) {
 
 func TestCheckLinesRejects(t *testing.T) {
 	lines := func(m map[string]any) map[string]any { return m["scene"].(map[string]any)["lines"].(map[string]any) }
-	up := func(m map[string]any) map[string]any { return lines(m)["tiles"].(map[string]any)["up"].(map[string]any) }
+	up := func(m map[string]any) map[string]any {
+		return lines(m)["tiles"].(map[string]any)["up"].(map[string]any)
+	}
 	cases := []struct {
 		name string
 		mod  func(m map[string]any)
