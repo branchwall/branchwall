@@ -81,8 +81,8 @@ window.BWLines = (() => {
       const d = lane.develop, af = at(d.from), rise = geo.slant ? Math.abs(devC) : 0;
       push({ kind: "fork", line: "develop", state: "open", a: af, c: 0, depth: -0.5 });
       push({ kind: "riser", line: "develop", state: "open", a1: af, a2: af + rise, c1: 0, c2: devC, depth: 1 });
-      push({ kind: "bend", line: "develop", state: "open", a: af + rise, c: devC, depth: 1 });
       push({ kind: "straight", line: "develop", state: "open", a1: af + rise, a2: at(d.to), c1: devC, c2: devC, depth: 1 });
+      push({ kind: "bend", line: "develop", state: "open", a: af + rise, c: devC, depth: 1 }); // over the row's first tile
       for (let k = d.from + 1; k < d.to; k++) push({ kind: "joint", line: "develop", state: "open", a: at(k), c: devC, k, depth: 1 });
       push({ kind: "end", line: "develop", state: "open", a: at(d.to), c: devC, depth: 1 });
       for (const rel of lane.releases || []) {
@@ -110,8 +110,8 @@ window.BWLines = (() => {
       const onParent = cp ? 0.5 : -0.5; // junctions go over the parent line: develop (depth 1) or the trunk (0)
       P({ kind: "fork", a: af, c: cp, depth: onParent });
       P({ kind: "riser", a1: af, a2: ab, c1: cp, c2: cr });
-      P({ kind: "bend", a: ab, c: cr });
       P({ kind: "straight", a1: ab, a2: b.merged ? ate - rise : ate, c1: cr, c2: cr });
+      P({ kind: "bend", a: ab, c: cr }); // over the row's first tile, as the rejoin is over its last
       for (let k = b.from + 1; k < b.to; k++) { const a = at(k); if (a > ab && a < (b.merged ? ate - rise : ate)) P({ kind: "joint", a, c: cr, k }); }
       if (b.merged) {
         P({ kind: "rejoin", a: ate - rise, c: cr });
