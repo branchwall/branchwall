@@ -235,10 +235,12 @@ window.BWLines = (() => {
   function drawTiles(kit, F, list, time, opts) {
     opts = opts || {};
     for (const p of list) {
-      // A slanted riser coming back towards the trunk (a merge's return) uses its side's
-      // tile mirrored across, so its diagonal leans the way it runs.
-      const back = p.kind === "riser" && p.a1 !== p.a2 && Math.abs(p.c2) < Math.abs(p.c1);
-      const side = (p.side || 1) * (back ? -1 : 1);
+      // A slanted riser leans the way it runs: across increasing as along increases is the
+      // + side's tile, the other way the - side's (mirrored). That covers a merge's return
+      // towards the trunk and a return that crosses the trunk (from develop to a row on the
+      // other side), where the across distances are equal.
+      const lean = p.kind === "riser" && p.a1 !== p.a2 ? Math.sign(p.c2 - p.c1) * Math.sign(p.a2 - p.a1) : 0;
+      const side = lean || (p.side || 1);
       const t = p.kind === "riser" && !kit.has("riser") ? null : kit.pick(p.kind, p.state, side, p.line);
       if (!t && p.kind === "fill") continue;
       const faded = p.fade || (p.kind !== "fill" && (p.state === "merged" || p.state === "lifted") && opts.fillFaded);
