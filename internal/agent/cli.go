@@ -481,6 +481,11 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = os.Remove(filepath.Join(dir, stateFile))
 	_ = os.Remove(filepath.Join(dir, namesFile))
+	// Another server: the last update check (its policy, its offer) was
+	// that server's. The first hook schedules this one's.
+	if old == nil || old.Server != server {
+		_ = os.Remove(filepath.Join(dir, updateStateFile))
+	}
 
 	fmt.Fprintf(stdout, "Joined %s as %s (%d repos on the server's list).\n", server, name, len(cfg.Repos))
 	if workerName != "" {
@@ -855,12 +860,18 @@ func printBuildStatus(stdout io.Writer, dir string, cfg *Config) {
 	}
 	us := loadUpdateState(dir)
 	fmt.Fprintf(stdout, "Updates:    %s\n", autoUpdateLine(cfg, us))
-	if us.LastCheck.IsZero() {
+	switch {
+	case us.LastCheck.IsZero():
 		fmt.Fprintln(stdout, "Last check: none yet")
-	} else {
+	case !us.current(buildinfo.Version):
+		// Made by the binary this one replaced: its result and offer are
+		// about that binary. The next check (us.NextCheck) is this one's.
+		fmt.Fprintf(stdout, "Last check: none by this binary (%s) yet; the one %s was by the binary it replaced\n",
+			buildinfo.Version, ago(us.LastCheck))
+	default:
 		fmt.Fprintf(stdout, "Last check: %s, %s\n", ago(us.LastCheck), us.LastResult)
 	}
-	if us.Available != "" {
+	if us.Available != "" && us.Available != buildinfo.Version && us.current(buildinfo.Version) {
 		fmt.Fprintf(stdout, "            %s is available: branchwall-agent update\n", us.Available)
 	}
 }
