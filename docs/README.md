@@ -22,6 +22,7 @@ Elsewhere in the repo:
 | [pkg/github/README.md](../pkg/github/README.md) | the GitHub source: the App, webhooks, polling and the API call budget |
 | [web/tv/README.md](../web/tv/README.md) | the TV page: files, address options, how the state is drawn |
 | [tools/shots/README.md](../tools/shots/README.md) | re-making the screenshots |
+| [tools/uitest/README.md](../tools/uitest/README.md) | browser checks: the TV page at screen sizes from 720p to 16K, the settings page's update parts |
 | [tools/export-pack/README.md](../tools/export-pack/README.md) | exporting the built-in art as a template pack |
 | [CHANGELOG.md](../CHANGELOG.md) | what changed in each release |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | building, testing and pull requests |

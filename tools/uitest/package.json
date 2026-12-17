@@ -1,0 +1,9 @@
+{
+  "name": "branchwall-uitest",
+  "private": true,
+  "description": "Browser checks of the TV and settings pages (tools/uitest/README.md). Not shipped.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

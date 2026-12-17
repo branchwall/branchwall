@@ -98,6 +98,8 @@ go test ./web/   # the samples decode strictly into protocol.State
 
 `docs/shots/tv/` holds the verification screenshots (1920×1080, headless Chromium, `t=3.3&now=state`). [tools/shots/README.md](../../tools/shots/README.md) says how to make them again.
 
+`make tv-sizes` opens the page at screen sizes from 720p to 16K, ultrawide, portrait and high DPR, and checks the layout through the page's own scene and drawing calls: no scrollbars, everything inside the window, text big enough to read across a room, whole-number scaling, every repo reachable by pages or scrolling, no console errors ([tools/uitest/README.md](../../tools/uitest/README.md)).
+
 ### Animation choices and previews
 
 `display.merge_anim` (`""` water or a train, then confetti; `confetti`; `none`) and

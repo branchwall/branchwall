@@ -81,6 +81,56 @@ jobs:
           $positional = $params.Values | Where-Object { $_.ParameterSets.Values | Where-Object { $_.Position -ge 0 } }
           $positional = @($positional); if ($positional.Count -ne 1 -or $positional[0].Name -ne "Code") { "positional parameters: $($positional.Name)"; exit 1 }
 
+  # The TV page at screen sizes from 720p to 8K, ultrawide, portrait and high
+  # DPR, in headless Chromium (tools/uitest/README.md). Its own job, so the
+  # other jobs are not slowed by installing a browser; it runs alongside them.
+  tv-sizes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: install playwright-core and its Chromium
+        # Versions pinned in tools/uitest/package-lock.json; the browser build
+        # is the one that playwright-core version names.
+        run: |
+          npm ci --prefix tools/uitest --ignore-scripts
+          npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
+      - name: TV page at every size but 16K
+        run: make tv-sizes SIZES=all
+
+  # 16K (15360x8640) takes about 2 minutes and over 1 GB of browser memory on
+  # its own, so it runs only after a merge to main, not on every pull request.
+  tv-16k:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: install playwright-core and its Chromium
+        run: |
+          npm ci --prefix tools/uitest --ignore-scripts
+          npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
+      - name: TV page at 16K
+        run: make tv-sizes SIZES=16k
+
   docker:
     runs-on: ubuntu-latest
     permissions:
