@@ -5,6 +5,9 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 ## Unreleased
 
+### Fixed
+- TV: the page has an icon (the settings page's), so browsers no longer ask for `/favicon.ico` and log a 404 console error on every TV.
+
 ## v0.1.1 (2026-12-16)
 
 Fixes and small changes after the first release.
