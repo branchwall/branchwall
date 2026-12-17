@@ -30,7 +30,10 @@ window.BWLines = (() => {
   const DIRS = ["right", "up", "down", "left"];
   const KINDS = ["straight", "riser", "fork", "bend", "rejoin", "join", "end", "joint", "fill"];
   // Tile variants (name "end.working"): a variant missing from a pack falls back to the plain tile.
-  const VARIANTS = ["stale", "working", "merged", "local"];
+  // State variants come first, then line variants ("straight.trunk": the trunk's own tile;
+  // "develop" is also used for releases), then the plain tile.
+  const VARIANTS = ["stale", "working", "merged", "local", "trunk", "develop"];
+  const LINE_VARIANT = { trunk: "trunk", develop: "develop", release: "develop" };
   const AFTER = ["keep", "fade", "fill"];
   const vertical = dir => dir === "up" || dir === "down";
 
@@ -173,10 +176,12 @@ window.BWLines = (() => {
       }
       return cache[k];
     }
-    // The tile for a piece: "<kind>.<state>" if the pack has it, else "<kind>".
-    function pick(kind, state, side) {
+    // The tile for a piece: "<kind>.<state>" if the pack has it, else "<kind>.<line>"
+    // (trunk, develop), else "<kind>".
+    function pick(kind, state, side, line) {
       if (state && VARIANTS.includes(state)) { const t = tile(kind + "." + state, side); if (t) return t; }
       if (state === "lifted") { const t = tile(kind + ".merged", side); if (t) return t; }
+      if (LINE_VARIANT[line]) { const t = tile(kind + "." + LINE_VARIANT[line], side); if (t) return t; }
       if (kind === "riser" && !sets[src].riser) return null; // no riser tile: the run across is left out
       return tile(kind, side);
     }
@@ -189,9 +194,9 @@ window.BWLines = (() => {
     if (!t) return;
     const f = frameAt(t, time || 0, seed);
     const acrossRun = p.kind === "riser";
-    if (acrossRun && p.a1 !== p.a2) { // slanted: stamp along the diagonal
-      const n = Math.abs(p.c2 - p.c1), sgA = Math.sign(p.a2 - p.a1), sgC = Math.sign(p.c2 - p.c1), step = Math.max(1, Math.min(t.w, t.h));
-      for (let s = 0; s <= n; s += step) { const q = F.pt(p.a1 + sgA * s, p.c1 + sgC * s); stamp(t, f, q[0], q[1]); }
+    if (acrossRun && p.a1 !== p.a2) { // slanted: stamp at every pixel of the diagonal (a tile drawn as a diagonal band joins up seamlessly)
+      const n = Math.abs(p.c2 - p.c1), sgA = Math.sign(p.a2 - p.a1), sgC = Math.sign(p.c2 - p.c1);
+      for (let s = 0; s <= n; s++) { const q = F.pt(p.a1 + sgA * s, p.c1 + sgC * s); stamp(t, f, q[0], q[1]); }
       return;
     }
     const lo = acrossRun ? Math.min(p.c1, p.c2) : Math.min(p.a1, p.a2), hi = acrossRun ? Math.max(p.c1, p.c2) : Math.max(p.a1, p.a2);
@@ -230,8 +235,11 @@ window.BWLines = (() => {
   function drawTiles(kit, F, list, time, opts) {
     opts = opts || {};
     for (const p of list) {
-      const side = p.side || 1;
-      const t = p.kind === "riser" && !kit.has("riser") ? null : kit.pick(p.kind, p.state, side);
+      // A slanted riser coming back towards the trunk (a merge's return) uses its side's
+      // tile mirrored across, so its diagonal leans the way it runs.
+      const back = p.kind === "riser" && p.a1 !== p.a2 && Math.abs(p.c2) < Math.abs(p.c1);
+      const side = (p.side || 1) * (back ? -1 : 1);
+      const t = p.kind === "riser" && !kit.has("riser") ? null : kit.pick(p.kind, p.state, side, p.line);
       if (!t && p.kind === "fill") continue;
       const faded = p.fade || (p.kind !== "fill" && (p.state === "merged" || p.state === "lifted") && opts.fillFaded);
       if (faded && !kit.has(p.kind + ".merged")) { g.save(); g.globalAlpha *= opts.fade || 0.35; }
@@ -243,7 +251,7 @@ window.BWLines = (() => {
   }
   function hashSeed(s) { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) % 997 / 97; }
   // Animated tiles (more than one frame) are drawn every frame; the rest go in the static layer.
-  const animated = (kit, p) => { const t = kit.pick(p.kind, p.state, p.side || 1); return !!(t && t.frames > 1); };
+  const animated = (kit, p) => { const t = kit.pick(p.kind, p.state, p.side || 1, p.line); return !!(t && t.frames > 1); };
 
   return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, turn, orient };
 })();

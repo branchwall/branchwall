@@ -549,6 +549,13 @@ func TestCheckLines(t *testing.T) {
 			L["after_merge"] = "keep"
 			delete(L["tiles"].(map[string]any)["up"].(map[string]any), "fill")
 		},
+		"slant and line variants": func(m map[string]any) {
+			lines := m["scene"].(map[string]any)["lines"].(map[string]any)
+			lines["slant"] = true
+			up := lines["tiles"].(map[string]any)["up"].(map[string]any)
+			up["straight.trunk"] = up["straight"]
+			up["fork.develop"] = up["fork"]
+		},
 		"right only, without lines": func(m map[string]any) {
 			m["directions"] = []string{"right"}
 			m["scene"] = map[string]any{"pipes": map[string]any{"weather": "snow"}}
@@ -592,6 +599,8 @@ func TestCheckLinesRejects(t *testing.T) {
 		{"step", func(m map[string]any) { lines(m)["step"] = 40 }, "scene.lines.step: must be 6 to 32"},
 		{"step fractional", func(m map[string]any) { lines(m)["step"] = 10.5 }, "scene.lines.step: must be a whole number"},
 		{"weather", func(m map[string]any) { lines(m)["weather"] = "rain" }, "scene.lines.weather: must be one of snow"},
+		{"slant not a bool", func(m map[string]any) { lines(m)["slant"] = "yes" }, "scene.lines.slant: must be true or false"},
+		{"unknown line variant", func(m map[string]any) { up(m)["straight.release"] = up(m)["straight"] }, `straight.release`},
 		{"unknown prop", func(m map[string]any) { lines(m)["props"].(map[string]any)["tree"] = up(m)["fork"] }, `scene.lines.props: unknown prop "tree"`},
 	}
 	for _, c := range cases {

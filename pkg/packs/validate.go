@@ -60,10 +60,11 @@ var Props = []string{"station", "snowman", "birdhouse", "rocket", "ground", "edg
 var Directions = []string{"right", "up", "down", "left"}
 
 // LineTiles are the tile kinds a pack's lines are drawn with (scene.lines.tiles),
-// and LineVariants the states a kind may have its own tile for ("end.working").
+// and LineVariants the states a kind may have its own tile for ("end.working"),
+// then the lines ("straight.trunk"; "develop" also draws releases).
 var (
 	LineTiles    = []string{"straight", "riser", "fork", "bend", "rejoin", "join", "end", "joint", "fill"}
-	LineVariants = []string{"stale", "working", "merged", "local"}
+	LineVariants = []string{"stale", "working", "merged", "local", "trunk", "develop"}
 	AfterMerge   = []string{"keep", "fade", "fill"}
 )
 
@@ -726,7 +727,7 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	if err != nil {
 		return err
 	}
-	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "weather"}); err != nil {
+	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather"}); err != nil {
 		return err
 	}
 	if dirs == nil {
@@ -745,6 +746,12 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 		}
 		if n < MinLineStep || n > MaxLineStep {
 			return errf("scene.lines.step: must be %d to %d pixels", MinLineStep, MaxLineStep)
+		}
+	}
+	if r, ok := o["slant"]; ok {
+		var b bool
+		if json.Unmarshal(r, &b) != nil {
+			return errf("scene.lines.slant: must be true or false")
 		}
 	}
 	if r, ok := o["weather"]; ok {

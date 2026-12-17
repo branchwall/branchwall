@@ -58,7 +58,9 @@ function frameOf(i) {
   return BWLines.frame(DIR, FLIP ? W - 1 : 0, laneTop(i) + MAIN_Y);
 }
 const rowC = level => (VERT ? (level % 2 ? ROW_V : -ROW_V) * Math.ceil(level / 2) : MAIN_Y - lvl(level));
-const geo = { at, trunkFrom: VERT ? 0 : 8, row: rowC, dev: VERT ? ROW_V : MAIN_Y - LVL[1], slant: false, after: PACK.after };
+// The trunk starts within a step of the lane's start, in step with the commits, so tiles
+// along it line up with the branches' (a tile a step long covers one commit on every line).
+const geo = { at, trunkFrom: (VERT ? X0V : X0) % SEG, row: rowC, dev: VERT ? ROW_V : MAIN_Y - LVL[1], slant: !!PACK.slant, after: PACK.after };
 function laneGeo() { return Object.assign({}, geo, { dev: VERT ? ROW_V : MAIN_Y - LVL[1] }); }
 
 // Text placed by the frame: left-aligned at x, or ending at x (right-aligned) when the
@@ -76,9 +78,12 @@ function drawLaneBackground(i) {
     for (let n = 0; n < r.w * r.h / 400; n++) px(r.x + Math.floor(hr(n + i * 300) * r.w), r.y + Math.floor(hr(n * 7 + i * 31) * r.h), n % 3 ? shade(gc, 0.12) : shade(gc, -0.25));
   }
   if (ep) {
+    // Bands: a strip along the lane's bottom. Columns: the strip under the repo's name at
+    // the column's foot (up) or head (down, upside down), repeated to fill it when shorter.
+    const eh = VERT ? Math.max(ep.h, TITLE_H) : ep.h;
     if (!VERT) ep.tile(r.x, r.y + r.h - ep.h, r.w, ep.h);
-    else if (DIR === "up") ep.tile(r.x, FOOT - ep.h, r.w, ep.h);
-    else { g.save(); g.translate(0, 2 * HEADER + ep.h); g.scale(1, -1); ep.tile(r.x, HEADER, r.w, ep.h); g.restore(); } // down: the strip along the top, upside down
+    else if (DIR === "up") ep.tile(r.x, FOOT - eh, r.w, eh);
+    else { g.save(); g.translate(0, 2 * HEADER + eh); g.scale(1, -1); ep.tile(r.x, HEADER, r.w, eh); g.restore(); }
   } else if (VERT) R(r.x, DIR === "up" ? FOOT - TITLE_H : HEADER + TITLE_H - 1, r.w, 1, "#3c4a3c");
 }
 function laneRect(i) {
@@ -86,7 +91,8 @@ function laneRect(i) {
   return { x: 0, y: laneStart(i), w: W, h: laneH(i) };
 }
 // The station (the repo's building, a tree's roots...): anchor (10, lane top + 76) in a
-// band, as Branch Line's; the trunk's foot (along 0) in a column. Mirrored when the lane is.
+// band, as Branch Line's; the trunk's foot (along 0) in a column. Mirrored when the lane is (left),
+// upside down when it hangs from the top (down).
 function stationAnchor(i) {
   if (VERT) return frameOf(i).pt(0, 0);
   return [FLIP ? W - 1 - 10 : 10, laneTop(i) + 76];
@@ -95,11 +101,12 @@ function drawStation(i, t, seed) {
   const sp = SP("station"), [ax, ay] = stationAnchor(i);
   if (!sp) { drawStationBuiltin(i, ax, ay); return; }
   if (FLIP) { g.save(); g.translate(2 * ax + 1, 0); g.scale(-1, 1); sp.draw(ax, ay, t, seed); g.restore(); }
+  else if (DIR === "down") { g.save(); g.translate(0, 2 * ay + 1); g.scale(1, -1); sp.draw(ax, ay, t, seed); g.restore(); } // hangs from the top, like the edge
   else sp.draw(ax, ay, t, seed);
 }
 // Without a pack station: a plain post with a sign.
 function drawStationBuiltin(i, ax, ay) {
-  if (VERT) { R(ax - 8, ay - 6, 17, 6, "#5a4a36"); R(ax - 8, ay - 6, 17, 1, "#7a6650"); return; }
+  if (VERT) { const y = DIR === "down" ? ay + 1 : ay - 6; R(ax - 8, y, 17, 6, "#5a4a36"); R(ax - 8, DIR === "down" ? y + 5 : y, 17, 1, "#7a6650"); return; }
   const x = FLIP ? ax - 40 : ax; R(x, ay - 20, 40, 20, "#4a3a2c"); R(x, ay - 20, 40, 2, "#7a6650");
 }
 
@@ -114,7 +121,8 @@ function drawLines(i, r, t, animatedOnly) {
 // ---------------------------------------------------------------- names
 function branchPoints(i, r, b) {
   const F = frameOf(i), cp = b.parent === "develop" && r.develop ? laneGeo().dev : 0, cr = rowC(b.level);
-  return { F, cp, cr, af: at(b.from), at: at(b.to), side: cr >= 0 ? 1 : -1, tip: F.pt(at(b.to), cr), fork: F.pt(at(b.from), cp), bend: F.pt(at(b.from), cr) };
+  const rise = PACK.slant ? Math.abs(cr - cp) : 0; // slanted risers reach the row this much further along
+  return { F, cp, cr, af: at(b.from), at: at(b.to), side: cr >= 0 ? 1 : -1, tip: F.pt(at(b.to), cr), fork: F.pt(at(b.from), cp), bend: F.pt(at(b.from) + rise, cr) };
 }
 // Room for text beside a column's row, outward: from x to the column's edge.
 function sideRoom(i, x, side) { return side > 0 ? colX(i) + colW() - 3 - x : x - colX(i) - 3; }
@@ -130,7 +138,11 @@ function drawRepoTitle(i, r) {
     return;
   }
   const top = laneStart(i), xL = FLIP ? W - 9 : 8;
-  const name = fitText(nick || r.name, 110), nw = textW(name) * 2;
+  // Large letters up to 110 px of text, and short of the first top-row branch name (its
+  // label is at the title's height when the branch leaves the trunk early).
+  let room = 110;
+  for (const b of r.branches) if (b.level >= 2) room = Math.min(room, Math.floor((at(b.from) + 4 - 8 - 6) / 2));
+  const name = fitText(nick || r.name, Math.max(30, room)), nw = textW(name) * 2;
   T2(name, FLIP ? xL - nw + 1 : xL, top + 4, "#f4f7fb");
   // The second line reads left to right either way: right-aligned as a whole when mirrored.
   const s1 = nick ? fitText(r.name, 180) : "", w = (s1 ? textW(s1) + 8 : 0) + textW(live);
@@ -205,7 +217,10 @@ function drawNameTag(i, r, b, walking) {
   if (walking) return;
   const st = b.state === "asleep" ? "asleep" : b.state === "idle" ? "your turn" : null;
   if (!st) return;
-  const txt = !b.since ? st : st + " " + b.since, w2 = textW(txt) + (b.state === "asleep" ? 15 : 0);
+  const plugW = b.state === "asleep" ? 15 : 0;
+  let txt = !b.since ? st : st + " " + b.since;
+  if (textW(txt) + plugW > s.room) txt = textW(st) + plugW <= s.room ? st : fitText(txt, Math.max(20, s.room - plugW)); // a narrow column: drop the time first
+  const w2 = textW(txt) + plugW;
   let x2 = s.right ? s.x - w2 + 1 : s.x;
   if (b.state === "asleep") x2 = plug(x2, s.y2 + 2) + 3;
   T(txt, x2, s.y2, "#97a1b7");

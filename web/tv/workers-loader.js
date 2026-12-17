@@ -198,7 +198,7 @@ window.BWWorkers = (() => {
         if (Object.keys(tiles).length) {
           const step = Number.isInteger(L.step) && L.step >= 6 && L.step <= 32 ? L.step : 12;
           pk.lines = { tiles, props, step, after: ["keep", "fade", "fill"].includes(L.after_merge) ? L.after_merge : "keep",
-            directions: dirs.length ? dirs : ["right"] };
+            slant: L.slant === true, directions: dirs.length ? dirs : ["right"] };
           pk.scene = pk.scene || {}; pk.scene.lines = props; pk.weather = Object.assign(pk.weather || {}, lw ? { lines: lw } : {});
         } else warn(p.id, "scene.lines has no usable tiles");
       }

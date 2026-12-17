@@ -118,7 +118,10 @@
   function pickStyle() {
     const q = pref("style");
     if (q === "pipes" || q === "rail") return q;
-    if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction(pref("direction") || (state && state.display && state.display.direction) || "");
+    // The scene engine, for a scene pack with its own lines: ?style=lines-up (or
+    // ?direction=up, quick settings, display.direction) picks one of the pack's directions.
+    const qd = /^lines-(right|up|down|left)$/.exec(q || "");
+    if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction((qd && qd[1]) || pref("direction") || (state && state.display && state.display.direction) || "");
     return (state && state.display && state.display.style === "rail") ? "rail" : "pipes";
   }
 
