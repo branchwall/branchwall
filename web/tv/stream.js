@@ -158,5 +158,6 @@ const Stream = (() => {
       clockDiff, static: isStatic, started, replaced: replacedAt,
     };
   }
-  return { start, offlineSince, status };
+  // viewQuery: "?view=<name>" when the page shows a view, else "", for any other state request.
+  return { start, offlineSince, status, viewQuery: VIEW_Q };
 })();
