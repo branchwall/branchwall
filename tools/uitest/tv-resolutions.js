@@ -54,14 +54,8 @@ const MIN_TEXT = 1 / 75, MIN_TEXT_SMALL = 1 / 80;
 // as "known" and do not fail the run; one that no longer happens is reported too,
 // so it can be taken off the list. size, style: names or "*"; match: the message.
 const KNOWN = [
-  // The TV page names no icon, so the browser asks for /favicon.ico and logs the 404.
-  { size: "*", style: "*", check: "console", match: /favicon\.ico/, why: "the TV page has no icon (fix: #26)" },
-  // fitCanvas picks its whole-number scale in CSS pixels, so at 125% scaling the
-  // Pipeworks canvas is 2.5 device pixels per scene pixel instead of 3.
-  { size: "1080p-dpr1.25", style: "pipes", check: "crisp", why: "fitCanvas ignores devicePixelRatio (fix: #27)" },
-  // The auto zoom floor rounds down: on 1440-pixel-tall screens it zooms out to x2, a
-  // 1280x720 canvas, not the "at most 960x540" its comment promises: text 1/80.
-  { size: "1440p|ultrawide-3440|ultrawide-5120", style: "*", check: "text", why: "auto zoom floor rounds down on 1440p (fix: #28)" },
+  // Gaps the test knows about, each with the PR that fixes it:
+  // { size: "1440p|4k" or "*", style: "pipes" | "rail" | "*", check: "crisp" | "text" | "console" | ..., why: "... (fix: #N)" },
 ];
 const isKnown = (size, style, check, msg) => KNOWN.find(k => (k.size === "*" || k.size.split("|").includes(size)) &&
   (k.style === "*" || k.style === style) && k.check === check && (!k.match || k.match.test(msg)));

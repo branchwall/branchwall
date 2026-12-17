@@ -7,6 +7,35 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.1.3 (2026-12-17)
+
+Portrait TVs, a screen-size picker for the settings page's previews, and one live stream per display for servers that embed Branchwall.
+
+### Added
+- TV: a portrait layout for screens hung on their side, in both styles. Lanes are shorter
+  and more of them fit on a screen (7 instead of 4), sessions in a lane can climb up to two
+  extra rows instead of going unshown, the header takes two rows, and the odd-jobs yard sits
+  above the recent events. It is chosen by the screen's shape; `?orientation=portrait` or
+  `landscape`, or the screen's quick settings, fix it. Text on a portrait 1080p or 4K TV is
+  now as big as on a landscape TV of the same width (before, it was about a third to a half of that).
+- Embedding: `Limits.OneStreamPerDisplay`. With per-display credentials (`Options.Displays`),
+  each display holds one live TV stream: a newer stream from the same display ends the older
+  one, so a reloading TV takes its own place and one display link cannot run several screens.
+  The replaced stream gets `event: replaced`. Off by default; self-hosted servers are unchanged.
+- TV: a stream replaced that way shows "This display is open on another screen", stops polling
+  and tries again about a minute later instead of reconnecting at once.
+- Settings: every TV preview (animations and art packs) has a Screen picker: 720p, 1080p
+  (also at 125% and 150% display scaling), 1440p, 4K (also at 200%), 8K, ultrawide and
+  portrait. The preview draws the board as a TV of that size and scaling would, with the
+  same zoom and whole-number pixel scale, shrunk to fit.
+- Embedding: `Options.SettingsLinks` adds links to the settings page's header, next to
+  Sign out (for example a hosted service's billing and display pages); `GET /admin/api/me`
+  carries them as `links`. See docs/embedding.md, "Settings page links".
+
+### Build
+- The screen-size test (`make tv-sizes`) and the new settings preview check (`make settings-preview`)
+  run in CI with no known gaps left: every tested size, both styles and both orientations pass.
+
 ## v0.1.2 (2026-12-17)
 
 Art pack files now need the TV key, the TV looks right on 1440p and scaled screens, and two new hooks for servers that embed Branchwall.
