@@ -16,13 +16,15 @@ One event per hook firing (`protocol.Event`). The server rejects any other field
 | `agent` | the tool: `claude-code`, `codex` or `copilot` |
 | `kind` | what happened: `session_start`, `prompt`, `tool`, `permission`, `stop`, `subagent_start`, `subagent_stop`, `session_end` |
 | `repo` | the `origin` remote as `github.com/owner/name`, only if the repo is on the server's list |
-| `folder` | instead of `repo` for any other folder: only the last part of its path (`notes`), or `~` |
-| `branch` | the current git branch |
-| `unpushed` | how many commits on the branch are not on `origin` yet (0 to 99) |
+| `branch` | the current git branch, only with `repo` (or with `folder`, below) |
+| `unpushed` | how many commits on the branch are not on `origin` yet (0 to 99), only with `branch` |
+| `folder` | off by default. Only if the person opted in on their machine (`branchwall-agent folders share`), and only for work outside the listed repos: the last part of the folder's path (`notes`), or `~`, instead of `repo` |
 | `os`, `remote` | linux, windows or macos; whether the session runs over SSH |
 | `at` | when the hook fired |
 | `name` | the worker's name, if one is set on the machine (`branchwall-agent name`) or, only when the admin turned chat names on, the text in `[...]` in the chat title. Never the title. |
 | `hidden` | `true` when the person ran `branchwall-agent hide` |
+
+For work anywhere other than a listed repo (a repo not on the list, or a folder that is not a repo), the event carries none of `repo`, `folder`, `branch` and `unpushed` by default: the server learns only that the person has a session running somewhere else, and the TV shows it in the odd-jobs corner as *elsewhere*. A person who wants the corner to say more can opt in on their own machine with `branchwall-agent folders share`, which adds the folder's last path part and its branch; `branchwall-agent folders private` turns it off again. Agents up to v0.1.3 always send the folder name and branch.
 
 Each request also carries the agent's version and platform (`X-Branchwall-Agent: v0.4.1 linux/amd64`), whether it is an official or a self-built binary and its commit (`X-Branchwall-Agent-Build: official 3f9c2a1b7d0e`), and its token. The person is never in the event: the server knows it from the token. About once a day the agent also asks the server which agent release to run, sending the same version, build, OS and architecture. `branchwall-agent log` prints the last 20 requests exactly as sent, `hidden` included.
 
