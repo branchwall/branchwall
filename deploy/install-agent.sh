@@ -40,6 +40,10 @@
 #
 # It never prompts, so it is safe to run from scripts and AI tools.
 #
+# BRANCHWALL_PRIVACY_OFF (e.g. remote,os or minimal), when set, is saved by
+# join as this machine's choice of fields not to send (branchwall-agent
+# privacy changes it later).
+#
 # The binary comes from the GitHub Releases of branchwall/branchwall and is
 # checked against the release's checksums.txt (sha256) before it is installed.
 # checksums.txt itself is signed by the release workflow (checksums.txt.sig,

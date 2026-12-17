@@ -94,10 +94,12 @@ func MapKind(event string, in *HookInput) (protocol.Kind, bool) {
 
 // Env is the environment the event is built in; tests replace it.
 type Env struct {
-	GOOS    string
-	Home    string
-	Getenv  func(string) string
-	ReadGit func(dir string) (GitInfo, bool)
+	GOOS   string
+	Home   string
+	Getenv func(string) string
+	// ReadGit reads the repository at dir: always the origin, and the
+	// branch and unpushed count only when want asks for them.
+	ReadGit func(dir string, want GitWant) (GitInfo, bool)
 	Now     func() time.Time
 	// Open and ReadDir read Claude Code's files for chat names.
 	Open    func(name string) (*os.File, error)
@@ -106,7 +108,7 @@ type Env struct {
 
 func DefaultEnv() Env {
 	home, _ := userHome()
-	return Env{GOOS: runtime.GOOS, Home: home, Getenv: getenv, ReadGit: ReadGit, Now: time.Now,
+	return Env{GOOS: runtime.GOOS, Home: home, Getenv: getenv, ReadGit: ReadGitWant, Now: time.Now,
 		Open: openRegular, ReadDir: os.ReadDir}
 }
 
@@ -131,11 +133,23 @@ func BuildEvent(hookName string, in *HookInput, cfg *Config, env Env) (protocol.
 }
 
 // BuildToolEvent turns one hook firing of tool t into an Event, or ok=false
-// to drop it.
+// to drop it. The machine's privacy settings (PrivacyFor) apply here: a
+// field that is off is not read where that can be avoided, and is never in
+// the event.
 func BuildToolEvent(t *Tool, hookName string, in *HookInput, cfg *Config, env Env) (protocol.Event, bool) {
 	kind, ok := t.Map(hookName, in)
 	if !ok || in.SessionID == "" {
 		return protocol.Event{}, false
+	}
+	priv := PrivacyFor(cfg, env.Getenv)
+	if osHeld(priv, cfg) {
+		// os is off and the server cannot take events without it.
+		return protocol.Event{}, false
+	}
+	if priv.Off(FieldDetail) {
+		if kind, ok = basicKind(kind); !ok {
+			return protocol.Event{}, false
+		}
 	}
 	e := protocol.Event{
 		// The tool is part of the hash, so two tools can never share a
@@ -143,23 +157,29 @@ func BuildToolEvent(t *Tool, hookName string, in *HookInput, cfg *Config, env En
 		Session: SessionHash(cfg.Salt, sessionKey(t.Agent, in.SessionID)),
 		Kind:    kind,
 		Agent:   t.Agent,
-		OS:      mapOS(env.GOOS),
-		Remote:  env.Getenv("SSH_CONNECTION") != "" || env.Getenv("SSH_TTY") != "",
 		At:      env.Now().UTC(),
+	}
+	if !priv.Off(FieldOS) {
+		e.OS = mapOS(env.GOOS)
+	}
+	if !priv.Off(FieldRemote) {
+		e.Remote = env.Getenv("SSH_CONNECTION") != "" || env.Getenv("SSH_TTY") != ""
 	}
 	if in.Cwd != "" {
 		// Only work in a repo on the server's list is described: its repo,
 		// branch and unpushed count. Anything else is a session "elsewhere"
 		// with no repo, folder or branch, unless this machine opted in to
-		// sharing folder names (ShareFolders).
-		gi, isRepo := env.ReadGit(in.Cwd)
+		// sharing folder names (ShareFolders, the "folder" field).
+		want := GitWant{Branch: !priv.Off(FieldBranch)}
+		want.Unpushed = want.Branch && !priv.Off(FieldUnpushed)
+		gi, isRepo := env.ReadGit(in.Cwd, want)
 		onList := false
 		if isRepo {
 			if id := NormalizeRemote(gi.Origin); id != "" && contains(cfg.Repos, id) {
 				e.Repo, onList = id, true
 			}
 		}
-		if onList || cfg.ShareFolders {
+		if onList || !priv.Off(FieldFolder) {
 			if isRepo && protocol.ValidBranch(gi.Branch) {
 				e.Branch = gi.Branch
 				e.Unpushed = min(max(gi.Unpushed, 0), protocol.MaxUnpushed)
@@ -169,6 +189,8 @@ func BuildToolEvent(t *Tool, hookName string, in *HookInput, cfg *Config, env En
 			}
 		}
 	}
+	// Whatever was read, nothing that is off leaves the function.
+	priv.apply(&e)
 	if e.Validate() != nil {
 		// Last resort: drop the optional fields rather than the event.
 		e.Repo, e.Folder, e.Branch, e.Unpushed = "", "", "", 0

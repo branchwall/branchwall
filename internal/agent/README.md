@@ -70,6 +70,7 @@ Options:
 
 - `--name <name>` gives this machine's workers a name on the TV (see [Worker names](#worker-names)). Running `join` again without `--name` keeps the name you had.
 - `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`, installed or not. Tools hooked by an earlier `join` stay hooked. On a machine already joined to that server, `join <server-url> --tool codex` needs no token or code: it reuses the saved token and keeps the offline queue.
+- `--privacy minimal` or `--privacy-off remote,os` chooses which optional fields this machine sends (see [Choosing what is sent](#choosing-what-is-sent)). Without either, `join` saves `BRANCHWALL_PRIVACY_OFF` when it is set, and a re-join keeps the choice you had.
 - `--settings <path>` uses a different Claude Code settings file.
 - `--dry-run` checks the token (or the join code, without using it) and prints the change it would make to the settings file, without writing anything.
 
@@ -79,7 +80,7 @@ New sessions show up on the TV right away. Running Claude Code sessions pick up 
 
 | Command | What it does |
 |---|---|
-| `branchwall-agent status` | server, who you are, the version and build (official or self-built, commit), the binary's path and sha256, how updates work here and the last update check, the worker name, whether chat names are on, whether sharing is on, whether folder names are shared, queued events, last send result, repo list age, whether the hooks are installed |
+| `branchwall-agent status` | server, who you are, the version and build (official or self-built, commit), the binary's path and sha256, how updates work here and the last update check, the worker name, whether chat names are on, whether sharing is on, whether folder names are shared, which optional fields are not sent (`Fields:`), queued events, last send result, repo list age, whether the hooks are installed |
 | `branchwall-agent log` | print exactly what this machine sent: the last 20 request bodies, byte for byte (`-n 5` for fewer, `--json` for the raw lines, `--queue` for events still waiting) |
 | `branchwall-agent update` | install the agent release the server's admin chose (asks first; `--yes` doesn't). `--check` only says what it would do; `--version v0.5.0` asks for a given release |
 | `branchwall-agent update --rollback` | put back the binary the last update replaced (run it again to go forward) |
@@ -92,6 +93,9 @@ New sessions show up on the TV right away. Running Claude Code sessions pick up 
 | `branchwall-agent show` | appear on the TV again |
 | `branchwall-agent folders` | say what is sent for work outside the board's repos: `private` (the default) or `share` |
 | `branchwall-agent folders share` / `private` | opt in to, or out of, sending the folder name and branch for work outside the board's repos ([below](#work-outside-the-boards-repos)) |
+| `branchwall-agent privacy` | list the optional fields this machine sends, each on or off and why ([below](#choosing-what-is-sent)) |
+| `branchwall-agent privacy off remote os` / `on branch` | stop sending fields, or start again: `remote`, `os`, `branch`, `unpushed`, `worker`, `detail`, `folder` |
+| `branchwall-agent privacy minimal` / `all` | every optional field off; or every one on except folder names, which stay as `folders` set them |
 | `branchwall-agent leave` | remove exactly the agent's hooks from every tool (your other hooks stay), the saved token, the queue and the state |
 | `branchwall-agent leave --tool codex` | remove one tool's hooks only; the others keep reporting |
 | `branchwall-agent version` | print the version |
@@ -161,7 +165,7 @@ Each time a hook fires, one event like this is sent:
 - Your name is not in the event. The server knows it from your token.
 - **unpushed:** how many commits on the branch are not on the `origin` remote as last fetched (0 to 99; left out when 0). Only the count, and only with a branch.
 - **at:** when the hook fired, by your machine's clock.
-- Every request also carries the headers `X-Branchwall-Agent: <version> <os>/<arch>` (for example `v0.4.1 linux/amd64`) and `X-Branchwall-Agent-Build: <official|self-built> <commit>` (the first 12 hex digits of the commit the agent was built from), so the settings page can show which agent each machine runs and flag old ones.
+- Every request also carries the headers `X-Branchwall-Agent: <version> <os>/<arch>` (for example `v0.4.1 linux/amd64`; the version alone when you turned `os` off) and `X-Branchwall-Agent-Build: <official|self-built> <commit>` (the first 12 hex digits of the commit the agent was built from), so the settings page can show which agent each machine runs and flag old ones.
 
 A complete request body, as `branchwall-agent log` prints it:
 
@@ -196,6 +200,39 @@ Git details are read straight from the files under `.git` (worktrees and submodu
 When the tool works in a repo that is not on the server's list, or in a folder that is not a repo at all, the event carries no `repo`, `folder`, `branch` or `unpushed`. The server shows the session in the TV's odd-jobs corner as busy *elsewhere*, and a permission prompt there reads "Alex's session needs approval elsewhere". That is the default for every machine.
 
 Some people like the corner to say what they are on (`notes`, `dotfiles`). `branchwall-agent folders share` opts this machine in: such work then also carries `folder`, the last part of the working folder's path (or `~`), and, in a git repo, its `branch` and `unpushed` count. Never the rest of the path. `branchwall-agent folders private` goes back to the default; `branchwall-agent folders` says which is on, and so does `status`. The choice is stored as `"share_folders": true` in `config.json` and kept when you `join` again. Agents up to v0.1.3 always sent the folder name and branch.
+
+### Choosing what is sent
+
+Each optional field can be turned off on this machine with `branchwall-agent privacy off <field>…`, and back on with `privacy on <field>…`. Run `branchwall-agent privacy` on its own to see each field and who turned it off:
+
+```
+What this machine sends to https://branchwall.example.com:
+  always    session id (hashed), AI tool, time, repo and its branch status only for repos on the board's list
+  off       remote           you turned it off
+  off       os               you turned it off
+  on        branch
+  on        unpushed
+  on        worker
+  on        detail
+  off       folder           off by default (branchwall-agent folders share to send)
+Change with: branchwall-agent privacy on|off <field>…   (or: minimal, all)
+```
+
+| Field | When off, the agent… | The TV shows… |
+|---|---|---|
+| `remote` | sends every session as local, without looking at `SSH_CONNECTION` or `SSH_TTY` | no cloud |
+| `os` | leaves `os` out, and the platform out of `X-Branchwall-Agent` | no OS chip |
+| `branch` | doesn't read `.git/HEAD`; sends no branch and so no unpushed count | the worker on the trunk |
+| `unpushed` | doesn't count unpushed commits | no `↑3` tag |
+| `worker` | sends no name and never opens the chat transcript | the machine's name from the settings page, or yours |
+| `detail` | sends `prompt` as `tool` and no helper events; `permission` stays | busy rather than thinking or working, no helpers |
+| `folder` | the `folders` switch: off by default | *elsewhere* |
+
+The session id, tool, hook kind, time, `hidden` and the repo (only when it's on the server's list) are always sent: without the repo a session has no lane. To send nothing, `pause`; to stay off the TV, `hide`.
+
+- The choice is saved as `"privacy_off": ["remote","os"]` in `config.json`, and kept when you `join` again or update. The server never sees it: it only gets smaller events. What is off is not read where that can be avoided and never queued, and anything queued before you turned a field off has it removed before it is sent, so `branchwall-agent log` shows exactly what left the machine.
+- `BRANCHWALL_PRIVACY_OFF=remote,os` (or `none`, or `minimal`) in the environment the hooks run in replaces the saved list there: for a container, a CI box or a shared machine. It can turn `folder` off but never on. Names this agent doesn't know are ignored, and `status` lists them.
+- **Older servers and `os`.** Servers from before this setting require `os` and would answer 400 (and the batch would be lost). The agent learns from the repo list whether the server takes events without it; if not, it sends nothing to that server while `os` is off, and `privacy` and `status` say so. Every other field was always optional, so older servers take those events as they are.
 
 ## How it stays out of the way
 

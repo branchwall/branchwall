@@ -14,7 +14,7 @@ func testEnv(goos, home string, gi GitInfo, isRepo bool, env map[string]string) 
 		GOOS:    goos,
 		Home:    home,
 		Getenv:  func(k string) string { return env[k] },
-		ReadGit: func(string) (GitInfo, bool) { return gi, isRepo },
+		ReadGit: func(string, GitWant) (GitInfo, bool) { return gi, isRepo },
 		Now:     func() time.Time { return time.Date(2026, 12, 10, 14, 32, 5, 0, time.UTC) },
 	}
 }

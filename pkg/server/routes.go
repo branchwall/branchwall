@@ -506,7 +506,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, person str
 }
 
 func (s *Server) handleRepos(w http.ResponseWriter, r *http.Request, person string) {
-	writeJSON(w, http.StatusOK, protocol.RepoList{Repos: s.repoIDs(), ChatNames: s.snap.Load().display.ChatNames, AgentMin: s.minAgent})
+	writeJSON(w, http.StatusOK, protocol.RepoList{Repos: s.repoIDs(), ChatNames: s.snap.Load().display.ChatNames, AgentMin: s.minAgent,
+		Accepts: []string{protocol.AcceptNoOS}})
 }
 
 func (s *Server) handleWhoami(w http.ResponseWriter, r *http.Request, person string) {

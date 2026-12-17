@@ -118,11 +118,11 @@ type Event struct {
 	Kind    Kind      `json:"kind"`             //
 	Repo    string    `json:"repo,omitempty"`   // "github.com/<owner>/<name>", lowercase, only if on the server's list
 	Folder  string    `json:"folder,omitempty"` // last path element of cwd, only when Repo is empty and the machine opted in (share_folders); empty = a session "elsewhere"
-	Branch  string    `json:"branch,omitempty"` // current git branch, with Repo (or with Folder when opted in); empty if detached or not a repo
+	Branch  string    `json:"branch,omitempty"` // current git branch, with Repo (or with Folder when opted in); empty if detached, not a repo, or turned off (privacy off branch)
 	Agent   Agent     `json:"agent,omitempty"`  // empty means claude-code
-	OS      OS        `json:"os"`
-	Remote  bool      `json:"remote"` // SSH_CONNECTION was set
-	At      time.Time `json:"at"`     // when the hook fired (agent clock, RFC 3339)
+	OS      OS        `json:"os,omitempty"`     // empty when turned off (privacy off os); only sent empty to servers listing AcceptNoOS
+	Remote  bool      `json:"remote"`           // SSH_CONNECTION was set; false when turned off (privacy off remote)
+	At      time.Time `json:"at"`               // when the hook fired (agent clock, RFC 3339)
 	// Name is the worker's own name, e.g. "Bret": from the chat title's
 	// "[...]" (when the admin enabled display.chat_names) or else the
 	// machine's default from `branchwall-agent name`. Must already be in
@@ -288,7 +288,7 @@ func (e *Event) Validate() error {
 		return errors.New("bad branch")
 	case e.Agent != "" && !ValidAgent(e.Agent):
 		return errors.New("bad agent")
-	case e.OS != OSLinux && e.OS != OSWindows && e.OS != OSMacOS:
+	case e.OS != "" && e.OS != OSLinux && e.OS != OSWindows && e.OS != OSMacOS:
 		return errors.New("bad os")
 	case e.At.IsZero():
 		return errors.New("missing at")
@@ -311,7 +311,16 @@ type RepoList struct {
 	// AgentMin is the oldest agent version the server accepts without a
 	// warning (see MinAgentVersion). Left out by older servers.
 	AgentMin string `json:"agent_min,omitempty"`
+	// Accepts lists what this server's event decoder takes beyond the
+	// original protocol, so a newer agent knows what it may leave out.
+	// Left out by older servers. See AcceptNoOS.
+	Accepts []string `json:"accepts,omitempty"`
 }
+
+// AcceptNoOS in RepoList.Accepts: events may leave Event.OS out. Older
+// servers answer 400 to such an event, so the agent of a person who
+// turned the OS off sends nothing to them instead.
+const AcceptNoOS = "no_os"
 
 // GET /api/v1/whoami (Bearer token) -> WhoAmI. Used by `join` to check the token.
 type WhoAmI struct {

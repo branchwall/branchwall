@@ -54,7 +54,12 @@ func newRequest(ctx context.Context, method, url, token string, body []byte) (*h
 	}
 	req.Header.Set("User-Agent", userAgentPrefix+Version)
 	// Old servers ignore it; new ones record it per token (settings page).
-	req.Header.Set(protocol.AgentHeader, protocol.FormatAgentHeader(Version, runtime.GOOS, runtime.GOARCH))
+	// With os turned off, the version alone (servers record no platform).
+	if headerPlatformHidden() {
+		req.Header.Set(protocol.AgentHeader, Version)
+	} else {
+		req.Header.Set(protocol.AgentHeader, protocol.FormatAgentHeader(Version, runtime.GOOS, runtime.GOARCH))
+	}
 	req.Header.Set(protocol.AgentBuildHeader, protocol.FormatAgentBuildHeader(buildinfo.Source, buildinfo.CommitHash()))
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -217,11 +222,27 @@ func flush(dir string, lockWait time.Duration, refresh bool, sendBudget time.Dur
 
 func sendQueue(ctx context.Context, dir string, cfg *Config) {
 	sentIDs := map[string]bool{}
+	// The privacy settings apply again here, so events queued before a
+	// field was turned off do not carry it either.
+	priv := PrivacyFor(cfg, nil)
+	held := osHeld(priv, cfg)
 	for round := 0; round < 4 && ctx.Err() == nil; round++ {
 		var pending []queued
+		drop := map[string]bool{}
 		for _, q := range readQueueLocked(dir) {
-			if !sentIDs[q.ID] {
-				pending = append(pending, q)
+			if sentIDs[q.ID] {
+				continue
+			}
+			if held || !priv.apply(&q.E) {
+				drop[q.ID] = true
+				continue
+			}
+			pending = append(pending, q)
+		}
+		if len(drop) > 0 {
+			_ = queueRemove(dir, drop)
+			for id := range drop {
+				sentIDs[id] = true
 			}
 		}
 		if len(pending) == 0 {
@@ -306,6 +327,7 @@ func refreshRepos(ctx context.Context, dir string, cfg *Config) {
 		c.Repos = repos
 		c.ChatNames = rl.ChatNames
 		c.AgentMin = rl.AgentMin
+		c.ServerAccepts = rl.Accepts
 		c.ReposFetched = time.Now().UTC()
 	})
 }

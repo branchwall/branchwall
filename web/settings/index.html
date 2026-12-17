@@ -489,6 +489,7 @@
         <li>the worker's name, if one was set on the machine or in brackets in a chat title (only when chat names are on);</li>
         <li>whether the person asked to be hidden; the time; the agent's version and platform, and whether it is an official or a self-built binary (with its commit).</li>
       </ul>
+      <p>Each person can turn any of the OS, SSH, branch, unpushed count, worker name and event detail off on their own machine (<code>branchwall-agent privacy</code>); their agent then never sends it, and this server is not told the choice.</p>
       <p>The person is not sent: the server knows it from the agent's token. About once a day the agent also asks this server which agent release to run, sending only its version, build, OS and architecture. <code>branchwall-agent log</code> shows the last requests exactly as sent.</p>
       <h3>From GitHub (when a GitHub App is set up)</h3>
       <p>For the listed repos only (not hidden ones): branch names, commit hashes and times on the trunk, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are read in memory only, to work out which branch a merge brought in, and are never stored or shown. No code or diffs.</p>

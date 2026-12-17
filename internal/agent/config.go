@@ -41,11 +41,18 @@ type Config struct {
 	Hidden bool `json:"hidden,omitempty"`
 	// ShareFolders, when true, sends the folder name, branch and unpushed
 	// count for work outside the server's repo list
-	// (`branchwall-agent elsewhere share`). Off by default: such work is
+	// (`branchwall-agent folders share`). Off by default: such work is
 	// then reported only as a session somewhere else, with no repo,
 	// folder or branch. Kept across joins.
-	ShareFolders bool   `json:"share_folders,omitempty"`
-	Settings     string `json:"settings"` // Claude Code's settings.json we installed hooks into
+	ShareFolders bool `json:"share_folders,omitempty"`
+	// PrivacyOff lists the optional fields this machine does not send
+	// (`branchwall-agent privacy off <field>`; see PrivacyFields). Folder
+	// names are ShareFolders, never listed here. Kept across joins.
+	PrivacyOff []string `json:"privacy_off,omitempty"`
+	// ServerAccepts is the server's RepoList.Accepts, fetched with the
+	// repos: what it lets events leave out (protocol.AcceptNoOS).
+	ServerAccepts []string `json:"server_accepts,omitempty"`
+	Settings      string   `json:"settings"` // Claude Code's settings.json we installed hooks into
 	// Tools maps each tool we installed hooks for ("claude-code", "codex",
 	// …) to its hooks file. Missing in configs from older agents, which
 	// only hooked Claude Code (Settings).
