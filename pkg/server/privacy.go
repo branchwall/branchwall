@@ -485,6 +485,8 @@ func (s *Server) privateRepo(pv *privacyView, rv *protocol.RepoView) {
 				if b.PR != nil {
 					pr := *b.PR
 					pr.Number = 0
+					// Labels and the milestone could point at the PR too.
+					pr.Labels, pr.Milestone = nil, 0
 					b.PR = &pr
 				}
 				if b.Merged != nil {

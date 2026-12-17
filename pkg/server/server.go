@@ -181,6 +181,9 @@ type Server struct {
 	// Retention (retention.go): the limit in force (a time.Duration; 0 =
 	// none), a nudge for the prune loop, and its tunables.
 	retention  atomic.Int64
+	// markers is the set of marker kinds the TV may draw (Limits.Markers,
+	// SetMarkerKinds).
+	markers atomic.Pointer[map[protocol.MarkerKind]bool]
 	pruneKick  chan struct{}
 	pruneEvery time.Duration
 	pruneBatch int
@@ -312,6 +315,10 @@ func New(o Options) (*Server, error) {
 		privKey:     make([]byte, 32),
 	}
 	rand.Read(s.privKey)
+	{
+		m := allowedMarkers(lim.Markers)
+		s.markers.Store(&m)
+	}
 	for _, w := range s.securityWarnings() {
 		s.log.Warn(w.Message)
 	}
