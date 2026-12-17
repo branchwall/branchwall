@@ -19,7 +19,8 @@
 //
 // Each piece says which line it belongs to (trunk, develop, branch, release) and the
 // branch's state: open, working (its session is building), stale (no session),
-// local (only on someone's computer), merged, lifted (merged by squash or rebase).
+// local (only on someone's computer), merged, lifted (merged by squash or rebase);
+// a stale or working branch that is also local says so (local: true).
 //
 // A scene draws pieces with a kit: Branch Line and Pipeworks have code kits (rail.js,
 // pipes.js); an art pack with "lines" has a tile kit (tileKit below) that stamps PNG
@@ -80,8 +81,8 @@ window.BWLines = (() => {
       const d = lane.develop, af = at(d.from), rise = geo.slant ? Math.abs(devC) : 0;
       push({ kind: "fork", line: "develop", state: "open", a: af, c: 0, depth: -0.5 });
       push({ kind: "riser", line: "develop", state: "open", a1: af, a2: af + rise, c1: 0, c2: devC, depth: 1 });
-      push({ kind: "bend", line: "develop", state: "open", a: af + rise, c: devC, depth: 1 });
       push({ kind: "straight", line: "develop", state: "open", a1: af + rise, a2: at(d.to), c1: devC, c2: devC, depth: 1 });
+      push({ kind: "bend", line: "develop", state: "open", a: af + rise, c: devC, depth: 1 }); // over the row's first tile
       for (let k = d.from + 1; k < d.to; k++) push({ kind: "joint", line: "develop", state: "open", a: at(k), c: devC, k, depth: 1 });
       push({ kind: "end", line: "develop", state: "open", a: at(d.to), c: devC, depth: 1 });
       for (const rel of lane.releases || []) {
@@ -95,18 +96,22 @@ window.BWLines = (() => {
     for (const b of lane.branches || []) {
       const cp = b.parent === "develop" && lane.develop ? devC : 0, cr = geo.row(b.level), rise = geo.slant ? Math.abs(cr - cp) : 0;
       const af = at(b.from), ab = af + rise, ate = at(b.to), side = cr >= 0 ? 1 : -1;
+      // The state, most telling first: merged, stale (no session), working (its session is
+      // building), local (only on someone's computer), open. A local branch that is stale or
+      // working is also local: its tiles fall back to the ".local" ones (see tileKit's pick).
       const st = b.merged ? (b.style === "squash" || b.style === "rebase" ? "lifted" : "merged")
-        : b.state === "none" ? "stale" : b.local ? "local" : b.who && b.state === "working" ? "working" : "open";
+        : b.state === "none" ? "stale" : b.who && b.state === "working" ? "working" : b.local ? "local" : "open";
+      const local = !b.merged && !!b.local && st !== "local";
       // Merged branches go furthest back in "fill" mode (their line is background), higher rows behind lower ones.
       const depth = (st === "merged" || st === "lifted") && after === "fill" ? 10 + b.level : 1 + b.level;
-      const base = { line: "branch", state: st, b, level: b.level, depth, side, fade: (st === "merged" || st === "lifted") && after === "fade" };
+      const base = { line: "branch", state: st, local, b, level: b.level, depth, side, fade: (st === "merged" || st === "lifted") && after === "fade" };
       const P = o => push(Object.assign({}, base, o));
       if (b.merged && after === "fill") P({ kind: "fill", a1: af, a2: ate + 1, c1: Math.min(cp, cr), c2: Math.max(cp, cr) + 1, depth: 20 });
       const onParent = cp ? 0.5 : -0.5; // junctions go over the parent line: develop (depth 1) or the trunk (0)
       P({ kind: "fork", a: af, c: cp, depth: onParent });
       P({ kind: "riser", a1: af, a2: ab, c1: cp, c2: cr });
-      P({ kind: "bend", a: ab, c: cr });
       P({ kind: "straight", a1: ab, a2: b.merged ? ate - rise : ate, c1: cr, c2: cr });
+      P({ kind: "bend", a: ab, c: cr }); // over the row's first tile, as the rejoin is over its last
       for (let k = b.from + 1; k < b.to; k++) { const a = at(k); if (a > ab && a < (b.merged ? ate - rise : ate)) P({ kind: "joint", a, c: cr, k }); }
       if (b.merged) {
         P({ kind: "rejoin", a: ate - rise, c: cr });
@@ -176,11 +181,12 @@ window.BWLines = (() => {
       }
       return cache[k];
     }
-    // The tile for a piece: "<kind>.<state>" if the pack has it, else "<kind>.<line>"
-    // (trunk, develop), else "<kind>".
-    function pick(kind, state, side, line) {
+    // The tile for a piece: "<kind>.<state>" if the pack has it, else "<kind>.local" for a
+    // local branch that is stale or working, else "<kind>.<line>" (trunk, develop), else "<kind>".
+    function pick(kind, state, side, line, local) {
       if (state && VARIANTS.includes(state)) { const t = tile(kind + "." + state, side); if (t) return t; }
       if (state === "lifted") { const t = tile(kind + ".merged", side); if (t) return t; }
+      if (local) { const t = tile(kind + ".local", side); if (t) return t; }
       if (LINE_VARIANT[line]) { const t = tile(kind + "." + LINE_VARIANT[line], side); if (t) return t; }
       if (kind === "riser" && !sets[src].riser) return null; // no riser tile: the run across is left out
       return tile(kind, side);
@@ -241,7 +247,7 @@ window.BWLines = (() => {
       // other side), where the across distances are equal.
       const lean = p.kind === "riser" && p.a1 !== p.a2 ? Math.sign(p.c2 - p.c1) * Math.sign(p.a2 - p.a1) : 0;
       const side = lean || (p.side || 1);
-      const t = p.kind === "riser" && !kit.has("riser") ? null : kit.pick(p.kind, p.state, side, p.line);
+      const t = p.kind === "riser" && !kit.has("riser") ? null : kit.pick(p.kind, p.state, side, p.line, p.local);
       if (!t && p.kind === "fill") continue;
       const faded = p.fade || (p.kind !== "fill" && (p.state === "merged" || p.state === "lifted") && opts.fillFaded);
       if (faded && !kit.has(p.kind + ".merged")) { g.save(); g.globalAlpha *= opts.fade || 0.35; }
@@ -253,7 +259,19 @@ window.BWLines = (() => {
   }
   function hashSeed(s) { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) % 997 / 97; }
   // Animated tiles (more than one frame) are drawn every frame; the rest go in the static layer.
-  const animated = (kit, p) => { const t = kit.pick(p.kind, p.state, p.side || 1, p.line); return !!(t && t.frames > 1); };
+  const animated = (kit, p) => { const t = kit.pick(p.kind, p.state, p.side || 1, p.line, p.local); return !!(t && t.frames > 1); };
+  // The pieces of a list (back to front) to draw every frame: the animated ones, and every
+  // later piece of the same line (the same branch; or the trunk, develop), so that what is
+  // drawn over an animated tile (a bend over a moving row's first tile, joints, the end)
+  // stays over it. Returns a Set.
+  function moving(kit, list) {
+    const out = new Set(), hot = new Set();
+    for (const p of list) {
+      const key = p.b || p.line;
+      if (animated(kit, p)) { out.add(p); hot.add(key); } else if (hot.has(key)) out.add(p);
+    }
+    return out;
+  }
 
-  return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, turn, orient };
+  return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, moving, turn, orient };
 })();

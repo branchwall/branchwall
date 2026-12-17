@@ -8,6 +8,7 @@
   pack's first. Up and down draw each repo as a column. Names stay horizontal.
 - After a merge, a lines pack can keep the branch, fade it, or fill the space
   between it and its parent (`after_merge`: keep, fade, fill).
+- A lines pack can move the CI lamp off its own tip art (`scene.lines.lamp`).
 - `examples/packs/lines-example`: a small lines pack to start from.
 
 ### Changed

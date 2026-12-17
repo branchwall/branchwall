@@ -59,7 +59,7 @@ window.BWScene = (() => {
   // The active pack's weather for a style ("" or "snow").
   function weather(style) { const pk = activePack(); return (pk && pk.weather && pk.weather[style]) || ""; }
 
-  // The active pack's lines (scene.lines), or null: { tiles, props, step, after, slant, directions }.
+  // The active pack's lines (scene.lines), or null: { tiles, props, step, after, slant, directions, lamp }.
   function lines() { const pk = activePack(); return (pk && pk.lines) || null; }
   // The direction to draw in: the one asked for if the pack declares it, else the pack's
   // first. Packs without lines (and the built-in scenes) only go right.
