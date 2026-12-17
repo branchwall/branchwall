@@ -36,7 +36,8 @@ window.BWPreview = (() => {
 
   // designs(packs) loads the worker packs in packs (the admin API's valid
   // packs) and returns every design that can be drawn: [{ name, label, hint, pack }].
-  // Pack files come from ../packs/<id>/. With a TV page that predates
+  // Pack files come from ../packs/<id>/, behind the TV key: the caller gets
+  // the TV cookie first (POST /admin/api/tv-pass). With a TV page that predates
   // packs, only the built-in designs are returned.
   async function designs(packs) {
     await init();

@@ -286,5 +286,7 @@ listed on the Packs tab with the reason and is not used until it is fixed or
 deleted.
 
 The TV fetches `pack.json` and the PNGs from `/packs/<id>/<file>` (README and
-LICENSE files are not served). The state carries each pack's content hash, so
+LICENSE files are not served). With a TV key set, those files need it, like the
+board itself: the TV has its cookie, and the settings page gets one when you
+sign in. The state carries each pack's content hash, so
 open TVs reload a pack when it changes. The API is in `docs/protocol.md`.

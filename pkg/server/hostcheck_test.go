@@ -65,7 +65,7 @@ func TestHostCheckRoutes(t *testing.T) {
 		return r
 	}
 	// A rebound name gets nothing a browser could read.
-	for _, p := range []string{"/", "/api/v1/state", "/tv/", "/settings/", "/admin/api/me", "/admin/api/status"} {
+	for _, p := range []string{"/", "/api/v1/state", "/tv/", "/settings/", "/admin/api/me", "/admin/api/status", "/packs/any/pack.json"} {
 		if r := get("GET", p, "evil.example", ""); r.StatusCode != http.StatusForbidden {
 			t.Errorf("%s under evil.example: %d", p, r.StatusCode)
 		}

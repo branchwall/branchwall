@@ -193,8 +193,13 @@ func TestPackFiles(t *testing.T) {
 	var in struct{ Hash string }
 	json.Unmarshal([]byte(body), &in)
 
-	get := func(h http.Handler, path, inm string) *http.Response {
+	main := f.srv.Handler()
+	get := func(h http.Handler, path, cookie, inm string) *http.Response {
 		req := httptest.NewRequest("GET", path, nil)
+		req.Host = "localhost"
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: tvCookie, Value: cookie})
+		}
 		if inm != "" {
 			req.Header.Set("If-None-Match", inm)
 		}
@@ -202,38 +207,134 @@ func TestPackFiles(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec.Result()
 	}
-	main := f.srv.Handler()
-	// No TV key needed.
-	resp := get(main, "/packs/lumberjack/s.png", "")
+	resp := get(main, "/packs/lumberjack/s.png", "sekrit", "")
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 || !bytes.Equal(b, files["s.png"]) {
-		t.Fatalf("png: %d", resp.StatusCode)
+		t.Fatalf("png with the TV cookie: %d", resp.StatusCode)
 	}
 	for k, want := range map[string]string{
 		"Content-Type":            "image/png",
 		"X-Content-Type-Options":  "nosniff",
 		"Content-Security-Policy": "default-src 'none'; sandbox",
-		"Cache-Control":           "no-cache",
+		"Cache-Control":           "private, no-cache",
 		"ETag":                    `"` + in.Hash + `"`,
 	} {
 		if got := resp.Header.Get(k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
 	}
-	resp = get(main, "/packs/lumberjack/pack.json", "")
+	resp = get(main, "/packs/lumberjack/pack.json", "sekrit", "")
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("pack.json: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
-	if resp := get(main, "/packs/lumberjack/s.png", `"`+in.Hash+`"`); resp.StatusCode != 304 {
+	if resp := get(main, "/packs/lumberjack/s.png", "sekrit", `"`+in.Hash+`"`); resp.StatusCode != 304 {
 		t.Fatalf("If-None-Match: %d", resp.StatusCode)
 	}
+	// ?key= works too, as on the TV page's first load, and sets the cookie.
+	if resp := get(main, "/packs/lumberjack/pack.json?key=sekrit", "", ""); resp.StatusCode != 200 || len(resp.Cookies()) != 1 {
+		t.Fatalf("pack.json with ?key=: %d, %d cookies", resp.StatusCode, len(resp.Cookies()))
+	}
 	for _, p := range []string{"/packs/lumberjack/README.md", "/packs/lumberjack/nope.png", "/packs/other/s.png", "/packs/lumberjack/..%2fpack.json"} {
-		if resp := get(main, p, ""); resp.StatusCode != 404 {
+		if resp := get(main, p, "sekrit", ""); resp.StatusCode != 404 {
 			t.Errorf("GET %s: %d, want 404", p, resp.StatusCode)
 		}
 	}
-	if resp := get(f.srv.PublicHandler(), "/packs/lumberjack/s.png", ""); resp.StatusCode != 404 {
+
+	// Without the key, or with a wrong one (another server's), every path
+	// gets the same 401, whether the pack exists or not.
+	for _, cookie := range []string{"", "another-servers-key"} {
+		var first []byte
+		for _, p := range []string{"/packs/lumberjack/pack.json", "/packs/lumberjack/s.png", "/packs/other/pack.json", "/packs/lumberjack/nope.png"} {
+			resp := get(main, p, cookie, "")
+			b, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != 401 || resp.Header.Get("ETag") != "" || bytes.Contains(b, []byte("Lumberjack")) {
+				t.Errorf("GET %s with cookie %q: %d %s", p, cookie, resp.StatusCode, b)
+			}
+			if first == nil {
+				first = b
+			} else if !bytes.Equal(b, first) {
+				t.Errorf("GET %s with cookie %q: body %q differs from %q", p, cookie, b, first)
+			}
+		}
+	}
+	if resp := get(main, "/packs/lumberjack/pack.json?key=another-servers-key", "", ""); resp.StatusCode != 401 {
+		t.Errorf("pack.json with a wrong ?key=: %d", resp.StatusCode)
+	}
+
+	// A browser signed in to the settings page: the admin cookie is scoped
+	// to /admin/api/, so it gets the TV cookie from tv-pass (as the page
+	// does before loading worker pack previews), and then the files.
+	a2 := signedIn(t, f)
+	r2, err := a2.c.Get(f.ts.URL + "/packs/lumberjack/pack.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2.Body.Close()
+	if r2.StatusCode != 401 {
+		t.Fatalf("pack.json with only the admin session: %d, want 401", r2.StatusCode)
+	}
+	if code, _ := a2.do("POST", "tv-pass", "", true); code != 204 {
+		t.Fatalf("tv-pass: %d", code)
+	}
+	r2, err = a2.c.Get(f.ts.URL + "/packs/lumberjack/pack.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2.Body.Close()
+	if r2.StatusCode != 200 {
+		t.Fatalf("pack.json after tv-pass: %d", r2.StatusCode)
+	}
+	// Not signed in: no tv-pass.
+	if code, _ := newAdmin(f).do("POST", "tv-pass", "", true); code != 401 {
+		t.Fatalf("tv-pass without a session: %d", code)
+	}
+
+	if resp := get(f.srv.PublicHandler(), "/packs/lumberjack/s.png", "sekrit", ""); resp.StatusCode != 404 {
 		t.Errorf("pack file on the public listener: %d, want 404", resp.StatusCode)
+	}
+}
+
+// A server's TV key opens only its own packs: the cookie of another
+// server (another workspace in a hosted process) is refused.
+func TestPackFilesOtherServersKey(t *testing.T) {
+	fa := newFixture(t, func(c *Config) { c.TVKey = "key-of-server-a" })
+	fb := newFixture(t, func(c *Config) { c.TVKey = "key-of-server-b" })
+	for _, f := range []*fixture{fa, fb} {
+		if code, body := signedIn(t, f).upload("", testZip(t, testPack(t, "lumberjack", "Lumberjack", true, false))); code != 201 {
+			t.Fatalf("upload: %d %s", code, body)
+		}
+	}
+	get := func(f *fixture, key string) int {
+		req := httptest.NewRequest("GET", "/packs/lumberjack/pack.json", nil)
+		req.Host = "localhost"
+		req.AddCookie(&http.Cookie{Name: tvCookie, Value: key})
+		rec := httptest.NewRecorder()
+		f.srv.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := get(fa, "key-of-server-a"); code != 200 {
+		t.Fatalf("own key: %d", code)
+	}
+	if code := get(fb, "key-of-server-a"); code != 401 {
+		t.Fatalf("server A's key on server B: %d, want 401", code)
+	}
+}
+
+// Without a TV key the pack files are as open as the state (the server
+// warns about that), but they still answer only to known host names.
+func TestPackFilesNoTVKey(t *testing.T) {
+	f := newFixture(t, func(c *Config) { c.AllowedHosts = []string{"tv.example.com"} })
+	if code, body := signedIn(t, f).upload("", testZip(t, testPack(t, "lumberjack", "Lumberjack", true, false))); code != 201 {
+		t.Fatalf("upload: %d %s", code, body)
+	}
+	for host, want := range map[string]int{"tv.example.com": 200, "evil.example": 403} {
+		req := httptest.NewRequest("GET", "/packs/lumberjack/pack.json", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		f.srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("pack.json under %s: %d, want %d", host, rec.Code, want)
+		}
 	}
 }
 
@@ -341,5 +442,50 @@ func TestValidateDisplayScene(t *testing.T) {
 	d.Workers = map[protocol.Agent]string{"claude-code": "seaside"}
 	if err := validateDisplay(d, ps); err == nil {
 		t.Error("scene-only pack accepted as a worker")
+	}
+}
+
+// With Options.Displays, pack files take a display's credential (or the
+// settings page's preview pass), like the state; a revoked display's
+// cookie and the old TV key are refused, and an unpaired request gets 401,
+// never the pairing redirect.
+func TestPackFilesWithDisplays(t *testing.T) {
+	d := newFakeDisplays(map[string]string{"kitchen-secret": "d1"})
+	d.pair = "https://example.com/pair"
+	f := displayFixture(t, pairingDisplays{d}, func(c *Config) { c.TVKey = "the-old-tv-key" })
+	a := signedIn(t, f)
+	if code, body := a.upload("", testZip(t, testPack(t, "lumberjack", "Lumberjack", true, false))); code != 201 {
+		t.Fatalf("upload: %d %s", code, body)
+	}
+	get := func(cookie string) int {
+		req := httptest.NewRequest("GET", "/packs/lumberjack/pack.json", nil)
+		req.Host = "localhost"
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: tvCookie, Value: cookie})
+		}
+		rec := httptest.NewRecorder()
+		f.srv.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for cookie, want := range map[string]int{"": 401, "kitchen-secret": 200, "the-old-tv-key": 401, "lobby-secret": 401} {
+		if code := get(cookie); code != want {
+			t.Errorf("cookie %q: %d, want %d", cookie, code, want)
+		}
+	}
+	d.revoke("kitchen-secret")
+	if code := get("kitchen-secret"); code != 401 {
+		t.Errorf("revoked display: %d, want 401", code)
+	}
+	// The settings page's preview pass opens pack files too.
+	if code, _ := a.do("POST", "tv-pass", "", true); code != 204 {
+		t.Fatalf("tv-pass: %d", code)
+	}
+	r, err := a.c.Get(f.ts.URL + "/packs/lumberjack/pack.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != 200 {
+		t.Fatalf("pack.json with the preview pass: %d", r.StatusCode)
 	}
 }
