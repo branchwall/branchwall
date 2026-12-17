@@ -73,12 +73,15 @@ Uploaded art packs (see [docs/packs.md](../../docs/packs.md)) add worker designs
 
 The page uses the SSE stream (`event: state`, and `event: ping` every 20 s with the server's time and the newest state's id). If the stream fails, it polls `/api/v1/state` every 5 s (slowing to every 30 s while that fails too) and retries the stream with backoff (1 s, doubling up to 60 s, with jitter). A stream that has pinged before and then says nothing for 65 s is taken as dropped and reconnected.
 
+A stream that ends with `event: replaced` was taken over by another screen showing the same display (servers that allow one screen per display, [docs/embedding.md](../../docs/embedding.md#displays)). The page then does not poll, and retries the stream after about a minute (60 s, give or take 10%): an unattended TV gets its place back by itself once the other screen is closed, and two screens sharing one display link take turns at most once a minute rather than fighting.
+
 `status.js` draws the board's own status over the finished frame, the same way in both styles (and fixed to the visible window in the scroll layout):
 
 | What | When | Looks like |
 |---|---|---|
 | Offline chip | 30 s after the last contact while the stream is down | small red chip under the header, right: "offline since 10:42" |
 | Board paused | `offline_after` seconds (address, then quick settings, then `display.offline_after`; default 60) after the first failed attempt | a panel in the middle: "Board paused: can't reach the server since 10:42." with "Retrying in 12 s..." (the next stream or poll attempt); the scene fades (1.5 s) to grey and dim so old work isn't taken for live work. It replaces the chip. |
+| Open on another screen | the stream ended with `event: replaced` | a panel in the middle: "This display is open on another screen." with "Trying again in 52 s..." and "A display link shows on one screen at a time."; the scene dims as when paused, and the offline chip and banner stay away. A state from the retried stream clears it at once. |
 | Recovery | the server has answered for 3 s without a failure | the banner goes and the scene fades back, with no reload. A 2 s blip shows nothing: offline time counts from the first failed attempt, not from the last ping. |
 | Server degraded | `state.health.components` not `ok` | amber chip under the header, right ("GitHub sync failing since 10:42"), red when `down`; up to three, worst first. Missing `health` means healthy. Hidden while the board is paused. |
 | Not updating | pings say a newer state exists than the one shown, for 45 s | amber chip "Board not updating since 10:40" |
@@ -86,7 +89,7 @@ The page uses the SSE stream (`event: state`, and `event: ping` every 20 s with 
 | Notice (warning, outage) | `state.notices`, active by this screen's clock | a strip along the bottom edge, amber or red, with a "!" box; the most severe wins, several of the same severity take turns every 10 s ("1/2"); long text rests 2.5 s, then scrolls |
 | Notice (info) | the same | a small chip with an "i", bottom left, above the strip; long text scrolls |
 
-The stale checks are off with `?state=` files and `?now=`. `BWStatus.last` (in the browser console) is the latest picture: `{offline, banner, chips, notice, info, dim, paused}`.
+The stale checks are off with `?state=` files and `?now=`. `BWStatus.last` (in the browser console) is the latest picture: `{offline, banner, chips, notice, info, dim, paused}`; `Stream.status().replaced` is when the stream was replaced (0: it was not).
 
 ## Testing
 

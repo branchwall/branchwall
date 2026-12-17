@@ -1,13 +1,14 @@
 # Browser checks
 
-Checks that run the real pages in headless Chromium. Neither is part of
-`go test ./...` on its own; both need Node and a Chromium.
+Checks that run the real pages in headless Chromium. None is part of
+`go test ./...` on its own; all need Node and a Chromium.
 
 | Script | What | How it runs |
 |---|---|---|
 | [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-16k` CI jobs |
 | [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
 | [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
+| [`tv-replaced.js`](tv-replaced.js) | a TV whose display is opened on another screen (`Limits.OneStreamPerDisplay`): its message, no polling, the retry a minute later | `TestTVReplacedUI` in `pkg/server`, with `BW_UI_TEST=1` |
 
 ## Setup (once)
 

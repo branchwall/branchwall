@@ -14,6 +14,15 @@ type Limits struct {
 	// IPv6 /64 counts as one) may hold; a new stream past it closes that
 	// client's oldest, so one client cannot take every slot.
 	MaxStreamsPerClient int
+	// OneStreamPerDisplay, with Options.Displays, lets each display hold
+	// one stream: a newer stream from the same display (the same ID from
+	// Displays, from any address) ends the older one, which is sent an
+	// "event: replaced" first so its TV backs off (docs/protocol.md). A
+	// TV that reloads takes its own place; one display link open on two
+	// screens keeps one of them off. Viewers that are not a display (a
+	// settings preview pass) count only against MaxStreams. Off by
+	// default; without Displays it has no effect.
+	OneStreamPerDisplay bool
 	// TickerKeep is how many ticker events the server keeps in memory and
 	// asks the Store for at start. sqlitestore.Store keeps 200 whatever this is.
 	TickerKeep int

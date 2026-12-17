@@ -8,6 +8,8 @@
 //    and the scene fades to dim and grey so stale work is not taken for live work. Once
 //    the server answers again the banner waits RECOVER_MS of steady connection before it
 //    goes (hysteresis: a flapping link does not flicker), then the scene fades back.
+//  - Replaced: the display is open on another screen (stream.js, "event: replaced"). A
+//    banner says so with the retry countdown, and the scene dims as when paused.
 //  - Server degraded: state.health components that are not "ok" become amber chips
 //    ("GitHub sync failing since 10:42"), red when down. Missing health means healthy.
 //  - Stale data: pings say a newer state exists than the one shown for BEHIND_MS
@@ -50,12 +52,20 @@ const BWStatus = (() => {
     if (paused && st.connected && t - st.upSince >= RECOVER_MS) paused = false;
     const ms = performance.now(), dt = lastStep ? Math.min(250, ms - lastStep) : 0;
     lastStep = ms;
-    dim = Math.max(0, Math.min(1, dim + (paused ? 1 : -1) * dt / FADE_MS));
-    if (FIXED_T != null) dim = paused ? 1 : 0; // a frozen picture: no fade
+    const dark = paused || !!st.replaced;
+    dim = Math.max(0, Math.min(1, dim + (dark ? 1 : -1) * dt / FADE_MS));
+    if (FIXED_T != null) dim = dark ? 1 : 0; // a frozen picture: no fade
 
     const m = { offline: "", banner: null, chips: [], notice: null, info: null, dim };
     const off = Stream.offlineSince();
-    if (paused) {
+    if (st.replaced) {
+      const wait = st.nextRetry ? Math.ceil((st.nextRetry - t) / 1000) : 0;
+      m.banner = {
+        title: "This display is open on another screen.",
+        sub: wait > 0 ? "Trying again in " + wait + " s..." : "Trying again...",
+        note: "A display link shows on one screen at a time.",
+      };
+    } else if (paused) {
       const wait = st.nextRetry ? Math.ceil((st.nextRetry - t) / 1000) : 0;
       m.banner = {
         title: "Board paused: can't reach the server since " + at(st.lastContact) + ".",
@@ -64,7 +74,7 @@ const BWStatus = (() => {
       };
     } else if (off) m.offline = "offline since " + at(off);
 
-    if (!paused && s) {
+    if (!paused && !st.replaced && s) {
       // Server health: anything not ok, worst first.
       const comps = (s.health && Array.isArray(s.health.components) ? s.health.components : [])
         .filter(c => c && (c.status === "degraded" || c.status === "down"))

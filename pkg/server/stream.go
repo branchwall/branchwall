@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -24,7 +25,9 @@ type frame struct {
 //
 // Subscriptions are counted per client (a rate key), so one client cannot
 // take every slot: past its own limit, its oldest stream is closed to make
-// room for the new one (a TV that reloads replaces its old stream).
+// room for the new one (a TV that reloads replaces its old stream). With
+// onePerDisplay, a display's new stream also replaces its live one, from
+// whatever address (Limits.OneStreamPerDisplay).
 type hub struct {
 	mu       sync.Mutex
 	seq      uint64 // publishes so far
@@ -38,9 +41,10 @@ type hub struct {
 // place, or the hub closed) its channel is closed and it gets no more
 // frames, but it stays in subs until its handler unsubscribes.
 type sub struct {
-	client  string
-	display string // the Displays ID, "" without Displays
-	ended   bool
+	client   string
+	display  string // the Displays ID, "" without Displays
+	ended    bool
+	replaced bool // ended by a newer stream of the same display
 }
 
 func newHub() *hub { return &hub{subs: map[chan frame]*sub{}, byClient: map[string][]chan frame{}} }
@@ -52,13 +56,23 @@ var (
 
 // subscribe returns a new subscription for client (from display, "" when
 // none), or errHubFull when max subscribers are already connected, or
-// errHubClosed after close. When client already has perClient (> 0) live
-// streams, its oldest is ended first.
-func (h *hub) subscribe(max int, client, display string, perClient int) (chan frame, error) {
+// errHubClosed after close. When onePerDisplay is set and display is not
+// "", that display's live streams are ended first, marked replaced. When
+// client already has perClient (> 0) live streams, its oldest is ended
+// first.
+func (h *hub) subscribe(max int, client, display string, perClient int, onePerDisplay bool) (chan frame, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
 		return nil, errHubClosed
+	}
+	if onePerDisplay && display != "" {
+		for ch, sb := range h.subs {
+			if sb.display == display && !sb.ended {
+				sb.replaced = true
+				h.end(ch)
+			}
+		}
 	}
 	for perClient > 0 && len(h.byClient[client]) >= perClient {
 		h.end(h.byClient[client][0])
@@ -120,6 +134,14 @@ func (h *hub) unsubscribe(ch chan frame) {
 		h.open.Done()
 	}
 	h.mu.Unlock()
+}
+
+// wasReplaced reports whether ch was ended by a newer stream of its display.
+func (h *hub) wasReplaced(ch chan frame) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	sb := h.subs[ch]
+	return sb != nil && sb.replaced
 }
 
 // count is the number of live subscriptions.
@@ -208,7 +230,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	access := tvAccessFrom(r.Context())
-	ch, err := s.hub.subscribe(s.maxStreams, rateKey(ClientIP(r)), access.display, s.limits.MaxStreamsPerClient)
+	ch, err := s.hub.subscribe(s.maxStreams, rateKey(ClientIP(r)), access.display, s.limits.MaxStreamsPerClient, s.limits.OneStreamPerDisplay)
 	if err != nil {
 		w.Header().Set("Retry-After", "30")
 		httpError(w, http.StatusServiceUnavailable, err.Error())
@@ -267,7 +289,19 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case fr, ok := <-ch:
-			if !ok || !send(fr.seq, fr.b) { // closed: the server is shutting down
+			if !ok {
+				// Closed: the server is shutting down, the display was
+				// disconnected, or a newer stream took this one's place.
+				// That last one is told, so the TV backs off instead of
+				// reconnecting at once and knocking the other off in turn.
+				if s.hub.wasReplaced(ch) {
+					if _, err := io.WriteString(w, "event: replaced\ndata: {}\n\n"); err == nil {
+						_ = rc.Flush()
+					}
+				}
+				return
+			}
+			if !send(fr.seq, fr.b) {
 				return
 			}
 		case <-ping.C:
