@@ -260,6 +260,18 @@ window.BWLines = (() => {
   function hashSeed(s) { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) % 997 / 97; }
   // Animated tiles (more than one frame) are drawn every frame; the rest go in the static layer.
   const animated = (kit, p) => { const t = kit.pick(p.kind, p.state, p.side || 1, p.line, p.local); return !!(t && t.frames > 1); };
+  // The pieces of a list (back to front) to draw every frame: the animated ones, and every
+  // later piece of the same line (the same branch; or the trunk, develop), so that what is
+  // drawn over an animated tile (a bend over a moving row's first tile, joints, the end)
+  // stays over it. Returns a Set.
+  function moving(kit, list) {
+    const out = new Set(), hot = new Set();
+    for (const p of list) {
+      const key = p.b || p.line;
+      if (animated(kit, p)) { out.add(p); hot.add(key); } else if (hot.has(key)) out.add(p);
+    }
+    return out;
+  }
 
-  return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, turn, orient };
+  return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, moving, turn, orient };
 })();

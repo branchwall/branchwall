@@ -111,10 +111,14 @@ function drawStationBuiltin(i, ax, ay) {
 }
 
 // ---------------------------------------------------------------- lines
-function lanePieces(i, r) { return BWLines.pieces(r, laneGeo()); }
+function lanePieces(i, r) {
+  const list = BWLines.pieces(r, laneGeo());
+  if (KIT) { const mv = BWLines.moving(KIT, list); for (const p of list) p.moving = mv.has(p); } // drawn every frame
+  return list;
+}
 function drawLines(i, r, t, animatedOnly) {
   if (!KIT) return;
-  const F = frameOf(i), list = PIECES[i].filter(p => (animatedOnly ? BWLines.animated(KIT, p) : !BWLines.animated(KIT, p)));
+  const F = frameOf(i), list = PIECES[i].filter(p => !!p.moving === !!animatedOnly);
   BWLines.drawTiles(KIT, F, list, t, {});
 }
 
