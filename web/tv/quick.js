@@ -1,7 +1,7 @@
 "use strict";
 // Quick settings: the cog in the bottom-right corner (it shows while the mouse moves)
-// opens a small dialog with this screen's look: style, layout, zoom, snow, mouse
-// pointer and the footer height. Choices are kept in this browser (localStorage
+// opens a small dialog with this screen's look: style, orientation, layout, zoom, snow,
+// mouse pointer and the footer height. Choices are kept in this browser (localStorage
 // "branchwall.tv.<name>", read by app.js) and win over the server's display
 // settings; "Server setting" clears one. ?name= in the address still wins over both.
 (() => {
@@ -17,6 +17,7 @@
   const d = () => (window.BWTV ? BWTV.display() : {});
   const FIELDS = [
     { k: "style", label: "Style", opts: STYLE, server: () => STYLE[d().style === "rail" ? "rail" : "pipes"] },
+    { k: "orientation", label: "Orientation", first: "Automatic (by the screen's shape)", opts: { landscape: "Landscape", portrait: "Portrait (TV on its side)" }, hint: "Portrait stacks more, shorter lanes on a tall screen." },
     { k: "layout", label: "When repos don't fit", opts: LAYOUT, server: () => LAYOUT[d().layout === "scroll" ? "scroll" : "pages"] },
     { k: "zoom", label: "Zoom", slider: true, hint: "Screen pixels per scene pixel: smaller fits more. Below 1 the art is smoothed." },
     { k: "branch_label", label: "Branch names", opts: { start: "Above the pipe, at its start", end: "Right of the tip" }, server: () => (d().branch_label === "end" ? "right of the tip" : "above the pipe") },
@@ -120,7 +121,7 @@
       }
       const id = "quick-" + f.k, lab = document.createElement("label"), sel = document.createElement("select");
       lab.htmlFor = id; lab.textContent = f.label; sel.id = id;
-      sel.add(new Option(`Server setting (${f.server()})`, ""));
+      sel.add(new Option(f.first || `Server setting (${f.server()})`, "")); // first: a choice with no server setting
       for (const [v, t] of Object.entries(f.opts)) sel.add(new Option(t, v));
       sel.value = get(f.k);
       if (sel.value !== get(f.k)) sel.value = ""; // a stale stored value

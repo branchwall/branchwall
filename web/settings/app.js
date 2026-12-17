@@ -1077,6 +1077,11 @@ ${run}
     return SCREENS.find(s => s.name === name) || SCREENS.find(s => s.name === "1080p") || SCREENS[0];
   }
   const fitObserver = typeof ResizeObserver === "function" ? new ResizeObserver(es => es.forEach(e => fitTV(e.target))) : null;
+  // screenQuery is what tells the framed TV page it is on screen sc: its pixel
+  // ratio, and its orientation pinned to the screen's shape, so a portrait
+  // layout chosen for this browser's own TV (quick settings) doesn't turn it.
+  const screenQuery = sc => "&dpr=" + sc.dpr + "&orientation=" + (sc.h > sc.w ? "portrait" : "landscape");
+
   // fitTV sizes the stage's screen box to the space there is (at most 960 wide
   // and 600 tall) and scales its frame to match.
   function fitTV(stage) {
@@ -1102,7 +1107,7 @@ ${run}
       tvPreview(stage, tabs, src, title, attrs);
       document.getElementById(id)?.focus();
     } }, SCREENS.map(s => h("option", { value: s.name, text: s.label, selected: s.name === sc.name })));
-    const frame = h("iframe", Object.assign({ title: `${title}, on a ${sc.label} screen`, src: src + "&dpr=" + sc.dpr }, attrs));
+    const frame = h("iframe", Object.assign({ title: `${title}, on a ${sc.label} screen`, src: src + screenQuery(sc) }, attrs));
     frame.style.width = sc.w + "px"; frame.style.height = sc.h + "px";
     const box = h("div.tv-screen", { "data-w": String(sc.w), "data-h": String(sc.h), "data-dpr": String(sc.dpr), "data-screen": sc.name }, frame);
     stage.replaceChildren(

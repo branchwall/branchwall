@@ -54,10 +54,6 @@ const MIN_TEXT = 1 / 75, MIN_TEXT_SMALL = 1 / 80;
 // as "known" and do not fail the run; one that no longer happens is reported too,
 // so it can be taken off the list. size, style: names or "*"; match: the message.
 const KNOWN = [
-  // A 16:9 scene on a 9:16 screen fits the screen's width, so its text is sized by the
-  // width: 1/80 to 1/120 of it. Needs a portrait layout (an owner decision), not a fix.
-  { size: "portrait-1080", style: "*", check: "text", why: "portrait: the 16:9 scene fits the width" },
-  { size: "portrait-4k", style: "*", check: "text", why: "portrait: the 16:9 scene fits the width" },
   // The TV page names no icon, so the browser asks for /favicon.ico and logs the 404.
   { size: "*", style: "*", check: "console", match: /favicon\.ico/, why: "the TV page has no icon (fix: #26)" },
   // fitCanvas picks its whole-number scale in CSS pixels, so at 125% scaling the
@@ -171,7 +167,7 @@ function instrument() {
       scroll: [de.scrollWidth, de.scrollHeight, document.body.scrollWidth, document.body.scrollHeight],
       rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height }, cv: [cv.width, cv.height],
       rendering: getComputedStyle(cv).imageRendering,
-      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null },
+      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null },
       composite: !!off,
       sc: sc && { page: sc.page, pages: sc.pages, repoCount: sc.repoCount, lanes: sc.lanes.map(l => l.id), hidden: sc.lanes.reduce((n, l) => n + (l.hidden || 0), 0) },
       texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x, y: t.y, w: t.w, h: t.h, clipped: !!t.clipped })),
@@ -187,10 +183,12 @@ function layoutChecks(v, size, fail, opts) {
   if (!v.r || !v.sc) { fail("page", "no scene drawn"); return {}; }
   // No scrollbars, nothing outside the window.
   if (Math.max(v.scroll[0], v.scroll[2]) > iw || Math.max(v.scroll[1], v.scroll[3]) > ih) fail("scroll", `page scrolls: ${v.scroll} in ${iw}x${ih}`);
+  // A screen taller than wide gets the portrait layout (9:16 canvas), any other the landscape one.
+  if ((ih > iw) !== v.r.portrait) fail("orientation", `${v.r.portrait ? "portrait" : "landscape"} layout on a ${iw}x${ih} window`);
   const R = v.rect;
   if (R.x < -EPS || R.y < -EPS || R.x + R.w > iw + EPS || R.y + R.h > ih + EPS) fail("viewport", `canvas ${JSON.stringify(R)} outside ${iw}x${ih}`);
-  // Fills the screen in its limiting direction (a 16:9 scene cannot fill an ultrawide
-  // both ways). fitCanvas keeps a whole-number scale while it fills at least 82%.
+  // Fills the screen in its limiting direction (a 16:9 scene, or 9:16 on a portrait
+  // screen, cannot fill an ultrawide both ways). fitCanvas keeps a whole-number scale while it fills at least 82%.
   const fill = Math.max(R.w / iw, R.h / ih);
   if (fill < 0.82 - 1e-6) fail("fill", `canvas fills ${(fill * 100).toFixed(1)}% of the screen`);
   // Centred.

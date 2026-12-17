@@ -138,10 +138,10 @@ function crowdedState() {
   s.oddjobs.push(Object.assign({}, s.oddjobs[1], { id: "0dd0000000a2", person: "kim", folder: "sandbox" }));
   return s;
 }
-// ---------------------------------------------------------------- TV shots (1920x1080)
+// ---------------------------------------------------------------- TV shots (1920x1080; opts.viewport for others)
 async function tvShot(file, q, opts) {
   opts = opts || {};
-  const page = await newPage({ width: 1920, height: 1080 });
+  const page = await newPage(opts.viewport || { width: 1920, height: 1080 });
   if (opts.state) {
     const body = JSON.stringify(opts.state);
     await page.route("**/tv/__state.json*", r => r.fulfill({ contentType: "application/json", body }));
@@ -179,6 +179,8 @@ async function tvShots() {
     await tvShot(`${TV}/${style}-6-how-to-read-it.png`, s + OFFICE + "&view=guide");
     // The usual zoom, so the lanes spill onto a second page.
     await tvShot(`${TV}/${style}-8-crowded-paged.png`, s + `state=STATE&now=state&t=3.3&zoom=${style === "pipes" ? 3 : 2}`, { state: crowdedState() });
+    // A TV hung on its side: the portrait layout (web/tv/README.md, Orientation).
+    await tvShot(`${TV}/${style}-10-portrait.png`, s + OFFICE, { viewport: { width: 1080, height: 1920 } });
     for (const w of ["bolt", "digby"]) {
       const k = style === "rail" ? 3 : 4;
       await tvShot(`${TV}/workers-${w}-${k}-${style}-office.png`, s + OFFICE + "&workers=" + w);
