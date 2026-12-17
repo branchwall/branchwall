@@ -7,6 +7,8 @@
 //   BWScene.use(packId)       pick the scene pack ("" or unknown = built-in scene)
 //   BWScene.key()             changes when the active pack or its content changes (rebuild STATIC)
 //   BWScene.weather(style)    the active pack's weather for the style: "" or "snow" (snow.js draws it)
+//   BWScene.lines()           the active pack's own lines (scene.lines), or null: then engine.js draws the lanes
+//   BWScene.direction(asked)  the direction to draw in: asked if the pack declares it, else its first
 //   BWScene.prop(style, name) a drawable, or null to draw the built-in prop:
 //     { w, h, frames, animated,
 //       door                    station only: [x, y] from the anchor to the doorway, or null
@@ -57,5 +59,18 @@ window.BWScene = (() => {
   // The active pack's weather for a style ("" or "snow").
   function weather(style) { const pk = activePack(); return (pk && pk.weather && pk.weather[style]) || ""; }
 
-  return { use, key, prop, weather, active: () => (activePack() ? want : "") };
+  // The active pack's lines (scene.lines), or null: { tiles, props, step, after, directions }.
+  function lines() { const pk = activePack(); return (pk && pk.lines) || null; }
+  // The direction to draw in: the one asked for if the pack declares it, else the pack's
+  // first. Packs without lines (and the built-in scenes) only go right.
+  function direction(asked) {
+    const L = lines();
+    if (!L) return "right";
+    return L.directions.includes(asked) ? asked : L.directions[0];
+  }
+
+  // The active lines pack's name, for the header ("TREES"), or "".
+  function packName() { const pk = activePack(); return pk && pk.lines ? String(pk.name).toUpperCase().slice(0, 24) : ""; }
+
+  return { use, key, prop, weather, lines, direction, packName, active: () => (activePack() ? want : "") };
 })();

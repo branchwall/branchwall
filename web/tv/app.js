@@ -85,6 +85,7 @@
   // Layout (display.layout, ?layout= to override): "pages" rotates screens of lanes,
   // "scroll" draws every lane in one tall column and pans it slowly up and down.
   function pickLayout() {
+    if (renderer && renderer.vertical) return "pages"; // lanes side by side (engine.js, up and down): nothing to scroll
     const q = pref("layout");
     if (q === "pages" || q === "scroll") return q;
     return state && state.display && state.display.layout === "scroll" ? "scroll" : "pages";
@@ -111,9 +112,13 @@
     return innerHeight > innerWidth ? "portrait" : "landscape";
   }
 
+  // A scene pack that draws its own lines (scene.lines) is drawn by the scene engine
+  // (engine.js), in a direction it declares: ?direction= (or the quick settings), else
+  // display.direction, else the pack's first (BWScene.direction). ?style= still wins.
   function pickStyle() {
     const q = pref("style");
     if (q === "pipes" || q === "rail") return q;
+    if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction(pref("direction") || (state && state.display && state.display.direction) || "");
     return (state && state.display && state.display.style === "rail") ? "rail" : "pipes";
   }
 
@@ -178,8 +183,9 @@
       const v = pref(k);
       if (v != null && v !== "") over[k] = ["history_days", "row_gap", "branch_gap"].includes(k) ? Number(v) : v === "full" || v === "start" ? "" : v;
     }
+    if (/^lines/.test(rendererStyle || "")) over.branch_label = ""; // the scene engine puts names where its direction has room
     const st = Object.keys(over).length ? Object.assign({}, state, { display: Object.assign({}, state.display, over) }) : state;
-    const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits }, OPTS));
+    const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits, pageUnitsMin: z.pageUnitsMin, side: z.side }, OPTS));
     const sn = pref("snow"); if (sn === "on" || sn === "off") sc.snow = sn; // this screen's snow choice
     sc.gone = gone; // being deleted: the renderer leaves them out and knocks them down
     sc.merging = merging; // the renderers time the animation from each entry's at (Date.now() ms)
@@ -323,7 +329,12 @@
     // Scene pack from display.scene; the static layer is rebuilt when it or its content changes.
     BWScene.use(sceneQ != null ? sceneQ : state && state.display && typeof state.display.scene === "string" ? state.display.scene : "");
     const sk = BWScene.key();
-    if (sk !== sceneKeyPack) { sceneKeyPack = sk; rebuild(); }
+    if (sk !== sceneKeyPack) {
+      sceneKeyPack = sk; rebuild();
+      // The scene engine's renderers read the pack's lines when they are made: make them again.
+      for (const k of Object.keys(BASE)) if (/^lines/.test(k)) delete BASE[k];
+      if (/^lines/.test(rendererStyle || "")) { renderer = null; useZoom(rendererStyle, zoomOptions(rendererStyle)[0]); zoomView = ""; }
+    }
   }
 
   // ---------------------------------------------------------------- scroll layout

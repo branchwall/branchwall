@@ -54,6 +54,25 @@ var Weathers = []string{"snow"}
 // Props are the scene prop names.
 var Props = []string{"station", "snowman", "birdhouse", "rocket", "ground", "edge"}
 
+// Directions are the ways a scene's lines can run on the screen (pack.json
+// "directions"): right is the built-in scenes' own. A pack with lines of its
+// own (scene.lines) may declare any of them; the TV falls back to the first.
+var Directions = []string{"right", "up", "down", "left"}
+
+// LineTiles are the tile kinds a pack's lines are drawn with (scene.lines.tiles),
+// and LineVariants the states a kind may have its own tile for ("end.working").
+var (
+	LineTiles    = []string{"straight", "riser", "fork", "bend", "rejoin", "join", "end", "joint", "fill"}
+	LineVariants = []string{"stale", "working", "merged", "local"}
+	AfterMerge   = []string{"keep", "fade", "fill"}
+)
+
+// Step limits for scene.lines.step: pixels along a line per commit.
+const (
+	MinLineStep, MaxLineStep = 6, 32
+	DefaultLineStep          = 12
+)
+
 // Error is a validation problem, written for the person who made the pack.
 type Error struct{ Msg string }
 
@@ -286,7 +305,10 @@ type Manifest struct {
 	Author      string
 	Description string
 	Workers     bool
-	Scene       []string // "pipes" and/or "rail", in that order
+	Scene       []string // "pipes", "rail" and/or "lines", in that order
+	// Directions the pack's scene can be drawn in, from pack.json; nil when the
+	// pack declares none (it is then drawn as the built-in scenes are: right).
+	Directions []string
 }
 
 type size struct{ w, h int }
@@ -438,7 +460,7 @@ func parseManifest(b []byte, sheets map[string]size) (*Manifest, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return nil, errf("pack.json has extra data after the closing }")
 	}
-	if err := onlyKeys("pack.json", top, "key", []string{"format", "id", "name", "author", "description", "recolor", "workers", "scene"}); err != nil {
+	if err := onlyKeys("pack.json", top, "key", []string{"format", "id", "name", "author", "description", "recolor", "workers", "scene", "directions"}); err != nil {
 		return nil, err
 	}
 	m := &Manifest{}
@@ -514,15 +536,46 @@ func parseManifest(b []byte, sheets map[string]size) (*Manifest, error) {
 		}
 		m.Workers = true
 	}
+	if raw, ok := top["directions"]; ok {
+		if m.Directions, err = checkDirections(raw); err != nil {
+			return nil, err
+		}
+	}
 	if hasS {
-		if m.Scene, err = checkScene(rawS, sheets); err != nil {
+		if m.Scene, err = checkScene(rawS, sheets, m.Directions); err != nil {
 			return nil, err
 		}
 	}
 	if m.Scene == nil {
 		m.Scene = []string{}
 	}
+	if m.Directions != nil && !contains(m.Scene, "lines") {
+		for _, d := range m.Directions {
+			if d != "right" {
+				return nil, errf(`directions: %q needs the pack's own lines (scene.lines); without them a scene is drawn left to right only`, d)
+			}
+		}
+	}
 	return m, nil
+}
+
+// checkDirections validates pack.json "directions": one to four of Directions, each once.
+func checkDirections(raw json.RawMessage) ([]string, error) {
+	var arr []string
+	if err := json.Unmarshal(raw, &arr); err != nil || len(arr) == 0 {
+		return nil, errf("directions: must be a list of one or more of %s, e.g. [\"up\"]", strings.Join(Directions, ", "))
+	}
+	seen := map[string]bool{}
+	for _, d := range arr {
+		if !contains(Directions, d) {
+			return nil, errf("directions: unknown direction %q (allowed: %s)", d, strings.Join(Directions, ", "))
+		}
+		if seen[d] {
+			return nil, errf("directions: %q is listed twice", d)
+		}
+		seen[d] = true
+	}
+	return arr, nil
 }
 
 func checkRecolor(raw json.RawMessage) error {
@@ -606,12 +659,12 @@ func checkWorkers(raw json.RawMessage, sheets map[string]size) error {
 	return nil
 }
 
-func checkScene(raw json.RawMessage, sheets map[string]size) ([]string, error) {
+func checkScene(raw json.RawMessage, sheets map[string]size, dirs []string) ([]string, error) {
 	o, err := decodeObj("scene", raw)
 	if err != nil {
 		return nil, err
 	}
-	if err := onlyKeys("scene", o, "key", []string{"pipes", "rail"}); err != nil {
+	if err := onlyKeys("scene", o, "key", []string{"pipes", "rail", "lines"}); err != nil {
 		return nil, err
 	}
 	out := []string{}
@@ -642,10 +695,108 @@ func checkScene(raw json.RawMessage, sheets map[string]size) ([]string, error) {
 		}
 		out = append(out, style)
 	}
+	if r, ok := o["lines"]; ok {
+		if err := checkLines(r, sheets, dirs); err != nil {
+			return nil, err
+		}
+		out = append(out, "lines")
+	}
 	if len(out) == 0 {
-		return nil, errf("scene: needs pipes, rail or both")
+		return nil, errf("scene: needs pipes, rail or lines")
 	}
 	return out, nil
+}
+
+// lineTileNames is every allowed key of a tile set: each kind, and each kind.variant.
+func lineTileNames() []string {
+	out := append([]string{}, LineTiles...)
+	for _, k := range LineTiles {
+		for _, v := range LineVariants {
+			out = append(out, k+"."+v)
+		}
+	}
+	return out
+}
+
+// checkLines validates scene.lines: the pack's own lines, drawn by the scene engine
+// (docs/packs.md, "Lines"). Tile sets are per direction, and only for directions the
+// pack declares (right when it declares none); each needs a straight tile.
+func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) error {
+	o, err := decodeObj("scene.lines", raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "weather"}); err != nil {
+		return err
+	}
+	if dirs == nil {
+		dirs = []string{"right"}
+	}
+	after := "keep"
+	if r, ok := o["after_merge"]; ok {
+		if json.Unmarshal(r, &after) != nil || !contains(AfterMerge, after) {
+			return errf("scene.lines.after_merge: must be one of %s", strings.Join(AfterMerge, ", "))
+		}
+	}
+	if r, ok := o["step"]; ok {
+		n, err := decodeInt("scene.lines.step", r)
+		if err != nil {
+			return err
+		}
+		if n < MinLineStep || n > MaxLineStep {
+			return errf("scene.lines.step: must be %d to %d pixels", MinLineStep, MaxLineStep)
+		}
+	}
+	if r, ok := o["weather"]; ok {
+		var s string
+		if json.Unmarshal(r, &s) != nil || !contains(Weathers, s) {
+			return errf("scene.lines.weather: must be one of %s", strings.Join(Weathers, ", "))
+		}
+	}
+	if r, ok := o["props"]; ok {
+		if _, err := checkAnimMap("scene.lines.props", r, "prop", Props, "station", sheets); err != nil {
+			return err
+		}
+	}
+	r, ok := o["tiles"]
+	if !ok {
+		return errf(`scene.lines.tiles: missing; add a tile set for a direction, e.g. "tiles": { %q: { "straight": { … } } }`, dirs[0])
+	}
+	sets, err := decodeObj("scene.lines.tiles", r)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines.tiles", sets, "direction", Directions); err != nil {
+		return err
+	}
+	if len(sets) == 0 {
+		return errf("scene.lines.tiles: add a tile set for at least one direction")
+	}
+	fill := false
+	for _, d := range Directions { // fixed order, so the first error is stable
+		r, ok := sets[d]
+		if !ok {
+			continue
+		}
+		path := "scene.lines.tiles." + d
+		if !contains(dirs, d) {
+			return errf("%s: the pack's directions (%s) don't include %s", path, strings.Join(dirs, ", "), d)
+		}
+		got, err := checkAnimMap(path, r, "tile", lineTileNames(), "", sheets)
+		if err != nil {
+			return err
+		}
+		if !got["straight"] {
+			return errf("%s.straight: missing; every tile set needs a straight tile", path)
+		}
+		if got["fill"] {
+			fill = true
+		}
+	}
+	if after == "fill" && !fill {
+		return errf(`scene.lines.after_merge: "fill" needs a fill tile`)
+	}
+	return nil
 }
 
 // checkAnimMap validates an object of name → animation and returns the names.

@@ -380,7 +380,10 @@ type PackRef struct {
 	Name    string   `json:"name"`
 	Hash    string   `json:"hash"`    // content hash, 16 hex chars
 	Workers bool     `json:"workers"` // the pack has a worker design, usable as Session.Worker
-	Scene   []string `json:"scene"`   // styles the pack has scenery for: "pipes", "rail"
+	Scene   []string `json:"scene"`   // styles the pack has scenery for: "pipes", "rail", "lines" (its own lines)
+	// Directions the pack's scene can be drawn in ("right", "up", "down",
+	// "left"), the first being its default; empty means right only.
+	Directions []string `json:"directions,omitempty"`
 }
 
 type Display struct {
@@ -397,6 +400,11 @@ type Display struct {
 	// Scene is the id of an installed pack whose scenery replaces the
 	// built-in drawing; empty means built-in.
 	Scene string `json:"scene,omitempty"`
+	// Direction is the way the scene pack's lines run: "right", "up",
+	// "down" or "left". Only a pack with its own lines can turn; the TV
+	// draws a pack only in a direction it declares and otherwise uses the
+	// pack's first. Empty means the pack's first direction.
+	Direction string `json:"direction,omitempty"`
 	// ChatNames lets agents name a worker from its chat title: a chat
 	// titled "Fix login [Bret]" sends Event.Name "Bret". Off by default.
 	ChatNames bool `json:"chat_names,omitempty"`

@@ -23,6 +23,7 @@ type Info struct {
 	Description string   `json:"description"`
 	Workers     bool     `json:"workers"`
 	Scene       []string `json:"scene"`
+	Directions  []string `json:"directions,omitempty"`
 	Hash        string   `json:"hash"`
 	Bytes       int64    `json:"bytes"`
 	Files       []string `json:"files"`
@@ -34,7 +35,11 @@ func (i Info) Valid() bool { return i.Error == "" }
 
 // Ref is the pack's entry in the TV state.
 func (i Info) Ref() protocol.PackRef {
-	return protocol.PackRef{ID: i.ID, Name: i.Name, Hash: i.Hash, Workers: i.Workers, Scene: append([]string{}, i.Scene...)}
+	ref := protocol.PackRef{ID: i.ID, Name: i.Name, Hash: i.Hash, Workers: i.Workers, Scene: append([]string{}, i.Scene...)}
+	if i.Directions != nil {
+		ref.Directions = append([]string{}, i.Directions...)
+	}
+	return ref
 }
 
 // ExistsError is returned by Install when a pack with the id is installed
@@ -105,7 +110,7 @@ func sortedNames(files map[string][]byte) []string {
 
 func infoFor(m *Manifest, files map[string][]byte) Info {
 	in := Info{ID: m.ID, Name: m.Name, Author: m.Author, Description: m.Description,
-		Workers: m.Workers, Scene: m.Scene, Hash: hash(files), Files: sortedNames(files)}
+		Workers: m.Workers, Scene: m.Scene, Directions: m.Directions, Hash: hash(files), Files: sortedNames(files)}
 	for _, b := range files {
 		in.Bytes += int64(len(b))
 	}

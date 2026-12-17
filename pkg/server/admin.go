@@ -317,6 +317,11 @@ func validateDisplay(d protocol.Display, ps packSet) error {
 	if d.Scene != "" && !ps.validScene(d.Scene) {
 		return fmt.Errorf("scene %q is not an installed pack with scenery", d.Scene)
 	}
+	switch d.Direction {
+	case "", "right", "up", "down", "left":
+	default:
+		return errors.New(`direction must be "right", "up", "down", "left" or empty (the scene pack's first)`)
+	}
 	return nil
 }
 

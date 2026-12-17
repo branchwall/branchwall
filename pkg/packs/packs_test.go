@@ -223,7 +223,7 @@ func TestCheckRejects(t *testing.T) {
 		{"door far away", func(m map[string]any) {
 			m["scene"].(map[string]any)["rail"].(map[string]any)["station"].(map[string]any)["door"] = []int{0, -600}
 		}, "scene.rail.station.door: x and y must be between -512 and 512"},
-		{"empty scene", func(m map[string]any) { m["scene"] = map[string]any{} }, "scene: needs pipes, rail or both"},
+		{"empty scene", func(m map[string]any) { m["scene"] = map[string]any{} }, "scene: needs pipes, rail or lines"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -473,5 +473,152 @@ func TestStoreOpenLimit(t *testing.T) {
 	}
 	if _, err := s.Install(zipFiles(t, "", goodFiles(t, nil)), false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// linesManifest is a scene pack with its own lines (scene.lines) for the up direction.
+func linesManifest() map[string]any {
+	tile := func(x, w, h int) map[string]any {
+		return map[string]any{"sheet": "props.png", "at": []int{x, 0}, "cell": []int{w, h}, "origin": []int{w / 2, 0}}
+	}
+	return map[string]any{
+		"format": 1, "id": "trees", "name": "Trees",
+		"directions": []string{"up"},
+		"scene": map[string]any{
+			"lines": map[string]any{
+				"after_merge": "fill", "step": 10, "weather": "snow",
+				"tiles": map[string]any{
+					"up": map[string]any{
+						"straight": tile(0, 8, 12), "riser": tile(8, 12, 8), "fork": tile(20, 8, 8),
+						"end": tile(0, 9, 9), "end.working": map[string]any{"sheet": "props.png", "at": []int{0, 16}, "cell": []int{8, 8}, "frames": 4, "fps": 6},
+						"fill": tile(0, 16, 16),
+					},
+				},
+				"props": map[string]any{"station": map[string]any{"sheet": "props.png", "at": []int{0, 0}, "cell": []int{32, 16}, "origin": []int{16, 15}, "door": []int{0, 0}}},
+			},
+		},
+	}
+}
+
+func linesFiles(t *testing.T, mod func(m map[string]any)) map[string][]byte {
+	t.Helper()
+	m := linesManifest()
+	if mod != nil {
+		mod(m)
+	}
+	j, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string][]byte{"pack.json": j, "props.png": pngBytes(t, 32, 32)}
+}
+
+func TestCheckLines(t *testing.T) {
+	m, err := Check(linesFiles(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(m.Scene, ",") != "lines" || strings.Join(m.Directions, ",") != "up" {
+		t.Fatalf("scene %v directions %v", m.Scene, m.Directions)
+	}
+	// The ref the TV gets carries the directions; a pack without any has none (right only).
+	in := infoFor(m, linesFiles(t, nil))
+	if ref := in.Ref(); strings.Join(ref.Directions, ",") != "up" {
+		t.Fatalf("ref directions %v", ref.Directions)
+	}
+	g, err := Check(goodFiles(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Directions != nil || infoFor(g, goodFiles(t, nil)).Ref().Directions != nil {
+		t.Fatalf("a pack without directions got %v", g.Directions)
+	}
+	// Lines and the usual props together, any number of directions, no directions at all (right).
+	for name, mod := range map[string]func(m map[string]any){
+		"with rail props": func(m map[string]any) {
+			m["scene"].(map[string]any)["rail"] = map[string]any{"station": map[string]any{"sheet": "props.png", "at": []int{0, 0}, "cell": []int{32, 32}}}
+		},
+		"four directions": func(m map[string]any) { m["directions"] = []string{"up", "right", "down", "left"} },
+		"no directions, right tiles": func(m map[string]any) {
+			delete(m, "directions")
+			L := m["scene"].(map[string]any)["lines"].(map[string]any)
+			L["tiles"] = map[string]any{"right": L["tiles"].(map[string]any)["up"]}
+		},
+		"keep, no fill tile": func(m map[string]any) {
+			L := m["scene"].(map[string]any)["lines"].(map[string]any)
+			L["after_merge"] = "keep"
+			delete(L["tiles"].(map[string]any)["up"].(map[string]any), "fill")
+		},
+		"right only, without lines": func(m map[string]any) {
+			m["directions"] = []string{"right"}
+			m["scene"] = map[string]any{"pipes": map[string]any{"weather": "snow"}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Check(linesFiles(t, mod)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCheckLinesRejects(t *testing.T) {
+	lines := func(m map[string]any) map[string]any { return m["scene"].(map[string]any)["lines"].(map[string]any) }
+	up := func(m map[string]any) map[string]any { return lines(m)["tiles"].(map[string]any)["up"].(map[string]any) }
+	cases := []struct {
+		name string
+		mod  func(m map[string]any)
+		want string
+	}{
+		{"directions not a list", func(m map[string]any) { m["directions"] = "up" }, "directions: must be a list"},
+		{"directions empty", func(m map[string]any) { m["directions"] = []string{} }, "directions: must be a list"},
+		{"unknown direction", func(m map[string]any) { m["directions"] = []string{"sideways"} }, `directions: unknown direction "sideways"`},
+		{"direction twice", func(m map[string]any) { m["directions"] = []string{"up", "up"} }, `directions: "up" is listed twice`},
+		{"turning without lines", func(m map[string]any) {
+			m["scene"] = map[string]any{"rail": map[string]any{"weather": "snow"}}
+		}, `directions: "up" needs the pack's own lines`},
+		{"unknown lines key", func(m map[string]any) { lines(m)["speed"] = 2 }, `scene.lines: unknown key "speed"`},
+		{"no tiles", func(m map[string]any) { delete(lines(m), "tiles") }, "scene.lines.tiles: missing"},
+		{"empty tiles", func(m map[string]any) { lines(m)["tiles"] = map[string]any{} }, "at least one direction"},
+		{"unknown tile direction", func(m map[string]any) { lines(m)["tiles"].(map[string]any)["north"] = up(m) }, `scene.lines.tiles: unknown direction "north"`},
+		{"tiles for an undeclared direction", func(m map[string]any) { lines(m)["tiles"].(map[string]any)["left"] = up(m) }, "scene.lines.tiles.left: the pack's directions (up) don't include left"},
+		{"tiles without directions are right", func(m map[string]any) { delete(m, "directions") }, "scene.lines.tiles.up: the pack's directions (right) don't include up"},
+		{"no straight", func(m map[string]any) { delete(up(m), "straight") }, "scene.lines.tiles.up.straight: missing"},
+		{"unknown tile", func(m map[string]any) { up(m)["crossing"] = up(m)["fork"] }, `scene.lines.tiles.up: unknown tile "crossing"`},
+		{"unknown variant", func(m map[string]any) { up(m)["end.sleepy"] = up(m)["fork"] }, `scene.lines.tiles.up: unknown tile "end.sleepy"`},
+		{"tile outside sheet", func(m map[string]any) { up(m)["fork"].(map[string]any)["at"] = []int{30, 0} }, "scene.lines.tiles.up.fork: frame 1 runs past the right edge of props.png"},
+		{"after merge", func(m map[string]any) { lines(m)["after_merge"] = "vanish" }, "scene.lines.after_merge: must be one of keep, fade, fill"},
+		{"fill without a fill tile", func(m map[string]any) { delete(up(m), "fill") }, `"fill" needs a fill tile`},
+		{"step", func(m map[string]any) { lines(m)["step"] = 40 }, "scene.lines.step: must be 6 to 32"},
+		{"step fractional", func(m map[string]any) { lines(m)["step"] = 10.5 }, "scene.lines.step: must be a whole number"},
+		{"weather", func(m map[string]any) { lines(m)["weather"] = "rain" }, "scene.lines.weather: must be one of snow"},
+		{"unknown prop", func(m map[string]any) { lines(m)["props"].(map[string]any)["tree"] = up(m)["fork"] }, `scene.lines.props: unknown prop "tree"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Check(linesFiles(t, c.mod))
+			wantErr(t, err, c.want)
+		})
+	}
+}
+
+// The example packs in the repo pass the server's checks.
+func TestExamplePacksValid(t *testing.T) {
+	dirs, err := filepath.Glob(filepath.Join("..", "..", "examples", "packs", "*"))
+	if err != nil || len(dirs) == 0 {
+		t.Fatalf("no example packs: %v", err)
+	}
+	for _, d := range dirs {
+		files, err := readDir(d)
+		if err != nil {
+			t.Fatalf("%s: %v", d, err)
+		}
+		m, err := Check(files)
+		if err != nil {
+			t.Fatalf("%s: %v", d, err)
+		}
+		if m.ID != filepath.Base(d) {
+			t.Errorf("%s: id %q is not the folder's name", d, m.ID)
+		}
 	}
 }

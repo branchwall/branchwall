@@ -86,6 +86,7 @@ window.BWWorkers = (() => {
   const PROPS = ["station", "snowman", "birdhouse", "rocket", "ground", "edge"];
   const WEATHERS = ["snow"]; // scene.<style>.weather
   const STYLES = ["pipes", "rail"];
+  const LINE_DIRS = ["right", "up", "down", "left"]; // scene.lines.tiles.<direction>, pack.json directions
   const packs = {}; // id -> { id, name, hash, description, json, imgs, recolor, workers, scene, chip }
   let loading = Promise.resolve();
 
@@ -179,6 +180,28 @@ window.BWWorkers = (() => {
         if (Object.keys(t).length || weather[st]) out[st] = t;
       }
       if (Object.keys(out).length) { pk.scene = out; pk.weather = weather; }
+      // scene.lines (docs/packs.md, "Lines"): the pack draws the lines too, with tiles per
+      // direction, drawn by the scene engine (lines.js, engine.js) in any direction it declares.
+      const L = sc.lines;
+      if (L && typeof L === "object") {
+        const tiles = {};
+        for (const d of LINE_DIRS) {
+          const t = L.tiles && animTable(p.id, "scene.lines.tiles." + d, L.tiles[d], imgs);
+          if (t && t.straight) tiles[d] = t; else if (t) warn(p.id, "scene.lines.tiles." + d + " has no straight tile, skipped");
+        }
+        let lw = "";
+        let src = L.props;
+        if (L.weather != null) { if (WEATHERS.includes(L.weather)) lw = L.weather; else warn(p.id, "unknown scene.lines.weather " + JSON.stringify(L.weather)); }
+        const props = animTable(p.id, "scene.lines.props", src, imgs) || {};
+        for (const k of Object.keys(props)) if (!PROPS.includes(k)) { warn(p.id, "unknown prop scene.lines.props." + k); delete props[k]; }
+        const dirs = (Array.isArray(json.directions) ? json.directions : []).filter(d => LINE_DIRS.includes(d));
+        if (Object.keys(tiles).length) {
+          const step = Number.isInteger(L.step) && L.step >= 6 && L.step <= 32 ? L.step : 12;
+          pk.lines = { tiles, props, step, after: ["keep", "fade", "fill"].includes(L.after_merge) ? L.after_merge : "keep",
+            directions: dirs.length ? dirs : ["right"] };
+          pk.scene = pk.scene || {}; pk.scene.lines = props; pk.weather = Object.assign(pk.weather || {}, lw ? { lines: lw } : {});
+        } else warn(p.id, "scene.lines has no usable tiles");
+      }
     }
     if (!pk.workers && !pk.scene) throw new Error("no usable workers or scene");
     if (pk.workers && !(pk.workers.pipes && pk.workers.pipes.hammer) && !(pk.workers.rail && pk.workers.rail.hammer)) warn(p.id, "no hammer pose; poses without their own frames are not drawn");
