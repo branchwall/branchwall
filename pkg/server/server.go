@@ -84,8 +84,13 @@ type Options struct {
 	// and stream, one credential per display, in place of Config.TVKey
 	// (see Displays). Optional; without it the TV key works as before.
 	Displays Displays
-	Now      func() time.Time
-	Logger   *slog.Logger
+	// SettingsLinks, when set, lists extra links for the settings page's
+	// header, next to Sign out (an embedder's billing or displays pages).
+	// It is called for GET /admin/api/me, after Auth.Check, so it may
+	// depend on who is signed in. See SettingsLink. Optional.
+	SettingsLinks func(r *http.Request) []SettingsLink
+	Now           func() time.Time
+	Logger        *slog.Logger
 }
 
 type Server struct {
@@ -138,6 +143,7 @@ type Server struct {
 	dlLimit        *limiter // GET /api/v1/agent/download, per client address
 	tvFails        *limiter // wrong TV keys, per client address
 	displays       Displays // nil: Config.TVKey guards the TV
+	settingsLinks  func(*http.Request) []SettingsLink
 	passes         previewPasses
 
 	dist *agentDist // agent releases; nil = none
@@ -273,6 +279,7 @@ func New(o Options) (*Server, error) {
 		agentLimit:     newLimiter(lim.AgentRate, float64(lim.AgentBurst), o.Now),
 		auth:           o.Auth,
 		displays:       o.Displays,
+		settingsLinks:  o.SettingsLinks,
 		lastTouch:      map[string]time.Time{},
 		lastAgent:      map[string]string{},
 		version:        o.Version,

@@ -129,7 +129,7 @@
   // The canvas sizes to try, largest scale first: { W, H, css (null: fitCanvas), scale, slots, pageUnits }.
   function zoomOptions(st) {
     const b = BASE[st] || (BASE[st] = RENDERERS[st]()), W0 = b.W0 || b.W, H0 = b.H0 || b.H;
-    const dpr = devicePixelRatio || 1, dw = innerWidth * dpr, dh = innerHeight * dpr;
+    const dpr = screenDPR(), dw = innerWidth * dpr, dh = innerHeight * dpr;
     const fit = Math.min(innerWidth / W0, innerHeight / H0);
     const lay = (W, H) => (b.layoutFor ? b.layoutFor(W, H) : {});
     const native = Object.assign({ W: W0, H: H0, css: null, scale: fitScale(W0, H0) }, lay(W0, H0)); // as fitCanvas
@@ -149,7 +149,7 @@
     for (let n = Math.ceil(native.scale - 1e-9) - 1; n >= floor; n--) { const z = at(n); if (z) out.push(z); }
     return out;
   }
-  const viewKey = () => [rendererStyle, innerWidth, innerHeight, devicePixelRatio, VIEW, pickLayout(), zoomPick()].join(",");
+  const viewKey = () => [rendererStyle, innerWidth, innerHeight, screenDPR(), VIEW, pickLayout(), zoomPick()].join(",");
   const shapeOf = sc => JSON.stringify([sc.repoCount, sc.shapes]);
   const buildAt = (z, n) => {
     // This screen's lane options (quick.js) over the server's; "full"/"start" pick the server's default wording.
@@ -206,7 +206,7 @@
   }
   function scrollZoom(n, z) {
     const b = BASE[rendererStyle];
-    const css = z.css != null ? z.css : z.scale / (devicePixelRatio || 1);
+    const css = z.css != null ? z.css : z.scale / screenDPR();
     const Hv = Math.max(b.header + 40, Math.floor(innerHeight / css + 1e-6));
     const at = H => Object.assign({}, z, { css }, b.layoutFor ? b.layoutFor(z.W, H) : {});
     let H = Hv;

@@ -23,7 +23,7 @@ agent APIs, and stops it at the end. It overwrites the PNGs in place.
 | `tv` | `web/settings/img/{pipes,rail}.png` (the office view at a fifth of the size), `tv/{pipes,rail}-{1-office,2-after-hours,4-develop-ahead,6-how-to-read-it,8-crowded-paged}.png`, `tv/pipes-9-offline.png`, `tv/rail-9-workers-original.png`, `tv/workers-{bolt,digby}-{3-rail,4-pipes}-office.png` | the TV page at 1920×1080 with `?state=…&now=state&t=3.3`. The crowded view uses a state built in the script (a long repo name, a detached and a trunk session, an empty repo, two pages); the offline view stops the state after the first load and moves the page clock on 36 s. |
 | `crops` | `tv/packs-1-pipes-compare.png`, `tv/packs-2-rail-compare.png`, `tv/packs-4-pipes-edited.png` | the office scene cropped, built-in scenery on the left, the template pack (`scene=peg-pixel`) on the right; for `packs-4`, the template pack on the left and a copy with a blue pump-house roof on the right |
 | `sheets` | `tv/workers-all-compare.png`, `tv/workers-original-1-compare.png` | every state of each design, drawn with the design's own functions and scaled up |
-| `settings` | everything in `settings/` | the settings page at 1280×800 (desktop) and 390×844 (phone), grown to the page's full height |
+| `settings` | everything in `settings/` | the settings page at 1280×800 (desktop) and 390×844 (phone), grown to the page's full height; `display-preview-screen.png` is the merge animation preview with the Screen picker on 3440×1440 |
 
 Not made by the script yet: the pose sheets `tv/workers-{bolt,digby}-{1-rail,2-pipes}-states.png`
 and `tv/workers-original-{2-rail,3-pipes}-states.png`, which are screenshots of

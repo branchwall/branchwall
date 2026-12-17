@@ -39,6 +39,7 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `branches=1`…`7` | show up to that many branches in every repo, overriding each repo's own setting. 1 or 2 keeps the usual two rows; 3 or more lets lanes grow extra rows to fit them, and repos spill onto more pages. |
 | (quick settings) | The cog in the bottom-right corner (it shows while the mouse moves) opens this screen's quick settings: style, layout, zoom, snow, mouse pointer, footer height reset (`quick.js`). They are kept in this browser (`localStorage` `branchwall.tv.<name>`) and win over the server's display settings; the address's own `?style=`, `?layout=`, `?zoom=`, `?snow=`, `?cursor=` win over both. |
 | `zoom=auto` / `zoom=N` | overrides `display.zoom` (Settings → Display → Zoom). `auto` (the default): the largest whole-number scale, down to ×2 on 1080p, at which every lane fits on one page (see Zoom below). `N` (1, 2, 3…): force N device pixels per scene pixel; a bigger N than the usual look gives the usual canvas. |
+| `dpr=N` | for the settings page's previews only: the device pixel ratio (0.5 to 4) of the screen the preview stands for, used in place of the browser's by the zoom and `fitCanvas`. Honoured only when the page is in a frame on the same origin; a TV that opens the address on its own keeps its own ratio. See "Animation choices and previews" below. |
 
 Options are read once, when the page loads. `key=<TV key>` is read by the server, not the page: with `--tv-key` set, open the page once with it and a cookie lets the page's own requests through (see [docs/protocol.md](../../docs/protocol.md#server-configuration)).
 
@@ -109,3 +110,14 @@ override them in its quick settings or with `?merge_anim=` / `?delete_anim=`.
 one every few seconds, then puts it back, so the animation repeats: the settings page's
 Display → Animations previews use it on `sample-state.json`. The previews get the TV cookie
 from `POST /admin/api/tv-pass` (signed-in only) when a TV key is set.
+
+Every preview on the settings page (animations and art packs) has a **Screen** picker with
+the sizes in `web/settings/screens.js`, the same list `make tv-sizes` checks: 720p, 1080p
+(also at 125% and 150% display scaling), 1440p, 4K (also at 200%), 8K, two ultrawides and
+two portrait screens. The frame is made that screen's size in CSS pixels and shrunk to fit
+with a CSS transform, and `?dpr=` tells the page that screen's device pixel ratio, so the
+zoom and `fitCanvas` choose exactly what that TV would: the canvas, the zoom and the
+whole-number scale in device pixels. `make settings-preview` checks that, screen by screen,
+against the TV page in a real window of that size and ratio (tools/uitest/README.md). The
+choice is kept in the browser (`localStorage` `branchwall.settings.preview-screen`); 1080p
+by default.
