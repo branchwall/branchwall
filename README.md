@@ -31,7 +31,7 @@ Branchwall shows metadata about work in progress, not the work itself. It is not
 
 **What the TV shows** is up to the admin, on the settings page's **Privacy** tab. Each person can appear by name, initials, a pseudonym, or as an anonymous worker with no label. People, repos and branch names (for example `security/*`) can be hidden. The server applies these before anything reaches a TV. Anyone can keep their own machine off the board with `branchwall-agent hide`, or stop sending entirely with `branchwall-agent pause`.
 
-You can check all of this yourself: `branchwall-agent log` prints the last 20 requests exactly as they were sent. The full list of what is collected, how long it is kept and who sees it is in [docs/privacy.md](docs/privacy.md).
+You can check all of this yourself: `branchwall-agent log` prints the last 20 event batches exactly as they were sent. The full list of what is collected, how long it is kept and who sees it is in [docs/privacy.md](docs/privacy.md).
 
 ## Quick start
 
