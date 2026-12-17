@@ -2,7 +2,8 @@
 # Install branchwall-agent for the current user (Linux and macOS). Never needs root.
 #
 #   sh install-agent.sh [--version vX.Y.Z] [--dir DIR] [--from URL] [--server URL]
-#                       [--require-signature | --no-require-signature] [BWJ-CODE]
+#                       [--tool LIST] [--require-signature | --no-require-signature]
+#                       [BWJ-CODE]
 #   sh install-agent.sh --uninstall [--dir DIR]
 #   curl -fsSL https://<branchwall-server>/install.sh | sh -s BWJ-XXXX-XXXX-XXXX
 #
@@ -10,6 +11,11 @@
 #              after installing, the script runs `branchwall-agent join` with
 #              it, so the machine is connected in one step. The code expires
 #              after 30 minutes and the agent's token is never shown.
+#   --tool     the AI tools to hook, a comma list of claude-code, codex,
+#              copilot (e.g. --tool claude-code,copilot), passed to
+#              `branchwall-agent join --tool`. Without it join picks: every
+#              tool it finds on a first join; on a machine that already
+#              reports from some tools (an update), exactly those again.
 #   --version  release tag to install (default: the latest release)
 #   --dir      where to put the binary (default: ~/.local/bin)
 #   --from     download from URL instead of GitHub: fetches URL/<asset>,
@@ -68,6 +74,9 @@ FROM=""
 SERVER="<server-url>"
 TOKEN_ARG="<token>"
 CODE=""
+TOOL=""
+# --tool values join accepts (internal/agent ToolByID; a test keeps them in step).
+TOOL_IDS="claude-code claude codex copilot copilot-cli github-copilot"
 UNINSTALL=""
 REQUIRE_SIG=1    # 1 required (the default, for every source), 0 optional
 HTTPS_ONLY=1     # downloads and their redirects: https only, unless --from http://
@@ -86,6 +95,7 @@ while [ $# -gt 0 ]; do
     --server)  [ $# -ge 2 ] || die "--server needs a value"; SERVER=$2; shift 2 ;;
     --token)   [ $# -ge 2 ] || die "--token needs a value"; TOKEN_ARG=$2; shift 2 ;;
     --code)    [ $# -ge 2 ] || die "--code needs a value"; CODE=$2; shift 2 ;;
+    --tool)    [ $# -ge 2 ] || die "--tool needs a value (claude-code, codex, copilot)"; TOOL=$2; shift 2 ;;
     --) shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --require-signature)    REQUIRE_SIG=1; shift ;;
@@ -112,6 +122,23 @@ if [ -n "$CODE" ] && [ -z "$UNINSTALL" ]; then
     *[!A-Za-z0-9-]*) die "that does not look like a join code: $CODE" ;;
   esac
   [ "$SERVER" != "<server-url>" ] || die "a join code needs the server's address: add --server https://<your-server>"
+fi
+
+# --tool: every name must be one join knows, checked before downloading.
+if [ -n "$TOOL" ]; then
+  [ -z "$UNINSTALL" ] || die "--tool does not go with --uninstall (to unhook one tool: branchwall-agent leave --tool <tool>)"
+  _any="" _ifs=$IFS
+  set -f; IFS=,
+  for _t in $TOOL; do
+    _t=$(printf '%s' "$_t" | tr -d ' ' | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+    [ -n "$_t" ] || continue
+    case " $TOOL_IDS " in
+      *" $_t "*) _any=1 ;;
+      *) IFS=$_ifs; set +f; die "unknown tool: $_t (known: claude-code, codex, copilot)" ;;
+    esac
+  done
+  IFS=$_ifs; set +f
+  [ -n "$_any" ] || die "--tool needs a value (claude-code, codex, copilot)"
 fi
 
 if [ -n "$UNINSTALL" ]; then
@@ -318,12 +345,18 @@ case ":$PATH:" in
      say "note: $DIR is not on your PATH. Add it, e.g.:  echo 'export PATH=\"$DIR:\$PATH\"' >> ~/.profile" ;;
 esac
 
+TOOL_FLAG=""
+[ -z "$TOOL" ] || TOOL_FLAG=" --tool $TOOL"
 if [ -n "$CODE" ]; then
   say "joining $SERVER"
-  "$DIR/branchwall-agent" join "$SERVER" --code "$CODE" ||
-    die "the agent is installed, but join failed (see above). Get a new code from the settings page and run: $BIN join $SERVER --code <code>"
+  if [ -n "$TOOL" ]; then
+    "$DIR/branchwall-agent" join "$SERVER" --code "$CODE" --tool "$TOOL"
+  else
+    "$DIR/branchwall-agent" join "$SERVER" --code "$CODE"
+  fi ||
+    die "the agent is installed, but join failed (see above). Get a new code from the settings page and run: $BIN join $SERVER --code <code>$TOOL_FLAG"
 else
-  printf '\nNext, connect this machine (get a token from the settings page, People):\n\n  %s join %s --token %s\n\n' \
-    "$BIN" "$SERVER" "$TOKEN_ARG"
+  printf '\nNext, connect this machine (get a token from the settings page, People):\n\n  %s join %s --token %s%s\n\n' \
+    "$BIN" "$SERVER" "$TOKEN_ARG" "$TOOL_FLAG"
 fi
 say "To remove it later: $BIN leave, then delete $DIR/branchwall-agent (or run this script with --uninstall)."

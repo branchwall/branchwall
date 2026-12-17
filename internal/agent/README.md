@@ -26,6 +26,13 @@ curl -fsSL https://branchwall.example.com/install.sh | sh -s -- --version v0.4.1
 
 Without a join code the script only installs, and prints the `join` command to run.
 
+To choose the tools, add `--tool` (PowerShell: `-Tool`) with a comma list of `claude-code`, `codex`, `copilot`; the script passes it to `join --tool` and refuses any other name. Without it, `join` picks as described under [Join](#join): every tool it finds on a first join, and the same tools again when you run the installer to update.
+
+```
+curl -fsSL https://branchwall.example.com/install.sh | sh -s -- --version v0.4.1 --tool claude-code,copilot BWJ-XXXX-XXXX-XXXX
+& ([scriptblock]::Create((irm https://branchwall.example.com/install.ps1))) -Version v0.4.1 -Tool claude-code,copilot BWJ-XXXX-XXXX-XXXX
+```
+
 By hand: download the binary for your platform (linux/amd64, linux/arm64, darwin/arm64, darwin/amd64, windows/amd64) and put it somewhere permanent. The hooks point at the binary's absolute path, so if you move it, run `join` again.
 
 ```
@@ -63,15 +70,15 @@ A code works once and expires after 30 minutes. `join` swaps it for the token (`
 
 1. Checks the token with the server (`GET /api/v1/whoami`) and fetches the list of repos the TV shows.
 2. Saves the server address, the token, a random per-machine salt and the repo list in `branchwall/config.json` in your user config folder. The file has mode 0600 in a 0700 folder. The folder is `~/.config/branchwall` on Linux, `~/Library/Application Support/branchwall` on macOS and `%AppData%\branchwall` on Windows. On Windows the file modes are mostly ignored; your user profile's permissions keep the file private.
-3. Adds hook entries for every supported tool it finds installed on the machine (its config-folder variable is set, its folder is in your home directory, or its command is on `PATH`; Claude Code if it finds none), plus any tool an earlier `join` hooked. It prints why it picked each tool (e.g. `Claude Code (found ~/.claude)`) and lists the tools it skipped, so it never creates a folder such as `~/.codex` for a tool you don't have. For Claude Code that is the user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set); for the other tools see the table above. It keeps every other setting and hook, makes a one-time backup next to the file (`<file>.branchwall-bak`), and writes the file atomically. If any file is not valid JSON, `join` stops and changes nothing. For Copilot CLI it writes a file of its own and never touches yours.
+3. On a first join, adds hook entries for every supported tool it finds installed on the machine (its config-folder variable is set, its folder is in your home directory, or its command is on `PATH`; Claude Code if it finds none). For Copilot CLI the folder alone is not enough: `~/.copilot` must hold `config.json` or `session-state/`, which the CLI writes itself, or a hook file of your own in `hooks/`. When the machine already has Branchwall hooks in some tools (joined to this server or another), `join` without `--tool` updates exactly those tools and adds no others, so running the installer again to update never hooks a tool you didn't choose; for each tool it finds but leaves out it prints one line with the command that adds it (`branchwall-agent join <server> --tool copilot`). It prints why it picked each tool (e.g. `Claude Code (found ~/.claude)`) and lists the tools it skipped, so it never creates a folder such as `~/.codex` for a tool you don't have. For Claude Code that is the user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set); for the other tools see the table above. It keeps every other setting and hook, makes a one-time backup next to the file (`<file>.branchwall-bak`), and writes the file atomically. If any file is not valid JSON, `join` stops and changes nothing. For Copilot CLI it writes a file of its own and never touches yours.
 4. Can be repeated safely: running it again replaces its own entries and never duplicates them.
 
 Options:
 
 - `--name <name>` gives this machine's workers a name on the TV (see [Worker names](#worker-names)). Running `join` again without `--name` keeps the name you had.
-- `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`, installed or not. Tools hooked by an earlier `join` stay hooked. On a machine already joined to that server, `join <server-url> --tool codex` needs no token or code: it reuses the saved token and keeps the offline queue.
+- `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`, installed or not, and always wins over what `join` would pick. Tools hooked by an earlier `join` stay hooked. On a machine already joined to that server, `join <server-url> --tool codex` needs no token or code: it reuses the saved token and keeps the offline queue.
 - `--settings <path>` uses a different Claude Code settings file.
-- `--dry-run` checks the token (or the join code, without using it) and prints the change it would make to the settings file, without writing anything.
+- `--dry-run` checks the token (or the join code, without using it) and prints which tools it would hook and why, the tools it would leave out, and the change it would make to each file, without writing anything.
 
 New sessions show up on the TV right away. Running Claude Code sessions pick up the hooks when Claude Code reloads its settings; Codex and Copilot CLI read their hooks when a session starts, so restart those.
 
@@ -79,7 +86,7 @@ New sessions show up on the TV right away. Running Claude Code sessions pick up 
 
 | Command | What it does |
 |---|---|
-| `branchwall-agent status` | server, who you are, the version and build (official or self-built, commit), the binary's path and sha256, how updates work here and the last update check, the worker name, whether chat names are on, whether sharing is on, queued events, last send result, repo list age, whether the hooks are installed |
+| `branchwall-agent status` | server, who you are, the version and build (official or self-built, commit), the binary's path and sha256, how updates work here and the last update check, the worker name, whether chat names are on, whether sharing is on, queued events, last send result, repo list age, whether the hooks are installed, and each supported tool as hooked, found but not hooked (with why and the command that adds it) or not found |
 | `branchwall-agent log` | print exactly what this machine sent: the last 20 request bodies, byte for byte (`-n 5` for fewer, `--json` for the raw lines, `--queue` for events still waiting) |
 | `branchwall-agent update` | install the agent release the server's admin chose (asks first; `--yes` doesn't). `--check` only says what it would do; `--version v0.5.0` asks for a given release |
 | `branchwall-agent update --rollback` | put back the binary the last update replaced (run it again to go forward) |
@@ -91,7 +98,7 @@ New sessions show up on the TV right away. Running Claude Code sessions pick up 
 | `branchwall-agent hide` | keep sending, but ask the server to keep this machine's sessions off the TV and out of its ticker. Takes effect with the next hook. The admin's Status page still counts the sessions. |
 | `branchwall-agent show` | appear on the TV again |
 | `branchwall-agent leave` | remove exactly the agent's hooks from every tool (your other hooks stay), the saved token, the queue and the state |
-| `branchwall-agent leave --tool codex` | remove one tool's hooks only; the others keep reporting |
+| `branchwall-agent leave --tool codex` | remove one tool's hooks only; the others keep reporting. A folder `join` made for the hooks (such as `~/.copilot/hooks`) goes too once it is empty; a folder that holds anything else stays |
 | `branchwall-agent version` | print the version |
 
 `status` also prints the agent's version. When the server says it wants a newer agent (`Version: … is OUTDATED`), run `branchwall-agent update`, or the install command again: either replaces the binary in place and the hooks keep working. The agent learns the server's minimum with the repo list, about once an hour.

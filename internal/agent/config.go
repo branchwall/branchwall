@@ -43,8 +43,12 @@ type Config struct {
 	// Tools maps each tool we installed hooks for ("claude-code", "codex",
 	// …) to its hooks file. Missing in configs from older agents, which
 	// only hooked Claude Code (Settings).
-	Tools    map[string]string `json:"tools,omitempty"`
-	JoinedAt time.Time         `json:"joined_at"`
+	Tools map[string]string `json:"tools,omitempty"`
+	// CreatedDirs are folders join created to hold a hooks file (such as
+	// ~/.copilot/hooks). leave removes one once it is empty, never a
+	// folder that was there before or that holds anything.
+	CreatedDirs []string  `json:"created_dirs,omitempty"`
+	JoinedAt    time.Time `json:"joined_at"`
 	// AutoUpdate false stops this machine installing updates on its own
 	// even when the server's policy is auto (it still checks and says so
 	// in status). Missing or true: follow the server. Kept across joins.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/branchwall/branchwall/pkg/protocol"
@@ -46,13 +47,49 @@ var copilotTool = &Tool{
 		}
 		return filepath.Join(home, "hooks", copilotFile), nil
 	},
-	Detect: func() string {
-		return detect("COPILOT_HOME", ".copilot", "copilot")
-	},
+	Detect: detectCopilot,
 	Merge:  mergeCopilot,
 	Count:  countFlat,
 	Map:    mapCopilot,
 	Reload: "Copilot CLI loads hooks when a session starts; restart running sessions.",
+}
+
+// copilotMarkers are what Copilot CLI itself writes in ~/.copilot:
+// config.json (its application state: sign-in, plugins) and session-state/
+// (one folder per session). GitHub's "CLI configuration directory"
+// reference lists both as managed by the CLI. A bare ~/.copilot does not
+// count: other GitHub tools leave a logs/ folder there on machines that
+// never had the CLI.
+var copilotMarkers = []string{"config.json", "session-state"}
+
+// detectCopilot is Copilot CLI's Detect: COPILOT_HOME set, a file the CLI
+// writes in ~/.copilot, a hook file of the user's own in ~/.copilot/hooks,
+// or copilot on PATH.
+func detectCopilot() string {
+	if os.Getenv("COPILOT_HOME") != "" {
+		return "COPILOT_HOME is set"
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dir := filepath.Join(home, ".copilot")
+		for _, m := range copilotMarkers {
+			if _, err := os.Stat(filepath.Join(dir, m)); err == nil {
+				return "found ~/.copilot/" + m
+			}
+		}
+		// Hook files the user wrote mean they use the CLI; our own file
+		// (and its backup from older agents) does not.
+		if ents, err := os.ReadDir(filepath.Join(dir, "hooks")); err == nil {
+			for _, e := range ents {
+				if n := e.Name(); !e.IsDir() && n != copilotFile && n != copilotFile+backupSuffix {
+					return "found ~/.copilot/hooks/" + n
+				}
+			}
+		}
+	}
+	if p, err := exec.LookPath("copilot"); err == nil {
+		return "found " + p
+	}
+	return ""
 }
 
 func copilotHome() (string, error) {

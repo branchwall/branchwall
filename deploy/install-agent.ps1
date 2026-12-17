@@ -31,6 +31,12 @@
   The signed checksums.txt names its release ("# version: vX.Y.Z"), which
   must match -Version when given.
 
+  -Tool picks the AI tools to hook: claude-code, codex, copilot, as a
+  comma list (-Tool claude-code,copilot). The script checks the names and
+  passes them to branchwall-agent join --tool. Without it join picks: every
+  tool it finds on a first join; on a machine that already reports from
+  some tools (an update), exactly those again.
+
   -From should be an https:// URL. A plain http:// one works, with a
   warning: the signature check still catches a changed binary.
 
@@ -55,6 +61,9 @@
   # straight from a Branchwall server, in one line, joining with a code (it never prompts)
   & ([scriptblock]::Create((irm https://branchwall.example/install.ps1))) BWJ-XXXX-XXXX-XXXX
 .EXAMPLE
+  # the same, hooking only Claude Code and Copilot CLI
+  & ([scriptblock]::Create((irm https://branchwall.example/install.ps1))) -Tool claude-code,copilot BWJ-XXXX-XXXX-XXXX
+.EXAMPLE
   # remove: runs branchwall-agent leave, deletes the binary, and takes the
   # folder off the user PATH if an older version of this script put it there
   .\install-agent.ps1 -Uninstall
@@ -68,6 +77,7 @@ param(
   [string]$From = "",
   [string]$Server = "<server-url>",
   [string]$Token = "<token>",
+  [string[]]$Tool = @(),
   [switch]$Uninstall,
   [switch]$RequireSignature,
   [switch]$NoRequireSignature
@@ -86,6 +96,22 @@ $ReleaseKey = "Pv4gMkEXK5aKo05q313k5J+sFwHKNKIz7rCg2ndthzk="
 # throw, not exit: run from a scriptblock (the one-line install), exit would
 # close the user's PowerShell window. Run with -File, it still exits 1.
 function Fail($msg) { Write-Host "install-agent: $msg" -ForegroundColor Red; throw "install-agent: $msg" }
+
+# -Tool: every name must be one join knows (internal/agent ToolByID; a
+# test keeps them in step), checked before downloading. "-Tool a,b" arrives
+# as two strings, "-Tool 'a,b'" as one: both work.
+$ToolIds = @("claude-code", "claude", "codex", "copilot", "copilot-cli", "github-copilot")
+$ToolArg = ""
+if ($Tool.Count -gt 0) {
+  if ($Uninstall) { Fail "-Tool does not go with -Uninstall (to unhook one tool: branchwall-agent leave --tool <tool>)" }
+  $toolList = @($Tool | ForEach-Object { "$_" -split "," } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+  if ($toolList.Count -eq 0) { Fail "-Tool needs a value (claude-code, codex, copilot)" }
+  foreach ($t in $toolList) {
+    if ($ToolIds -notcontains $t) { Fail "unknown tool: $t (known: claude-code, codex, copilot)" }
+  }
+  $ToolArg = $toolList -join ","
+}
+$ToolFlag = if ($ToolArg) { " --tool $ToolArg" } else { "" }
 
 if ($Uninstall) {
   $dest = Join-Path $Dir "branchwall-agent.exe"
@@ -299,13 +325,15 @@ try {
 
   if ($Code) {
     Write-Host "joining $Server"
-    & $dest join $Server --code $Code
-    if ($LASTEXITCODE -ne 0) { Fail "the agent is installed, but join failed (see above). Get a new code from the settings page and run: $agentCmd join $Server --code <code>" }
+    $joinArgs = @("join", $Server, "--code", $Code)
+    if ($ToolArg) { $joinArgs += @("--tool", $ToolArg) }
+    & $dest @joinArgs
+    if ($LASTEXITCODE -ne 0) { Fail "the agent is installed, but join failed (see above). Get a new code from the settings page and run: $agentCmd join $Server --code <code>$ToolFlag" }
   } else {
     Write-Host ""
     Write-Host "Next, connect this machine (get a token from the settings page, People):"
     Write-Host ""
-    Write-Host "  $agentCmd join $Server --token $Token" -ForegroundColor Yellow
+    Write-Host "  $agentCmd join $Server --token $Token$ToolFlag" -ForegroundColor Yellow
     Write-Host ""
   }
   Write-Host "Check it with: $agentCmd status"

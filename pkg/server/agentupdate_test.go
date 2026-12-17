@@ -685,6 +685,27 @@ func TestOneLineInstallFromServer(t *testing.T) {
 		t.Fatalf("agent run with %q (%v), want %q\n%s", args, err, want, out)
 	}
 
+	// --tool is checked and passed through to join --tool.
+	os.RemoveAll(dir)
+	os.Remove(filepath.Join(home, "agent-args"))
+	out, err = run("curl -fsSL " + f.ts.URL + "/install.sh | sh -s -- --dir " + dir + extra + " --tool claude-code,copilot BWJ-TEST-CODE-0000")
+	if err != nil {
+		t.Fatalf("install with --tool failed: %v\n%s", err, out)
+	}
+	args, err = os.ReadFile(filepath.Join(home, "agent-args"))
+	if want := "join\n" + f.ts.URL + "\n--code\nBWJ-TEST-CODE-0000\n--tool\nclaude-code,copilot\n"; err != nil || string(args) != want {
+		t.Fatalf("agent run with %q (%v), want %q\n%s", args, err, want, out)
+	}
+	// An unknown tool stops the script before anything is downloaded.
+	os.RemoveAll(dir)
+	out, err = run("curl -fsSL " + f.ts.URL + "/install.sh | sh -s -- --dir " + dir + extra + " --tool claude-code,cursor BWJ-TEST-CODE-0000")
+	if err == nil || !strings.Contains(out, "unknown tool: cursor") || strings.Contains(out, "downloading") {
+		t.Fatalf("unknown tool accepted: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "branchwall-agent")); err == nil {
+		t.Fatal("installed despite an unknown tool")
+	}
+
 	// The repo's copy, run from a file, does not know the server: a code
 	// then needs --server, and nothing is installed without it.
 	os.RemoveAll(dir)
