@@ -14,7 +14,7 @@ Install it on every machine where you run these tools, SSH boxes included. A ses
 
 ## Install
 
-The easy way is the install script, which picks the build for your platform, checks its SHA-256 against the release's `checksums.txt` and installs it for your user only (no sudo or admin). A Branchwall server serves it at `/install.sh` and `/install.ps1`; the settings page shows the exact one-line command with the server's address and a pinned version (see [deploy/README.md, "Adding a machine"](../../deploy/README.md#adding-a-machine)).
+The easy way is the install script, which picks the build for your platform, downloads it from GitHub Releases (or, if GitHub cannot be reached, from the Branchwall server that served the script, when it has agent releases), checks its SHA-256 against the release's signed `checksums.txt` and installs it for your user only (no sudo or admin). A Branchwall server serves it at `/install.sh` and `/install.ps1`; the settings page shows the exact one-line command with the server's address and a pinned version (see [deploy/README.md, "Adding a machine"](../../deploy/README.md#adding-a-machine)).
 
 ```
 # macOS / Linux, into ~/.local/bin; installs, then joins with the code
