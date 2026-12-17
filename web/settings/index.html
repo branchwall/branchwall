@@ -608,7 +608,7 @@
       </ul>
       <p>The person is not sent: the server knows it from the agent's token. About once a day the agent also asks this server which agent release to run, sending only its version, build, OS and architecture. <code>branchwall-agent log</code> shows the last requests exactly as sent.</p>
       <h3>From GitHub (when a GitHub App is set up)</h3>
-      <p>For the listed repos only (not hidden ones): branch names, commit hashes and times on the trunk, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are read in memory only, to work out which branch a merge brought in, and are never stored or shown. No code or diffs.</p>
+      <p>For the listed repos only (not hidden ones): branch names, commit hashes and times on the trunk, pull request numbers and draft state, CI status, merges, tags and releases, and for the markers the open pull requests' labels, milestones, review state (not who reviewed) and merge conflicts. Commit messages and authors are read in memory only, to work out which branch a merge brought in, and are never stored or shown. No code or diffs.</p>
       <h3>Never collected</h3>
       <p>Code, prompts, chat titles, file contents, file names or paths, commands, tool names or their output, and anything typed into the AI tool.</p>
       <h3>How long it is kept</h3>

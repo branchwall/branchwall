@@ -30,6 +30,8 @@ Each request also carries the agent's version and platform (`X-Branchwall-Agent:
 
 Only when a GitHub App or token is configured, and only for listed repos that are not hidden: branch names, the trunk's recent commit hashes and times, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are read in memory, only to work out which branch a merge brought in and how a PR was merged, and are never stored, logged or shown; the server's commit cache keeps only a message's first line and a hash of the rest. No code or diffs.
 
+For the TV's markers it also reads the open pull requests' labels (name and colour), milestones (title, due date, open and closed counts), review state (approved, changes requested or waiting for review, and since when) and whether they have merge conflicts. Reviewers' and requested reviewers' logins are used only to work out the review state: they stay in the in-memory request cache with the rest of the decoded answer, and are never written to the data store, logged or sent to the TV. The labels and milestones of a pull request on a hidden branch are left out of the TV's state, like its number.
+
 ### Kept by the server
 
 People (id, name, helmet colour, chosen worker design), their tokens (stored only as SHA-256 hashes, with a label, a worker name, last use and the last reported agent version and build), each person's agent last-seen time, the repo list, the display and privacy settings, installed art packs, and the ticker. The last use, last-seen times and ticker are history, subject to the [retention limit](#the-retention-limit).
@@ -98,7 +100,7 @@ A hidden repo has no lane. Sessions in it, odd jobs in a folder with its name, a
 
 ### Hiding branch names
 
-Patterns, one per line: `*` matches any run of characters, including `/`; `?` matches one character; case is ignored. `security/*` hides `security/cve-12` and `Security/a/b`; `*-embargo` hides `release-embargo`. A matching branch still appears, so the picture stays true, but its name is replaced by `private branch` and a short code everywhere: the branch, its merges, the sessions on it, odd jobs, and the ticker. The code is the same for the same branch while the server runs, and cannot be turned back into the name. Its PR number, the commit it forked from and the commit it was merged as are left out too, since on a public repo any of them leads to the name (the trunk's own commits are still listed, as for every repo). A repo's trunk is never hidden.
+Patterns, one per line: `*` matches any run of characters, including `/`; `?` matches one character; case is ignored. `security/*` hides `security/cve-12` and `Security/a/b`; `*-embargo` hides `release-embargo`. A matching branch still appears, so the picture stays true, but its name is replaced by `private branch` and a short code everywhere: the branch, its merges, the sessions on it, odd jobs, and the ticker. The code is the same for the same branch while the server runs, and cannot be turned back into the name. Its PR number, its PR's labels and milestone, the commit it forked from and the commit it was merged as are left out too, since on a public repo any of them leads to the name (the trunk's own commits are still listed, as for every repo). A repo's trunk is never hidden.
 
 ### Session counts in the header
 
