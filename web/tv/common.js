@@ -270,8 +270,14 @@ function drawMessage(W, H, top, lines) {
 }
 
 // ---------------------------------------------------------------- page plumbing
+// The largest size that fits the window, at a whole number of device pixels per scene
+// pixel when that fills at least 82% of it. Counted in device pixels, not CSS pixels:
+// at 125% scaling a whole CSS multiple is not a whole device multiple (2 CSS = 2.5).
+function fitScale(W, H) {
+  const s = Math.min(innerWidth / W, innerHeight / H) * (devicePixelRatio || 1);
+  return Math.floor(s) >= 1 && Math.floor(s) / s > 0.82 ? Math.floor(s) : s;
+}
 function fitCanvas(cv, W, H) {
-  const s = Math.min(innerWidth / W, innerHeight / H);
-  const k = Math.floor(s) >= 1 && Math.floor(s) / s > 0.82 ? Math.floor(s) : s;
-  cv.style.width = Math.round(W * k) + "px"; cv.style.height = Math.round(H * k) + "px";
+  const k = fitScale(W, H), dpr = devicePixelRatio || 1;
+  cv.style.width = Math.round(W * k) / dpr + "px"; cv.style.height = Math.round(H * k) / dpr + "px";
 }

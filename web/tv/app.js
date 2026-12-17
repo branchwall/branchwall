@@ -131,9 +131,8 @@
     const b = BASE[st] || (BASE[st] = RENDERERS[st]()), W0 = b.W0 || b.W, H0 = b.H0 || b.H;
     const dpr = devicePixelRatio || 1, dw = innerWidth * dpr, dh = innerHeight * dpr;
     const fit = Math.min(innerWidth / W0, innerHeight / H0);
-    const k = Math.floor(fit) >= 1 && Math.floor(fit) / fit > 0.82 ? Math.floor(fit) : fit; // as fitCanvas
     const lay = (W, H) => (b.layoutFor ? b.layoutFor(W, H) : {});
-    const native = Object.assign({ W: W0, H: H0, css: null, scale: k * dpr }, lay(W0, H0));
+    const native = Object.assign({ W: W0, H: H0, css: null, scale: fitScale(W0, H0) }, lay(W0, H0)); // as fitCanvas
     const at = n => {
       const m = Math.floor(Math.min(dw / n / 16, dh / n / 9)), W = 16 * m, H = 9 * m;
       return W > W0 && H > H0 ? Object.assign({ W, H, css: n / dpr, scale: n }, lay(W, H)) : null;
