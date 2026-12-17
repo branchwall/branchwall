@@ -80,6 +80,13 @@ type Privacy struct {
 	// People holds each person's setting, by person id. People not in it
 	// use the defaults.
 	People map[string]PersonPrivacy `json:"people"`
+	// CollectOff is the team policy: optional event fields
+	// (protocol.OptionalFields) no agent may send. Agents learn it with
+	// the repo list (RepoList.CollectOff) and leave the fields out; the
+	// server also clears them from every event it receives, for agents too
+	// old to know the policy. It can only turn fields off: a person's own
+	// `branchwall-agent privacy` choice is never overridden the other way.
+	CollectOff []string `json:"collect_off"`
 }
 
 // PrivacyStore is an optional Store extension that keeps the privacy
@@ -107,7 +114,20 @@ func ValidMode(m string) bool {
 // canonical form: repo ids lower case and sorted, patterns trimmed,
 // aliases normalised, empty entries dropped, nil slices and map made empty.
 func NormalizePrivacy(p Privacy) (Privacy, error) {
-	out := Privacy{DefaultMode: p.DefaultMode, HiddenRepos: []string{}, HiddenBranches: []string{}, People: map[string]PersonPrivacy{}}
+	out := Privacy{DefaultMode: p.DefaultMode, HiddenRepos: []string{}, HiddenBranches: []string{}, People: map[string]PersonPrivacy{}, CollectOff: []string{}}
+	for _, f := range p.CollectOff {
+		if !protocol.ValidOptionalField(f) {
+			return Privacy{}, fmt.Errorf("collect_off: unknown field %q (fields: %s)", f, strings.Join(protocol.OptionalFields, ", "))
+		}
+	}
+	for _, f := range protocol.OptionalFields { // canonical order, no repeats
+		for _, x := range p.CollectOff {
+			if x == f {
+				out.CollectOff = append(out.CollectOff, f)
+				break
+			}
+		}
+	}
 	if out.DefaultMode == ModeName {
 		out.DefaultMode = ""
 	}
@@ -217,10 +237,18 @@ type privacyView struct {
 	hiddenRepos map[string]bool // repo id
 	hiddenNames map[string]bool // lower-case last path element of a hidden repo id
 	branchRes   []*regexp.Regexp
+	collectOff  map[string]bool // the team policy (Privacy.CollectOff)
+	collectList []string        // the same, in protocol.OptionalFields order
 }
 
 func newPrivacyView(p Privacy) *privacyView {
-	pv := &privacyView{defaultMode: p.DefaultMode, people: p.People, hiddenRepos: map[string]bool{}, hiddenNames: map[string]bool{}}
+	pv := &privacyView{defaultMode: p.DefaultMode, people: p.People, hiddenRepos: map[string]bool{}, hiddenNames: map[string]bool{}, collectOff: map[string]bool{}}
+	for _, f := range p.CollectOff {
+		if protocol.ValidOptionalField(f) {
+			pv.collectOff[f] = true
+			pv.collectList = append(pv.collectList, f)
+		}
+	}
 	if pv.people == nil {
 		pv.people = map[string]PersonPrivacy{}
 	}

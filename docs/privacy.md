@@ -48,6 +48,7 @@ Always sent: the hashed session id, the AI tool, the hook kind, the time, `hidde
 - `join --privacy minimal` or `join --privacy-off remote,os` sets the choice while joining; `join` also saves `BRANCHWALL_PRIVACY_OFF` when it is set, so an install script run with it does too.
 - `BRANCHWALL_PRIVACY_OFF=remote,os` (or `none`, or `minimal`) in the environment the hooks run in replaces the saved list there, for a container or a shared machine. It can turn folder names off but never on.
 - **Servers older than this feature require `os`** and answer 400 to an event without it. A new agent learns from the repo list (`accepts: ["no_os"]`) whether the server takes such events; when it does not and `os` is off, the agent sends nothing to that server (as if paused), and `privacy` and `status` say so. Every other field has always been optional on the wire, so old servers accept the smaller events.
+- An admin can turn fields off for every machine with the team policy ([below](#what-agents-may-send)). It adds to what each person turned off and never turns anything back on; `privacy` shows such a field as `off  team policy`.
 - Nobody is told that someone shares less: the TV and the settings page show the same placeholders as for any session without that detail. Still inferable: a worker with no OS chip among workers with one, and on the settings page a token with an agent version but no platform.
 
 ### From GitHub
@@ -109,6 +110,15 @@ A workspace default, and a choice per person:
 - **Anonymous**: the worker only, with no name tag, a neutral grey helmet and the tool's usual design. Everyone anonymous looks alike; the header shows only how many anonymous sessions are live. Ticker lines say "A worker's session …".
 
 Outside Name, the TV gets an opaque id instead of the person's id, and no worker name.
+
+### What agents may send
+
+The team policy: unticking a field under **What agents may send** stops every machine sending it (`collect_off` in `PUT /admin/api/privacy`). The fields are the ones each person can turn off themselves (above): SSH, OS, branch names (and with them unpushed counts), unpushed counts, worker names, detailed activity and odd jobs' folder names.
+
+- **Agents** learn the policy with the repo list, about once an hour and on `join`, and from then on neither read nor send those fields, whatever their person chose. A person cannot turn on what the policy turns off (`BRANCHWALL_PRIVACY_OFF=none` included); they can turn more off.
+- **The server** also clears those fields from every event it receives, from the moment the policy is saved, and from the sessions already on the TV. So nothing it keeps or shows has them, whatever agent version is reporting. Agents too old to know the policy, or that have not fetched it yet, still **send** the fields until they update: the server drops them on arrival, after they have crossed the network.
+- A policy can only turn fields off. It cannot make an agent send what its person turned off, and the server is never told what each person chose, so this page cannot show it.
+- The statement at the bottom of the Privacy tab lists what the policy turns off.
 
 ### Hiding a person
 

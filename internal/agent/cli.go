@@ -498,7 +498,7 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	cfg := &Config{
 		Server: server, Token: token, Salt: salt,
 		Person: who.Person, Name: who.Name, WorkerName: workerName,
-		Repos: cleanRepoList(rl.Repos), ChatNames: rl.ChatNames, AgentMin: rl.AgentMin, ServerAccepts: rl.Accepts,
+		Repos: cleanRepoList(rl.Repos), ChatNames: rl.ChatNames, AgentMin: rl.AgentMin, ServerAccepts: rl.Accepts, PolicyOff: rl.CollectOff,
 		Settings: files[string(protocol.AgentClaudeCode)], Tools: files,
 		JoinedAt: time.Now().UTC(),
 	}

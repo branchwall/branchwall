@@ -49,6 +49,10 @@ type Config struct {
 	// (`branchwall-agent privacy off <field>`; see PrivacyFields). Folder
 	// names are ShareFolders, never listed here. Kept across joins.
 	PrivacyOff []string `json:"privacy_off,omitempty"`
+	// PolicyOff is the team policy, the server's RepoList.CollectOff,
+	// fetched with the repos: fields no agent of the workspace sends,
+	// whatever PrivacyOff says. It can only turn fields off.
+	PolicyOff []string `json:"policy_off,omitempty"`
 	// ServerAccepts is the server's RepoList.Accepts, fetched with the
 	// repos: what it lets events leave out (protocol.AcceptNoOS).
 	ServerAccepts []string `json:"server_accepts,omitempty"`

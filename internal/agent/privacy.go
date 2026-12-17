@@ -30,15 +30,15 @@ import (
 // or container image cannot start sending folder names for someone.
 
 // The privacy field names, as typed on the command line and saved in
-// config.json.
+// config.json: protocol.OptionalFields.
 const (
-	FieldRemote   = "remote"
-	FieldOS       = "os"
-	FieldBranch   = "branch"
-	FieldUnpushed = "unpushed"
-	FieldWorker   = "worker"
-	FieldDetail   = "detail"
-	FieldFolder   = "folder"
+	FieldRemote   = protocol.FieldRemote
+	FieldOS       = protocol.FieldOS
+	FieldBranch   = protocol.FieldBranch
+	FieldUnpushed = protocol.FieldUnpushed
+	FieldWorker   = protocol.FieldWorker
+	FieldDetail   = protocol.FieldDetail
+	FieldFolder   = protocol.FieldFolder
 )
 
 // PrivacyField describes one setting.
@@ -79,7 +79,7 @@ func privacyField(name string) *PrivacyField {
 
 // Privacy is the effective setting for one machine and environment.
 type Privacy struct {
-	off map[string]string // field -> why: "you", PrivacyEnv or "default"
+	off map[string]string // field -> why: "you", PrivacyEnv, "default" or whyPolicy
 	// FromEnv: PrivacyEnv was set and replaced the saved list.
 	FromEnv bool
 	// Unknown names in the saved list or the environment, ignored (a newer
@@ -90,7 +90,11 @@ type Privacy struct {
 // Off reports whether field is off.
 func (p Privacy) Off(field string) bool { _, ok := p.off[field]; return ok }
 
-// Why says who turned field off: "you", PrivacyEnv or "default"; "" if on.
+// whyPolicy is Why for a field the team policy turned off.
+const whyPolicy = "team policy"
+
+// Why says who turned field off: "you", PrivacyEnv, "default" or
+// whyPolicy; "" if on.
 func (p Privacy) Why(field string) string { return p.off[field] }
 
 // OffNames lists the fields that are off, in PrivacyFields order.
@@ -162,6 +166,14 @@ func PrivacyFor(cfg *Config, getenv func(string) string) Privacy {
 			}
 		}
 	}
+	// The team policy comes last: neither the person nor the variable can
+	// turn its fields on. Names this agent does not know are fields it
+	// never sends anyway.
+	for _, name := range cfg.PolicyOff {
+		if privacyField(name) != nil {
+			p.off[name] = whyPolicy
+		}
+	}
 	return p
 }
 
@@ -172,51 +184,14 @@ func osHeld(p Privacy, cfg *Config) bool {
 	return p.Off(FieldOS) && !slices.Contains(cfg.ServerAccepts, AcceptNoOS)
 }
 
-// basicKind maps a kind for detail off: prompt and tool both become tool,
-// helper sub-agent kinds are dropped (ok false), the rest are kept.
-func basicKind(k protocol.Kind) (protocol.Kind, bool) {
-	switch k {
-	case protocol.KindPrompt:
-		return protocol.KindTool, true
-	case protocol.KindSubagentStart, protocol.KindSubagentStop:
-		return "", false
-	}
-	return k, true
-}
+// basicKind maps a kind for detail off (protocol.BasicKind).
+func basicKind(k protocol.Kind) (protocol.Kind, bool) { return protocol.BasicKind(k) }
 
 // apply strips every field that is off from e. ok is false when the event
 // must not be sent at all (a helper event with detail off). It is applied
 // when the event is built and again just before it is sent, so events
 // queued before a setting changed obey it too.
-func (p Privacy) apply(e *protocol.Event) bool {
-	if p.Off(FieldRemote) {
-		e.Remote = false
-	}
-	if p.Off(FieldOS) {
-		e.OS = ""
-	}
-	if p.Off(FieldBranch) {
-		e.Branch, e.Unpushed = "", 0
-	}
-	if p.Off(FieldUnpushed) {
-		e.Unpushed = 0
-	}
-	if p.Off(FieldFolder) && e.Repo == "" {
-		// Work outside the board's repos: only "busy elsewhere".
-		e.Folder, e.Branch, e.Unpushed = "", "", 0
-	}
-	if p.Off(FieldWorker) {
-		e.Name = ""
-	}
-	if p.Off(FieldDetail) {
-		k, ok := basicKind(e.Kind)
-		if !ok {
-			return false
-		}
-		e.Kind = k
-	}
-	return true
-}
+func (p Privacy) apply(e *protocol.Event) bool { return e.StripFields(p.Off) }
 
 // hidePlatform, when set, keeps the platform out of the agent header for
 // this process even before a config is saved (join --privacy-off os).
@@ -242,9 +217,9 @@ func headerPlatformHidden() bool {
 // privacySummary is the one-line `status` form: which fields are off, and
 // who turned them off. Folder names are left to the Elsewhere line.
 func privacySummary(p Privacy) string {
-	var you, env []string
+	var you, env, team []string
 	for _, f := range PrivacyFields {
-		if f.Name == FieldFolder {
+		if f.Name == FieldFolder && p.Why(f.Name) != whyPolicy {
 			continue
 		}
 		switch p.Why(f.Name) {
@@ -252,9 +227,11 @@ func privacySummary(p Privacy) string {
 			you = append(you, f.Name)
 		case PrivacyEnv:
 			env = append(env, f.Name)
+		case whyPolicy:
+			team = append(team, f.Name)
 		}
 	}
-	if len(you)+len(env) == 0 {
+	if len(you)+len(env)+len(team) == 0 {
 		return "every field (branchwall-agent privacy to choose)"
 	}
 	var parts []string
@@ -263,6 +240,9 @@ func privacySummary(p Privacy) string {
 	}
 	if len(env) > 0 {
 		parts = append(parts, strings.Join(env, ", ")+" ("+PrivacyEnv+")")
+	}
+	if len(team) > 0 {
+		parts = append(parts, strings.Join(team, ", ")+" (team policy)")
 	}
 	return "all but " + strings.Join(parts, "; ")
 }
@@ -285,6 +265,8 @@ func printPrivacy(w io.Writer, cfg *Config, p Privacy) {
 				why = "set by " + PrivacyEnv
 			case "default":
 				why = "off by default (branchwall-agent folders share to send)"
+			case whyPolicy:
+				why = "team policy (set by your admin)"
 			}
 		}
 		fmt.Fprintf(w, "  %-8s  %-16s %s\n", state, f.Name, why)
@@ -412,8 +394,24 @@ func cmdPrivacy(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	printPrivacy(stdout, cfg, p)
-	if args[0] == "all" && p.Off(FieldFolder) {
+	if args[0] == "on" || args[0] == "all" {
+		for _, f := range PrivacyFields {
+			if p.Why(f.Name) == whyPolicy && (args[0] == "all" || slices.Contains(names(args[1:]), f.Name)) {
+				fmt.Fprintf(stdout, "Your team's policy keeps %s off; your setting is saved and applies if the policy changes.\n", f.Name)
+			}
+		}
+	}
+	if args[0] == "all" && p.Off(FieldFolder) && p.Why(FieldFolder) != whyPolicy {
 		fmt.Fprintln(stdout, "Folder names stay private; branchwall-agent privacy on folder (or folders share) sends them.")
 	}
 	return 0
+}
+
+// names splits privacy on|off arguments into field names.
+func names(args []string) []string {
+	var out []string
+	for _, a := range args {
+		out = append(out, strings.FieldsFunc(strings.ToLower(a), func(r rune) bool { return r == ',' })...)
+	}
+	return out
 }

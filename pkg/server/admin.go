@@ -784,6 +784,10 @@ func (s *Server) putPrivacy(w http.ResponseWriter, r *http.Request) {
 	if err := s.reload(); err != nil {
 		s.log.Error("reload settings", "err", err)
 	}
+	if pol := s.snap.Load().privacy.collectOff; len(pol) > 0 {
+		// The team policy applies to sessions already on the TV too.
+		s.engine.StripFields(func(f string) bool { return pol[f] })
+	}
 	if s.source != nil && s.stateFile == nil {
 		s.syncSourceRepos() // hidden repos are not fetched
 	}

@@ -328,6 +328,7 @@ func refreshRepos(ctx context.Context, dir string, cfg *Config) {
 		c.ChatNames = rl.ChatNames
 		c.AgentMin = rl.AgentMin
 		c.ServerAccepts = rl.Accepts
+		c.PolicyOff = rl.CollectOff
 		c.ReposFetched = time.Now().UTC()
 	})
 }

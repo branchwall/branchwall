@@ -1610,10 +1610,22 @@ ${run}
   });
 
   // ================================================================== privacy
-  // GET/PUT privacy: { default_mode, hidden_repos, hidden_branches, people: { id: { mode, alias, hidden } } }.
+  // GET/PUT privacy: { default_mode, hidden_repos, hidden_branches, people: { id: { mode, alias, hidden } }, collect_off: [field] }.
   // The server applies it to everything the TV gets; this page shows real names.
   const MODE_LABEL = { "": "Default", name: "Name", initials: "Initials", alias: "Pseudonym", anonymous: "Anonymous" };
   let privacySaved = null, privacyPeople = [], privacyRepos = [];
+  // The team policy's fields (protocol.OptionalFields), in order: the
+  // label, and what the TV shows when it is off. Ticked = agents may send
+  // it; unticked = in collect_off.
+  const COLLECT_FIELDS = [
+    ["remote", "Whether a session runs over SSH", "no cloud over the worker"],
+    ["os", "Operating system", "no OS chip"],
+    ["branch", "Branch names, and with them unpushed counts", "sessions on the trunk"],
+    ["unpushed", "Unpushed commit counts", "no \u21913 tags or pale local commits"],
+    ["worker", "Worker names, from the machine or a chat title", "the token's name, or the person's"],
+    ["detail", "Detailed activity: thinking or working, helpers", "busy, without helpers"],
+    ["folder", "Folder names of odd jobs, from machines that opted in", "\u201celsewhere\u201d"],
+  ];
 
   // Same rule as the server's Initials: the first letter or digit of up to three words.
   function initialsOf(name) {
@@ -1638,6 +1650,7 @@ ${run}
       hidden_repos: [...new Set((p.hidden_repos || []).map(r => String(r).toLowerCase()))].sort(),
       hidden_branches: (p.hidden_branches || []).map(b => String(b).trim()).filter(Boolean),
       people,
+      collect_off: COLLECT_FIELDS.map(f => f[0]).filter(f => (p.collect_off || []).includes(f)),
     };
   }
   const privacyKey = p => JSON.stringify(p, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
@@ -1652,6 +1665,7 @@ ${run}
       hidden_repos: $$("#privacy-repos input:checked").map(i => i.value),
       hidden_branches: $("#privacy-branches").value.split("\n"),
       people,
+      collect_off: $$("#privacy-collect input:not(:checked)").map(i => i.value),
     });
   }
   const privacyDirty = () => !!privacySaved && privacyKey(readPrivacy()) !== privacyKey(privacySaved);
@@ -1711,6 +1725,10 @@ ${run}
       h("input", { type: "checkbox", value: id, checked: p.hidden_repos.includes(id) }),
       h("span", { text: id.replace(/^github\.com\//, "") + (nick[id] ? ` (${nick[id]})` : "") + (privacyRepos.some(r => r.id === id) ? "" : " (not on the Repos page)") })))));
     $("#privacy-repos-empty").hidden = ids.length > 0;
+    $("#privacy-collect").replaceChildren(...COLLECT_FIELDS.map(([f, label, tv]) => h("li", null, h("label.check", null,
+      h("input", { type: "checkbox", value: f, id: "pc-" + f, checked: !p.collect_off.includes(f) }),
+      h("span", { text: label }), h("span.hint", { text: `off: ${tv}` })))));
+    showCollectLine(p.collect_off);
     showError($("#privacy-error"), "");
     updatePrivacyBar();
   }
@@ -1741,6 +1759,14 @@ ${run}
     if (s > 0) li.textContent = `History limit on this server: ${retentionText(st.retention).toLowerCase()}. ` + (st.retention.store === false
       ? "Older ticker lines leave the TV, but this server's data store does not delete old records."
       : "Ticker lines, agents' last-seen times and tokens' last use (with the agent version and build they reported) are deleted once older than that.");
+  }
+
+  // The statement below the form says what the saved policy turns off.
+  function showCollectLine(off) {
+    const li = $("#privacy-collect-line");
+    li.hidden = !off.length;
+    li.textContent = off.length ? "Turned off for every agent by this server's policy (never sent by up-to-date agents, dropped on arrival from older ones): " +
+      COLLECT_FIELDS.filter(f => off.includes(f[0])).map(f => f[1].split(",")[0].toLowerCase()).join("; ") + "." : "";
   }
 
   loaders.privacy = async () => {

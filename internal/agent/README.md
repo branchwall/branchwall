@@ -232,6 +232,7 @@ The session id, tool, hook kind, time, `hidden` and the repo (only when it's on 
 
 - The choice is saved as `"privacy_off": ["remote","os"]` in `config.json`, and kept when you `join` again or update. The server never sees it: it only gets smaller events. What is off is not read where that can be avoided and never queued, and anything queued before you turned a field off has it removed before it is sent, so `branchwall-agent log` shows exactly what left the machine.
 - `BRANCHWALL_PRIVACY_OFF=remote,os` (or `none`, or `minimal`) in the environment the hooks run in replaces the saved list there: for a container, a CI box or a shared machine. It can turn `folder` off but never on. Names this agent doesn't know are ignored, and `status` lists them.
+- **Team policy.** The server's admin can turn fields off for every machine (settings page, Privacy, *What agents may send*). The agent gets the policy with the repo list, saves it as `policy_off`, and treats those fields as off whatever you chose; `privacy` shows them as `off  team policy`. You can turn more off, never less. When the policy changes back, your own choice applies again.
 - **Older servers and `os`.** Servers from before this setting require `os` and would answer 400 (and the batch would be lost). The agent learns from the repo list whether the server takes events without it; if not, it sends nothing to that server while `os` is off, and `privacy` and `status` say so. Every other field was always optional, so older servers take those events as they are.
 
 ## How it stays out of the way

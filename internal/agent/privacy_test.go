@@ -23,6 +23,7 @@ type wireServer struct {
 	*httptest.Server
 	mu      sync.Mutex
 	accepts []string
+	policy  []string // RepoList.CollectOff
 	bodies  [][]byte
 	headers []string
 }
@@ -38,7 +39,7 @@ func newWireServer(t *testing.T, accepts []string) *wireServer {
 			json.NewEncoder(w).Encode(protocol.WhoAmI{Person: "alex", Name: "Alex"})
 		case "/api/v1/repos":
 			ws.headers = append(ws.headers, r.Header.Get(protocol.AgentHeader))
-			json.NewEncoder(w).Encode(protocol.RepoList{Repos: []string{"github.com/acme/storefront"}, ChatNames: true, Accepts: ws.accepts})
+			json.NewEncoder(w).Encode(protocol.RepoList{Repos: []string{"github.com/acme/storefront"}, ChatNames: true, Accepts: ws.accepts, CollectOff: ws.policy})
 		case "/api/v1/events":
 			b, _ := io.ReadAll(r.Body)
 			ws.bodies = append(ws.bodies, b)
@@ -659,5 +660,69 @@ func TestPrivacyEventsOldServers(t *testing.T) {
 				t.Errorf("%s: current server rejects it: %v", f.Name, err)
 			}
 		}
+	}
+}
+
+// TestPrivacyTeamPolicy: the server's policy arrives with the repo list,
+// adds to what the person turned off, and neither the person, the
+// environment variable nor folders share can turn its fields back on.
+func TestPrivacyTeamPolicy(t *testing.T) {
+	cfgDir, settings, _ := isolate(t)
+	t.Setenv(PrivacyEnv, "")
+	srv := newWireServer(t, []string{protocol.AcceptNoOS})
+	srv.policy = []string{FieldBranch, FieldFolder, "teleport"} // a field from a newer server is ignored
+	if code, _, errs := run("join", srv.URL, "--token", "bw_test", "--settings", settings); code != 0 {
+		t.Fatal(errs)
+	}
+	cfg, _ := LoadConfig(cfgDir)
+	if strings.Join(cfg.PolicyOff, ",") != "branch,folder,teleport" {
+		t.Fatalf("policy %v", cfg.PolicyOff)
+	}
+	run("privacy", "off", "os")
+	run("folders", "share")
+	_, out, _ := run("privacy")
+	if !strings.Contains(out, "off       branch           team policy") || !strings.Contains(out, "off       folder           team policy") ||
+		!strings.Contains(out, "off       os               you turned it off") || strings.Contains(out, "teleport") {
+		t.Fatalf("privacy: %q", out)
+	}
+	if _, out, _ := run("status"); !strings.Contains(out, "Fields:     all but os (you); branch, folder (team policy)") || strings.Contains(out, "Warning") {
+		t.Fatalf("status: %q", out)
+	}
+	if _, out, _ := run("privacy", "on", "branch"); !strings.Contains(out, "Your team's policy keeps branch off") {
+		t.Fatalf("on: %q", out)
+	}
+	t.Setenv(PrivacyEnv, "none")
+	if p := PrivacyFor(cfg, nil); !p.Off(FieldBranch) || p.Why(FieldBranch) != whyPolicy || p.Off(FieldOS) {
+		t.Fatalf("env: %v", p.OffNames())
+	}
+	t.Setenv(PrivacyEnv, "")
+
+	// On the wire: no branch for a listed repo, no folder elsewhere.
+	cfg, _ = LoadConfig(cfgDir)
+	cfg.Repos = []string{"github.com/acme/storefront"}
+	SaveConfig(cfgDir, cfg)
+	rig := &privacyRig{t: t, dir: cfgDir, home: t.TempDir(), srv: srv}
+	rig.tr = filepath.Join(rig.home, "t.jsonl")
+	writeTranscript(t, rig.tr, titleLine("x [Bret]"))
+	env := rig.hook("PreToolUse", listedOrigin)
+	rig.hook("PreToolUse", unlistedOrigin)
+	evs := srv.events(t)
+	if len(evs) != 2 {
+		t.Fatalf("sent %d", len(evs))
+	}
+	if _, has := evs[0]["branch"]; has || evs[0]["repo"] != "github.com/acme/storefront" || env.gitWants[0].Branch {
+		t.Fatalf("listed: %v (git %+v)", evs[0], env.gitWants)
+	}
+	if _, has := evs[1]["folder"]; has {
+		t.Fatalf("elsewhere: %v", evs[1])
+	}
+	// The policy is lifted: the person's own choice applies again.
+	srv.mu.Lock()
+	srv.policy = nil
+	srv.mu.Unlock()
+	refreshRepos(t.Context(), cfgDir, cfg)
+	cfg, _ = LoadConfig(cfgDir)
+	if p := PrivacyFor(cfg, nil); p.Off(FieldBranch) || !p.Off(FieldOS) || p.Off(FieldFolder) {
+		t.Fatalf("after lifting: %v", p.OffNames())
 	}
 }

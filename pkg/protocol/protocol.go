@@ -315,12 +315,90 @@ type RepoList struct {
 	// original protocol, so a newer agent knows what it may leave out.
 	// Left out by older servers. See AcceptNoOS.
 	Accepts []string `json:"accepts,omitempty"`
+	// CollectOff is the team policy: optional fields (OptionalFields) no
+	// agent of this workspace may send. Agents add them to what their
+	// person turned off; a policy can only turn fields off. Left out when
+	// empty and by older servers.
+	CollectOff []string `json:"collect_off,omitempty"`
 }
 
 // AcceptNoOS in RepoList.Accepts: events may leave Event.OS out. Older
 // servers answer 400 to such an event, so the agent of a person who
 // turned the OS off sends nothing to them instead.
 const AcceptNoOS = "no_os"
+
+// The optional event fields a person (`branchwall-agent privacy`) or a
+// team policy (RepoList.CollectOff) can turn off.
+const (
+	FieldRemote   = "remote"   // Event.Remote is false
+	FieldOS       = "os"       // Event.OS is left out (servers listing AcceptNoOS)
+	FieldBranch   = "branch"   // no Event.Branch, and so no Event.Unpushed
+	FieldUnpushed = "unpushed" // no Event.Unpushed
+	FieldWorker   = "worker"   // no Event.Name
+	FieldDetail   = "detail"   // BasicKind: prompt sent as tool, no helper kinds
+	FieldFolder   = "folder"   // no Event.Folder (nor branch) for work outside the listed repos
+)
+
+// OptionalFields lists them in the order the agent and the settings page
+// show them.
+var OptionalFields = []string{FieldRemote, FieldOS, FieldBranch, FieldUnpushed, FieldWorker, FieldDetail, FieldFolder}
+
+// ValidOptionalField reports whether s is one of OptionalFields.
+func ValidOptionalField(s string) bool {
+	for _, f := range OptionalFields {
+		if f == s {
+			return true
+		}
+	}
+	return false
+}
+
+// BasicKind maps a kind for FieldDetail off: prompt and tool are both
+// tool, helper kinds are dropped (ok false), the rest are kept (permission
+// included: waiting for approval is the board's main signal).
+func BasicKind(k Kind) (Kind, bool) {
+	switch k {
+	case KindPrompt:
+		return KindTool, true
+	case KindSubagentStart, KindSubagentStop:
+		return "", false
+	}
+	return k, true
+}
+
+// StripFields clears from e every optional field for which off reports
+// true. keep is false when the event must not be sent or applied at all
+// (a helper event with FieldDetail off). The agent uses it for its
+// person's settings and the team policy; the server uses it to apply the
+// team policy to events from agents too old to know it.
+func (e *Event) StripFields(off func(field string) bool) (keep bool) {
+	if off(FieldRemote) {
+		e.Remote = false
+	}
+	if off(FieldOS) {
+		e.OS = ""
+	}
+	if off(FieldBranch) {
+		e.Branch, e.Unpushed = "", 0
+	}
+	if off(FieldUnpushed) {
+		e.Unpushed = 0
+	}
+	if off(FieldFolder) && e.Repo == "" {
+		e.Folder, e.Branch, e.Unpushed = "", "", 0
+	}
+	if off(FieldWorker) {
+		e.Name = ""
+	}
+	if off(FieldDetail) {
+		k, ok := BasicKind(e.Kind)
+		if !ok {
+			return false
+		}
+		e.Kind = k
+	}
+	return true
+}
 
 // GET /api/v1/whoami (Bearer token) -> WhoAmI. Used by `join` to check the token.
 type WhoAmI struct {
