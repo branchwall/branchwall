@@ -1,2 +1,0 @@
-### Added
-- `Options.Displays`: an embedder can give every TV its own credential instead of the one TV key. `Displays.Display` says which display a `?key=` or `bw_tv` cookie belongs to (asked on every TV request and every minute for an open stream), `Server.DisconnectDisplay` ends a revoked display's open streams, `SetTVCookie` sets the TV cookie from the embedder's own routes (display links, device-code pairing), and an optional `DisplayPairer` sends an unpaired TV page to a pairing page. Without `Displays` the TV key works as before. See docs/embedding.md, "Displays".

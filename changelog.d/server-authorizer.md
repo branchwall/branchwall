@@ -1,2 +1,0 @@
-### Added
-- `server.Authorizer`, an optional `Auth` extension for per-route authorisation: after `Check`, the server asks it about every admin route (except `me` and `logout`) with the route's pattern, whether it writes, and the person it acts on, including the owner of a token for `/admin/api/tokens/{id}` routes. An embedder can let team members manage their own machines' tokens and nothing else. Without it, `Check` alone decides, as before. See [docs/embedding.md](docs/embedding.md#auth).

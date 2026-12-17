@@ -7,6 +7,22 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.1.2 (2026-12-17)
+
+Art pack files now need the TV key, the TV looks right on 1440p and scaled screens, and two new hooks for servers that embed Branchwall.
+
+### Added
+- `Options.Displays`: an embedder can give every TV its own credential instead of the one TV key. `Displays.Display` says which display a `?key=` or `bw_tv` cookie belongs to (asked on every TV request and every minute for an open stream), `Server.DisconnectDisplay` ends a revoked display's open streams, `SetTVCookie` sets the TV cookie from the embedder's own routes (display links, device-code pairing), and an optional `DisplayPairer` sends an unpaired TV page to a pairing page. Without `Displays` the TV key works as before. See docs/embedding.md, "Displays".
+- `server.Authorizer`, an optional `Auth` extension for per-route authorisation: after `Check`, the server asks it about every admin route (except `me` and `logout`) with the route's pattern, whether it writes, and the person it acts on, including the owner of a token for `/admin/api/tokens/{id}` routes. An embedder can let team members manage their own machines' tokens and nothing else. Without it, `Check` alone decides, as before. See [docs/embedding.md](docs/embedding.md#auth).
+
+### Changed
+- **Art pack files need the TV key.** With `--tv-key` set, `GET /packs/<id>/<file>` (a pack's `pack.json` and pictures) now needs the key, like the TV page and its state: the `bw_tv` cookie the TV page gets on its first load with `?key=`, or `?key=` itself. Before, anyone who could reach the server and guess a pack id could read the pack, including its name. A request without the key, or with a wrong one, gets 401 whether the pack exists or not. TVs opened with the key and the settings page (which gets the TV cookie when you sign in) keep working with no change; a script or page of your own that fetches pack files must now send the key. Pack files also answer only to the host names in `--allowed-hosts` (and the other known names), like the TV page, and are sent `Cache-Control: private, no-cache` so shared caches do not keep them. Without a TV key nothing changes: the pack files are as open as the board. With `Options.Displays`, pack files take the same display credential as the state.
+- TV: on 1440p screens (2560×1440, and ultrawides 1440 pixels tall) automatic zoom stops at ×3, as its description says, instead of ×2. Text there is half as big again when the board is zoomed out to fit more repos; a busy board may need one more page. Zoom 2 (Settings → Display → Zoom) keeps the smaller text and more lanes per page.
+
+### Fixed
+- TV: the page has an icon (the settings page's), so browsers no longer ask for `/favicon.ico` and log a 404 console error on every TV.
+- TV: with display scaling such as 125%, the scene is drawn at a whole number of screen pixels per scene pixel, so the pixel art stays even and fills the screen (Pipeworks on a 1080p screen at 125% was 2.5 pixels per scene pixel and left a border).
+
 ## v0.1.1 (2026-12-16)
 
 Fixes and small changes after the first release.
