@@ -56,7 +56,8 @@ a pack with an `id` that already exists replaces it (the page asks first).
     { "key": "#c700c7", "shade": -0.22 }
   ],
   "workers": { "pipes": { ... }, "rail": { ... }, "chip": { ... } },
-  "scene":   { "pipes": { ... }, "rail": { ... } }
+  "scene":   { "pipes": { ... }, "rail": { ... }, "lines": { ... } },
+  "directions": ["right"]
 }
 ```
 
@@ -68,6 +69,7 @@ a pack with an `id` that already exists replaces it (the page asks first).
 | `author`, `description` | optional, up to 80 and 200 characters |
 | `recolor` | optional; see below |
 | `workers`, `scene` | at least one of them |
+| `directions` | optional: which ways the pack's lines may run, `right`, `up`, `down`, `left` (1–4, no repeats). The first is the default. Any direction but `right` needs the pack's own lines (`scene.lines`, see [Lines](#lines-the-scene-engine)). Without it a pack is right only, as before. |
 
 ### Person colour (`recolor`)
 
@@ -251,6 +253,107 @@ repo's lane, behind everything: Branch Line grass or Pipeworks wall) and
 - With a pack `station`, the built-in chimney smoke (Pipeworks) and the lit
   windows in the evening are not drawn: put smoke in your frames, as the
   template does.
+
+### Lines: the scene engine
+
+With `scene.lines` a pack draws the lines too, not only the props around them:
+the trunk, each branch and how it leaves and rejoins its parent are drawn from
+the pack's tiles by the scene engine (`web/tv/lines.js`, `web/tv/engine.js`),
+which can run the lanes in any of four directions. The TV uses the engine
+whenever the scene pack has lines (unless the address says `?style=pipes` or
+`?style=rail`).
+
+```json
+"directions": ["up", "right"],
+"scene": {
+  "lines": {
+    "step": 12,
+    "slant": false,
+    "after_merge": "fill",
+    "tiles": {
+      "up":    { "straight": { ... }, "riser": { ... }, "end.working": { ... }, ... },
+      "right": { "straight": { ... }, ... }
+    },
+    "props": { "station": { ... }, "ground": { ... }, "edge": { ... }, "birdhouse": { ... } },
+    "weather": "snow"
+  }
+}
+```
+
+**Directions.** `right` is the built-in scenes' layout: lanes are bands one
+above another, the trunk along the bottom, branch rows above it. `left` is the
+same mirrored (the station on the right, names right-aligned). `up` and `down`
+make each repo a column, the trunk up (or down) the middle and one row of
+branches on each side of it, the repo's name in a strip at the column's foot
+(up) or head (down); columns always use the pages layout. Text is never
+turned: names stay horizontal. Display → Scene offers a lines pack's declared
+directions (Direction); `?direction=up` and the TV's quick settings choose
+one for one screen. A direction the pack doesn't declare falls back to its
+first.
+
+**Along and across.** The engine lays a lane out once, in two directions-free
+measures: *along* the trunk (one `step` per commit) and *across* it (the
+rows). Tiles are drawn **as seen on the screen** in their direction. In
+`right`, along is to the right and across is up; in `up`, along is up and
+across is to the right (rows on the left get the tiles mirrored).
+
+**Tiles** (`scene.lines.tiles.<direction>.<name>`) are animations like any
+other (`sheet`, `at`, `cell`, `origin`, optional `frames` and `fps`). Each
+direction set needs `straight`; every other tile is optional. A direction
+with no set of its own uses another's, turned or mirrored: a set for `right`
+serves `left` (mirrored) and `up`/`down` (turned), so one set is enough. The
+tile kinds:
+
+| Tile | Drawn | Origin lands on |
+|---|---|---|
+| `straight` | repeated along a line, one tile every `cell` length, clipped to the line | the line's centre (across); along, tiles start where the line starts |
+| `riser` | repeated across, from a parent line to a branch's row (without it the run is left out) | as `straight`, turned. With `slant`, stamped at every pixel of the diagonal: draw a diagonal band whose colours are constant along it |
+| `fork` | once where a branch leaves its parent, on top of the parent | the fork point |
+| `bend` | once where the riser turns to run along the row | the corner |
+| `rejoin` | once where a merged branch's row turns back to its parent | the corner |
+| `join` | once where a merged branch (or a release from develop) meets its parent | the join point |
+| `end` | once at a line's open tip (a branch, develop, the trunk) | the tip, one pixel past the line's last |
+| `joint` | once per commit along a line (not at its ends) | the commit's point on the line |
+| `fill` | `after_merge: "fill"`: repeated over the area a merged branch covered, between its row and its parent | ignored: tiled from the area's corner |
+
+A tile may have **variants**, named `<kind>.<variant>`: the state of the
+branch first, then the line. The engine takes the first one the pack has,
+else the plain tile:
+
+| Variant | When |
+|---|---|
+| `stale` | the branch has no session |
+| `working` | its session is building (animate this one) |
+| `local` | the branch is only on someone's computer |
+| `merged` | the branch is merged (also by squash or rebase) |
+| `trunk` | the trunk's own tile (`straight.trunk`, `end.trunk`…) |
+| `develop` | develop's own tile, also used for releases from develop |
+
+**Options.**
+
+| Field | |
+|---|---|
+| `step` | pixels along a line per commit, 6–32 (default 12). Make `straight` and `joint` a step long to give every commit one tile |
+| `slant` | `true`: risers climb diagonally, as Branch Line's track does (a row is reached as far along as it is across) |
+| `after_merge` | `keep` (default): a merged branch stays drawn; `fade`: it is drawn faint, except tiles with a `.merged` variant; `fill`: its line goes behind everything and the area between it and its parent fills with the `fill` tile (needs one) |
+| `props` | `station`, `ground`, `edge` and the odd-jobs props, as in [Scene](#scene) |
+| `weather` | `"snow"`, as in [Scene](#scene) |
+
+**Props in the engine.** The canvas is Branch Line's (960×540, 540×960 in
+portrait). `station` stands at (10, lane top + 76) in a band, mirrored in
+`left`; in a column its anchor is the foot of the trunk, and in `down` it is
+drawn upside down, hanging from the top. `ground` fills each lane (each
+column); `edge` runs along a band's bottom, and in a column fills the name
+strip at its foot (head in `down`, upside down), repeated when it is shorter
+than 32 px: keep it dark enough for the repo's name to read on.
+
+**Not drawn by the engine (yet):** Branch Line's train and Pipeworks' water,
+the view=guide badges, cobwebs and the develop "ahead" sign (its count is
+shown next to develop's name). `view=states` uses the built-in styles.
+
+The example pack `examples/packs/lines-example` (made by
+`node tools/lines-example/make.js`) is a minimal, plain set for `right` that
+the engine turns for every direction.
 
 ## The template and the exporter
 

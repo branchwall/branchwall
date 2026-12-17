@@ -11,7 +11,9 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `workers-peg.js`, `workers-bolt.js`, `workers-digby.js` | the worker designs, each behind the same six functions (see below) |
 | `adapter.js` | `State` → scene: lanes, levels, slot positions, tags, train, ticker, header counts |
 | `motion.js` | `BWMotion`: workers walk out of the station to new work, between branches and repos, and back when a session ends |
-| `pipes.js`, `rail.js` | the two styles (640×360 ×3 and 960×540 ×2 on a 1080p TV; 360×640 and 540×960 on a portrait one; a bigger canvas when zoomed out) |
+| `pipes.js`, `rail.js` | the two styles (640×360 ×3 and 960×540 ×2 on a 1080p TV; 360×640 and 540×960 on a portrait one; a bigger canvas when zoomed out); both take where their lines run from `lines.js` |
+| `lines.js` | `BWLines`: the scene engine's line layout (trunk, branches, forks, joins as pieces, along and across the trunk), the frames for the four directions, and the tile kit that draws a pack's tiles |
+| `engine.js` | the scene engine's renderer (`lines`, `lines-right`, `lines-up`, `lines-down`, `lines-left`): a scene pack's own lines in any direction it declares (docs/packs.md, "Lines") |
 | `stream.js` | SSE from `/api/v1/stream`, falls back to polling `/api/v1/state`; knows when the server last answered and when it next retries |
 | `status.js` | `BWStatus`: the board's own status over either style: offline chip and "Board paused" banner, dimming, health chips, notices (see Connection and status below) |
 | `app.js` | wires them together; frame loop |
@@ -21,7 +23,8 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 
 | Option | Effect |
 |---|---|
-| `style=pipes` / `style=rail` | override `display.style` |
+| `style=pipes` / `style=rail` | override `display.style` (and the scene engine, with a scene pack that has its own lines) |
+| `direction=right\|up\|down\|left` | with a scene pack that has its own lines: run them this way, overriding `display.direction`, if the pack declares it (else its first direction); `style=lines-up` and so on do the same; also in the quick settings |
 | `state=<url>` | poll this JSON file every 5 s instead of the server, e.g. `state=samples/quiet.json` |
 | `now=<ISO time>` / `now=state` | start the clock at this moment, or at the state's `generated_at` (useful with the samples) |
 | `t=<seconds>` | freeze the animation at that moment; the page then redraws only when something changes |
@@ -38,7 +41,7 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `header_people=people\|totals\|none` | the header's live-session counts: each person's (the default), one total ("3 sessions") or none, overriding `display.header_people`; also in the quick settings |
 | `offline_after=N` | seconds without the server before the "Board paused" banner, overriding `display.offline_after` (default 60); also in the quick settings |
 | `branches=1`…`7` | show up to that many branches in every repo, overriding each repo's own setting. 1 or 2 keeps the usual two rows; 3 or more lets lanes grow extra rows to fit them, and repos spill onto more pages. |
-| (quick settings) | The cog in the bottom-right corner (it shows while the mouse moves) opens this screen's quick settings: style, orientation, layout, zoom, snow, mouse pointer, footer height reset (`quick.js`). They are kept in this browser (`localStorage` `branchwall.tv.<name>`) and win over the server's display settings; the address's own `?style=`, `?orientation=`, `?layout=`, `?zoom=`, `?snow=`, `?cursor=` win over both. |
+| (quick settings) | The cog in the bottom-right corner (it shows while the mouse moves) opens this screen's quick settings: style, direction (a scene pack with its own lines and more than one direction), orientation, layout, zoom, snow, mouse pointer, footer height reset (`quick.js`). They are kept in this browser (`localStorage` `branchwall.tv.<name>`) and win over the server's display settings; the address's own `?style=`, `?orientation=`, `?layout=`, `?zoom=`, `?snow=`, `?cursor=` win over both. |
 | `zoom=auto` / `zoom=N` | overrides `display.zoom` (Settings → Display → Zoom). `auto` (the default): the largest whole-number scale, down to ×2 on 1080p, at which every lane fits on one page (see Zoom below). `N` (1, 2, 3…): force N device pixels per scene pixel; a bigger N than the usual look gives the usual canvas. |
 | `dpr=N` | for the settings page's previews only: the device pixel ratio (0.5 to 4) of the screen the preview stands for, used in place of the browser's by the zoom and `fitCanvas`. Honoured only when the page is in a frame on the same origin; a TV that opens the address on its own keeps its own ratio. See "Animation choices and previews" below. |
 
