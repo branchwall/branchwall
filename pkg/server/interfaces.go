@@ -236,6 +236,30 @@ type LoginLinker interface {
 	LoginURL(r *http.Request) (url, label string)
 }
 
+// Authorizer is an optional Auth extension for per-route authorisation,
+// for an Auth whose Check admits more than admins (for example team members
+// who may only manage their own machines). After Check and the CSRF check
+// passed, the server calls Authorize for every admin route except
+// GET /admin/api/me and POST /admin/api/logout; false answers 403. Without
+// an Authorizer, Check alone decides, as before.
+type Authorizer interface {
+	Authorize(r *http.Request, a AdminAction) bool
+}
+
+// AdminAction is the admin API request an Authorizer decides on.
+type AdminAction struct {
+	// Route is the route's pattern as the server registers it, for
+	// example "POST /admin/api/people/{id}/tokens".
+	Route string
+	// Write reports whether the route changes anything.
+	Write bool
+	// Person is the person the request acts on: the {id} of a
+	// /admin/api/people/{id} route, or the person owning the token of a
+	// /admin/api/tokens/{id} route ("" when there is no such token).
+	// "" for every other route.
+	Person string
+}
+
 // Pruner is an optional interface for an Auth (or another seam) that keeps
 // state needing cleanup: the server calls Prune once a minute.
 type Pruner interface{ Prune() }
