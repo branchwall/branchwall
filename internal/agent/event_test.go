@@ -181,3 +181,38 @@ func TestDecodeHookInput(t *testing.T) {
 		}
 	}
 }
+
+// TestElsewhereEventOldServers: the "elsewhere" event needs no new server
+// support. Its keys are a subset of those every released server (v0.1.0
+// on) decodes, and it passes their validation: repo, folder and branch
+// have always been optional (agents already sent this shape for a hook
+// with no cwd). So an old server accepts it with 202 and shows an odd job
+// with no folder, rather than answering 400 (which drops the batch).
+func TestElsewhereEventOldServers(t *testing.T) {
+	e, ok := BuildEvent("PermissionRequest", &HookInput{SessionID: "s", Cwd: "/home/a/secret"}, testCfg,
+		testEnv("linux", "/home/a", GitInfo{Origin: "https://github.com/acme/secret", Branch: "fix/x", Unpushed: 2}, true, nil))
+	if !ok {
+		t.Fatal("dropped")
+	}
+	b, _ := json.Marshal(protocol.EventBatch{V: 1, Events: []protocol.Event{e}})
+	var raw struct{ Events []map[string]any }
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	// The fields of protocol.Event in v0.1.0, and the ones it required.
+	v010 := map[string]bool{"session": true, "kind": true, "repo": true, "folder": true, "branch": true, "agent": true,
+		"os": true, "remote": true, "at": true, "name": true, "unpushed": true, "hidden": true}
+	for k := range raw.Events[0] {
+		if !v010[k] {
+			t.Errorf("key %q unknown to v0.1.0 servers", k)
+		}
+	}
+	for _, k := range []string{"session", "kind", "os", "remote", "at"} {
+		if _, ok := raw.Events[0][k]; !ok {
+			t.Errorf("required key %q missing", k)
+		}
+	}
+	if _, err := protocol.DecodeBatch(b); err != nil {
+		t.Fatalf("current server rejects it: %v", err)
+	}
+}
