@@ -254,7 +254,9 @@ function drawBranchDyn(i, r, b, t, seed) {
   BWWorkers.forSession(b.worker, b.agent);
   const P = branchPoints(i, r, b), hc = b.who ? b.color : null;
   if (b.ci && !b.merged && b.state !== "none") { // a lamp beside the line, a little before the tip
-    const p = P.F.pt(Math.max(P.af + 10, P.at - 14), P.cr), off = VERT ? [P.side * -8, 0] : [0, -9];
+    // The pack may shift it (scene.lines.lamp) off its own tip art: along + is towards the tip, across + away from the line.
+    const ls = PACK.lamp || {}, out = (VERT ? 8 : 9) + (ls.across || 0);
+    const p = P.F.pt(Math.max(P.af + 10, P.at - 14 + (ls.along || 0)), P.cr), off = VERT ? [P.side * -out, 0] : [0, -out];
     lamp(p[0] + off[0], p[1] + off[1], b.ci, t + seed);
   }
   if (b.state === "working" && !b.merged && !(KIT && KIT.has("end.working"))) { // sparks at the tip

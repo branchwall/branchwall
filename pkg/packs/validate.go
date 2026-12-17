@@ -74,6 +74,10 @@ const (
 	DefaultLineStep          = 12
 )
 
+// MaxLampShift limits scene.lines.lamp.along and .across: how far, in scene
+// pixels, a pack may move a branch's CI lamp from where the engine puts it.
+const MaxLampShift = 64
+
 // Error is a validation problem, written for the person who made the pack.
 type Error struct{ Msg string }
 
@@ -727,7 +731,7 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	if err != nil {
 		return err
 	}
-	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather"}); err != nil {
+	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather", "lamp"}); err != nil {
 		return err
 	}
 	if dirs == nil {
@@ -758,6 +762,11 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 		var s string
 		if json.Unmarshal(r, &s) != nil || !contains(Weathers, s) {
 			return errf("scene.lines.weather: must be one of %s", strings.Join(Weathers, ", "))
+		}
+	}
+	if r, ok := o["lamp"]; ok {
+		if err := checkLamp(r); err != nil {
+			return err
 		}
 	}
 	if r, ok := o["props"]; ok {
@@ -802,6 +811,33 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	}
 	if after == "fill" && !fill {
 		return errf(`scene.lines.after_merge: "fill" needs a fill tile`)
+	}
+	return nil
+}
+
+// checkLamp validates scene.lines.lamp: where a branch's CI lamp goes, as a shift
+// from the engine's spot (a little before the tip, beside the line), so a pack can
+// keep it off its own tip art. along: + towards the tip; across: + further from the line.
+func checkLamp(raw json.RawMessage) error {
+	o, err := decodeObj("scene.lines.lamp", raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines.lamp", o, "key", []string{"along", "across"}); err != nil {
+		return err
+	}
+	for _, k := range []string{"along", "across"} {
+		r, ok := o[k]
+		if !ok {
+			continue
+		}
+		n, err := decodeInt("scene.lines.lamp."+k, r)
+		if err != nil {
+			return err
+		}
+		if n < -MaxLampShift || n > MaxLampShift {
+			return errf("scene.lines.lamp.%s: must be %d to %d pixels", k, -MaxLampShift, MaxLampShift)
+		}
 	}
 	return nil
 }

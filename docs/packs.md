@@ -270,6 +270,7 @@ whenever the scene pack has lines (unless the address says `?style=pipes` or
     "step": 12,
     "slant": false,
     "after_merge": "fill",
+    "lamp": { "along": -16, "across": 0 },
     "tiles": {
       "up":    { "straight": { ... }, "riser": { ... }, "end.working": { ... }, ... },
       "right": { "straight": { ... }, ... }
@@ -342,6 +343,7 @@ only), `<kind>.trunk` or `<kind>.develop` (those lines only), `<kind>`.
 | `step` | pixels along a line per commit, 6–32 (default 12). Make `straight` and `joint` a step long to give every commit one tile |
 | `slant` | `true`: risers climb diagonally, as Branch Line's track does (a row is reached as far along as it is across) |
 | `after_merge` | `keep` (default): a merged branch stays drawn; `fade`: it is drawn faint, except tiles with a `.merged` variant; `fill`: its line goes behind everything and the area between it and its parent fills with the `fill` tile (needs one) |
+| `lamp` | `{ "along": -16, "across": 4 }`: moves a branch's CI lamp from where the engine puts it, in scene pixels, −64 to 64 each (default 0, 0). The engine's spot is 14 px before the tip, 9 px beside the line (above it in a band, towards the trunk in a column), which is often where a pack's `end.working` art sits. `along`: + towards the tip, − back towards the fork (the lamp never goes closer than 10 px to the fork); `across`: + further from the line, − closer to it |
 | `props` | `station`, `ground`, `edge` and the odd-jobs props, as in [Scene](#scene) |
 | `weather` | `"snow"`, as in [Scene](#scene) |
 
