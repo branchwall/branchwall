@@ -240,6 +240,7 @@ From `pkg/server/routes.go`, `admin.go` and `onboarding.go`. "Public" means also
 | `GET /api/v1/state`, `GET /api/v1/stream` | TV | TV key, when set (an embedder's per-display credential instead, with `Options.Displays`) | no |
 | `GET /tv/` | TV page | TV key, when set, except `.js` files (with `Options.Displays`, a display credential; an embedder may send an unpaired TV to its pairing page with a 303) | no |
 | `GET /settings/` | settings page | none (it holds no data; the admin API does) | no |
+| `GET /ui/` | every Branchwall page | none: the shared style sheet and mark (`web/ui/`), no data | no |
 | `/admin/api/…` | settings page | admin sign-in (below) | no |
 | `GET /packs/{id}/{file}` | TV and settings page | the same as the state: TV key, when set, or a display credential with `Options.Displays` (the settings page gets a pass from `tv-pass`); pictures and `pack.json` of valid packs only | no |
 | `GET /` | | redirects to `/tv/`, keeping the query (`?key=`) | no |
