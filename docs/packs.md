@@ -310,12 +310,33 @@ tile kinds:
 | `straight` | repeated along a line, one tile every `cell` length, clipped to the line | the line's centre (across); along, tiles start where the line starts |
 | `riser` | repeated across, from a parent line to a branch's row (without it the run is left out) | as `straight`, turned. With `slant`, stamped at every pixel of the diagonal: draw a diagonal band whose colours are constant along it |
 | `fork` | once where a branch leaves its parent, on top of the parent | the fork point |
-| `bend` | once where the riser turns to run along the row | the corner |
-| `rejoin` | once where a merged branch's row turns back to its parent | the corner |
+| `bend` | once where the riser turns to run along the row, over the row's first `straight` tile | the corner |
+| `rejoin` | once where a merged branch's row turns back to its parent, over the row's last `straight` tile | the corner |
 | `join` | once where a merged branch (or a release from develop) meets its parent | the join point |
 | `end` | once at a line's open tip (a branch, develop, the trunk) | the tip, one pixel past the line's last |
 | `joint` | once per commit along a line (not at its ends) | the commit's point on the line |
 | `fill` | `after_merge: "fill"`: repeated over the area a merged branch covered, between its row and its parent | ignored: tiled from the area's corner |
+
+**Lining art up with commits.** Each commit shown has a point on its line,
+one `step` apart (a branch may be drawn a few steps off its real fork, to keep
+rows apart). `straight` tiles are stamped from where their line starts, one
+every tile length. What the engine promises about where lines start:
+
+- `joint` tiles always sit on commit points, on every line, with or without
+  `slant`.
+- The trunk starts within one step of the lane's start, a whole number of
+  steps before its first commit: its tiles are in step with the commits.
+- Without `slant`, a branch's row (and develop) starts on its fork commit,
+  and ends on its tip commit (or, merged, on its merge commit).
+- With `slant`, a row starts where its riser reaches it: as many pixels past
+  the fork commit as the row is across from its parent. That depends on the
+  direction, the row and the row gap, so it is usually not a whole number of
+  steps, and a row's `straight` tiles are not in step with its commits.
+
+So without `slant`, a `straight` tile one step long covers exactly one commit
+on every line, and a tile `n` steps long starts on every `n`th commit of a
+row, counted from its fork commit (on the trunk, which commit is first is not
+promised). With `slant`, put art that must sit on commits in `joint` tiles.
 
 A tile may have **variants**, named `<kind>.<variant>`: the state of the
 branch first, then the line. The engine takes the first one the pack has,
