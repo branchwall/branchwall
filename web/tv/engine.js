@@ -303,8 +303,9 @@ function drawBranchLabel(i, r, b) {
   }
   const p = P.F.pt(P.af + 4, P.cr), room = Math.max(50, Math.abs(P.tip[0] - p[0]) + 4);
   if (marks) {
-    // The markers stop short of the CI lamp (drawBranchDyn), which stands a little before the tip.
-    const lampA = b.ci && b.state !== "none" ? Math.max(P.af + 10, P.at - 14) - 4 : P.at;
+    // The markers stop short of the CI lamp (drawBranchDyn), which stands a little before the tip
+    // (or where the pack's scene.lines.lamp moves it).
+    const lampA = b.ci && b.state !== "none" ? Math.min(P.at, Math.max(P.af + 10, P.at - 14 + ((PACK.lamp || {}).along || 0)) - 4) : P.at;
     const fit = BWMarkers.fitBranch(marks, textW(s), 50, lampA - (P.af + 4));
     nameMarks(fitText(s, fit.nameMax), fit.marks, p[0], p[1] - 19, col, FLIP);
     return;
