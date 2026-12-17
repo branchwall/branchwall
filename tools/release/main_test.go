@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestSemverOrder(t *testing.T) {
 	// Increasing precedence, from semver.org section 11.
@@ -47,5 +52,101 @@ func TestSection(t *testing.T) {
 	}
 	if _, ok := section(text, "v0.3.0"); ok {
 		t.Error("missing version found")
+	}
+}
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+const testChangelog = "# Changelog\n\nIntro.\n\n## Unreleased\n\nPending changes are in [changelog.d/](changelog.d/).\n\n### Fixed\n- left over from before fragments\n\n## v0.1.0 (2026-12-16)\n\n### Added\n- one\n"
+
+func TestGatherFragments(t *testing.T) {
+	dir := t.TempDir()
+	cl, frag := filepath.Join(dir, "CHANGELOG.md"), filepath.Join(dir, "changelog.d")
+	writeFiles(t, dir, map[string]string{
+		"CHANGELOG.md":           testChangelog,
+		"changelog.d/README.md":  "### Fixed\n- not a fragment\n",
+		"changelog.d/b-zoom.md":  "### Changed\n- zoom stops at x3\n  on 1440p\n\n### Fixed\n- b fix\n",
+		"changelog.d/a-icon.md":  "### Fixed\n- a fix\n",
+		"changelog.d/c-build.md": "### Build\n- Go 1.28\n",
+	})
+	var out strings.Builder
+	if err := gather(cl, frag, "v0.2.0", "2026-12-20", false, &out); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(cl)
+	want := "# Changelog\n\nIntro.\n\n## Unreleased\n\nPending changes are in [changelog.d/](changelog.d/).\n\n" +
+		"## v0.2.0 (2026-12-20)\n\n### Changed\n- zoom stops at x3\n  on 1440p\n\n### Fixed\n- left over from before fragments\n- a fix\n- b fix\n\n### Build\n- Go 1.28\n\n" +
+		"## v0.1.0 (2026-12-16)\n\n### Added\n- one\n"
+	if string(b) != want {
+		t.Errorf("CHANGELOG.md:\n%s\nwant:\n%s", b, want)
+	}
+	left, _ := fragments(frag)
+	if len(left) != 0 {
+		t.Errorf("fragments left: %v", left)
+	}
+	if _, err := os.Stat(filepath.Join(frag, "README.md")); err != nil {
+		t.Error("README.md was removed")
+	}
+	if got, ok := section(string(b), "v0.2.0"); !ok || !strings.HasPrefix(got, "### Changed") {
+		t.Errorf("notes: %q", got)
+	}
+	// Gathering the same version again is refused.
+	if err := gather(cl, frag, "v0.2.0", "2026-12-20", false, &out); err == nil {
+		t.Error("second gather of v0.2.0 accepted")
+	}
+}
+
+func TestGatherDryRunChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"CHANGELOG.md": testChangelog, "changelog.d/x.md": "### Fixed\n- x\n"})
+	var out strings.Builder
+	if err := gather(filepath.Join(dir, "CHANGELOG.md"), filepath.Join(dir, "changelog.d"), "v0.2.0", "2026-12-20", true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "## v0.2.0 (2026-12-20)\n\n### Fixed\n- left over from before fragments\n- x") {
+		t.Errorf("dry run printed:\n%s", out.String())
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "CHANGELOG.md"))
+	if string(b) != testChangelog {
+		t.Error("dry run changed CHANGELOG.md")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "changelog.d/x.md")); err != nil {
+		t.Error("dry run removed a fragment")
+	}
+}
+
+func TestGatherRefusesBadFragments(t *testing.T) {
+	for name, body := range map[string]string{
+		"no heading":      "- orphan\n",
+		"unknown heading": "### Misc\n- x\n",
+		"no items":        "### Fixed\n",
+	} {
+		dir := t.TempDir()
+		writeFiles(t, dir, map[string]string{"CHANGELOG.md": testChangelog, "changelog.d/bad.md": body})
+		var out strings.Builder
+		if err := gather(filepath.Join(dir, "CHANGELOG.md"), filepath.Join(dir, "changelog.d"), "v0.2.0", "2026-12-20", false, &out); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, "CHANGELOG.md"))
+		if string(b) != testChangelog {
+			t.Errorf("%s: CHANGELOG.md changed despite the error", name)
+		}
+	}
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"CHANGELOG.md": "# Changelog\n\n## Unreleased\n\nNothing yet.\n"})
+	var out strings.Builder
+	if err := gather(filepath.Join(dir, "CHANGELOG.md"), filepath.Join(dir, "changelog.d"), "v0.2.0", "2026-12-20", false, &out); err == nil {
+		t.Error("empty release accepted")
 	}
 }

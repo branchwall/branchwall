@@ -11,7 +11,14 @@ How a release is cut, what the owner sets up once, how the signing key is rotate
 
 ## Cutting a release
 
-1. **Write the changelog.** In [`CHANGELOG.md`](../CHANGELOG.md), move the items under *Unreleased* into a new `## vX.Y.Z` section. Write for users: what changed for them, not the commit list. Merge that to `main` like any other change. The section becomes the GitHub release notes.
+1. **Write the changelog.** Pull requests add their changelog lines as files in [`changelog.d/`](../changelog.d/README.md), not to `CHANGELOG.md`. On an up-to-date `main`, on a new branch:
+
+   ```sh
+   make changelog VERSION=vX.Y.Z DRY=1   # preview the entry
+   make changelog VERSION=vX.Y.Z         # write it, dated today (UTC)
+   ```
+
+   That gathers every fragment into a `## vX.Y.Z (date)` section of [`CHANGELOG.md`](../CHANGELOG.md), grouped by heading, and deletes the fragments. Read it as a user would: what changed for them, not the commit list. Add a one-line summary under the version heading if you like, and edit or merge lines. Merge that to `main` like any other change. The section becomes the GitHub release notes.
 2. **Tag it.** On an up-to-date `main` with a clean tree:
 
    ```sh
@@ -23,7 +30,7 @@ How a release is cut, what the owner sets up once, how the signing key is rotate
 
    - the work tree is clean and you are on `main`;
    - `vX.Y.Z` is valid [semver](https://semver.org/) and newer than every existing `v*` tag;
-   - `CHANGELOG.md` has a non-empty `## vX.Y.Z` entry;
+   - `CHANGELOG.md` has a non-empty `## vX.Y.Z` entry, and `changelog.d/` has no fragments left (one merged after the changelog pull request would otherwise miss the release notes);
    - `go test ./...` passes.
 
    Then it creates an annotated tag whose message is the changelog entry. **It never pushes.** To run the checks without tagging: `go run ./tools/release tag -dry-run vX.Y.Z`.

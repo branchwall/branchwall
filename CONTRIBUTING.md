@@ -43,7 +43,7 @@ The TV and settings pages are plain JavaScript with no build step: edit the file
 - **Small and focused.** One change per pull request: a fix, a feature or a refactor, not all three. Branch off `main`.
 - **Squash merges.** Each pull request lands on `main` as one commit, so its title and description should say what changed and why.
 - **Tests** for new behaviour and for bug fixes, where the code can be tested.
-- **Docs** updated in the same pull request when behaviour, flags, routes or commands change. For a change users will notice, add a line under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), written for users rather than as a commit list (see [docs/releasing.md](docs/releasing.md)).
+- **Docs** updated in the same pull request when behaviour, flags, routes or commands change. For a change users will notice, add a file to [changelog.d/](changelog.d/README.md) (not CHANGELOG.md itself), written for users rather than as a commit list.
 - **Screenshots.** If the TV or settings page looks different, re-make the affected pictures with [tools/shots](tools/shots/README.md) rather than adding them by hand.
 - **Dependencies.** Branchwall keeps them few (the only direct one is `modernc.org/sqlite`). Ask in an issue before adding one. After any change to `go.mod` (or Go's version), run `make licenses` and commit `THIRD_PARTY_LICENSES.txt`; CI checks it.
 

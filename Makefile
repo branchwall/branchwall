@@ -51,7 +51,7 @@ GOFLAGS_SRV := -trimpath -buildvcs=false -tags timetzdata -ldflags "$(LDFLAGS)"
 AGENT_TARGETS  := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 SERVER_TARGETS := linux/amd64 linux/arm64
 
-.PHONY: all build test vet tv-sizesagents server checksums dist licenses check-vars go-version verify-reproducible release docker clean
+.PHONY: all build test vet tv-sizes agents server checksums dist licenses check-vars go-version verify-reproducible changelog release docker clean
 
 all: build
 
@@ -126,7 +126,12 @@ licenses:
 verify-reproducible:
 	@GO="$(GO)" OFFICIAL="$(OFFICIAL)" sh tools/reproducible.sh
 
-# Checks the tree, version, tests and CHANGELOG.md, then tags. Never pushes.
+# Gathers changelog.d/ into a dated CHANGELOG.md entry for VERSION (DRY=1 to preview).
+changelog:
+	@[ -n "$(filter command line,$(origin VERSION))" ] || { echo "usage: make changelog VERSION=vX.Y.Z [DRY=1]" >&2; exit 2; }
+	$(GO) run ./tools/release changelog $(if $(DRY),-dry-run) "$$VERSION"
+
+# Checks the tree, version, tests, CHANGELOG.md and changelog.d/, then tags. Never pushes.
 release:
 	@[ -n "$(filter command line,$(origin VERSION))" ] || { echo "usage: make release VERSION=vX.Y.Z" >&2; exit 2; }
 	$(GO) run ./tools/release tag "$$VERSION"
