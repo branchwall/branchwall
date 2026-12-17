@@ -70,6 +70,8 @@ GitHub's `Link: rel="next"` pages may name the repo by id (`/repositories/{id}/â
 
 What it never calls: file contents (`/contents`, `/readme`), trees, blobs and other git objects (`/git/*`), archives (`/tarball`, `/zipball`), REST compare (`/compare/â€¦`, whose answer carries the diff of every changed file, which the source threw away), the single-commit endpoint (`/commits/{sha}`, which lists changed files with their patches), PR files, issues, Actions logs, users, organisations and memberships, and anything that writes. An embedder's own calls (for example signing users in with GitHub and reading `/user`) are its own: they do not go through this package and are not on this list.
 
+No call on the list returns file contents, file lists or patches. Some answers carry other text the source does not decode or keep: the repo's description (`GET /repos/{o}/{r}`), PR titles and descriptions (`/pulls`), release notes (`/releases`), and a check run's output title and summary (`/check-runs`). The decoder skips them; only the fields in the table are kept.
+
 Commit messages arrive with the commit list endpoints above; that is the only text from inside a repo the source receives. They are read in memory to work out merges ([below](#merge-method-heuristic)): the commit memo keeps a message's first line and a SHA-256 of the whole message, never the rest, and nothing from them is logged or sent to the TV except the branch name a merge commit's first line names.
 
 ## How it works
