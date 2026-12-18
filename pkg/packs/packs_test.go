@@ -562,6 +562,27 @@ func TestCheckLines(t *testing.T) {
 			up["straight.trunk"] = up["straight"]
 			up["fork.develop"] = up["fork"]
 		},
+		"merging tiles and a sweep": func(m map[string]any) {
+			lines := m["scene"].(map[string]any)["lines"].(map[string]any)
+			up := lines["tiles"].(map[string]any)["up"].(map[string]any)
+			up["straight.merging"] = map[string]any{"sheet": "props.png", "at": []int{0, 16}, "cell": []int{8, 8}, "frames": 4, "fps": 10}
+			up["joint.merging"] = up["fork"]
+			lines["merge"] = map[string]any{"sweep": 100}
+		},
+		"merging tiles, no merge options": func(m map[string]any) {
+			up := m["scene"].(map[string]any)["lines"].(map[string]any)["tiles"].(map[string]any)["up"].(map[string]any)
+			up["end.merging"] = up["end"]
+		},
+		"sweep 0": func(m map[string]any) {
+			lines := m["scene"].(map[string]any)["lines"].(map[string]any)
+			lines["tiles"].(map[string]any)["up"].(map[string]any)["straight.merging"] = map[string]any{"sheet": "props.png", "at": []int{0, 0}, "cell": []int{8, 12}}
+			lines["merge"] = map[string]any{"sweep": 0}
+		},
+		"sweep 1000": func(m map[string]any) {
+			lines := m["scene"].(map[string]any)["lines"].(map[string]any)
+			lines["tiles"].(map[string]any)["up"].(map[string]any)["fork.merging"] = map[string]any{"sheet": "props.png", "at": []int{0, 0}, "cell": []int{8, 12}}
+			lines["merge"] = map[string]any{"sweep": 1000}
+		},
 		"right only, without lines": func(m map[string]any) {
 			m["directions"] = []string{"right"}
 			m["scene"] = map[string]any{"pipes": map[string]any{"weather": "snow"}}
@@ -613,6 +634,27 @@ func TestCheckLinesRejects(t *testing.T) {
 		{"lamp fractional", func(m map[string]any) { lines(m)["lamp"] = map[string]any{"across": 2.5} }, "scene.lines.lamp.across: must be a whole number"},
 		{"slant not a bool", func(m map[string]any) { lines(m)["slant"] = "yes" }, "scene.lines.slant: must be true or false"},
 		{"unknown line variant", func(m map[string]any) { up(m)["straight.release"] = up(m)["straight"] }, `straight.release`},
+		{"merge without merging tiles", func(m map[string]any) { lines(m)["merge"] = map[string]any{"sweep": 80} }, `scene.lines.merge: there is nothing to play; add ".merging" tiles`},
+		{"merge not an object", func(m map[string]any) { up(m)["straight.merging"] = up(m)["fork"]; lines(m)["merge"] = 80 }, "scene.lines.merge: must be an object"},
+		{"merge unknown key", func(m map[string]any) {
+			up(m)["straight.merging"] = up(m)["fork"]
+			lines(m)["merge"] = map[string]any{"speed": 3}
+		}, `scene.lines.merge: unknown key "speed"`},
+		{"sweep too slow", func(m map[string]any) {
+			up(m)["straight.merging"] = up(m)["fork"]
+			lines(m)["merge"] = map[string]any{"sweep": 1001}
+		}, "scene.lines.merge.sweep: must be 0 to 1000 ms"},
+		{"sweep negative", func(m map[string]any) {
+			up(m)["straight.merging"] = up(m)["fork"]
+			lines(m)["merge"] = map[string]any{"sweep": -5}
+		}, "scene.lines.merge.sweep: must be 0 to 1000 ms"},
+		{"sweep fractional", func(m map[string]any) {
+			up(m)["straight.merging"] = up(m)["fork"]
+			lines(m)["merge"] = map[string]any{"sweep": 12.5}
+		}, "scene.lines.merge.sweep: must be a whole number"},
+		{"merging tile outside sheet", func(m map[string]any) {
+			up(m)["straight.merging"] = map[string]any{"sheet": "props.png", "at": []int{0, 16}, "cell": []int{8, 8}, "frames": 5}
+		}, "scene.lines.tiles.up.straight.merging: frame 5 runs past the right edge"},
 		{"unknown prop", func(m map[string]any) { lines(m)["props"].(map[string]any)["tree"] = up(m)["fork"] }, `scene.lines.props: unknown prop "tree"`},
 	}
 	for _, c := range cases {

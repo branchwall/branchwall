@@ -61,10 +61,11 @@ var Directions = []string{"right", "up", "down", "left"}
 
 // LineTiles are the tile kinds a pack's lines are drawn with (scene.lines.tiles),
 // and LineVariants the states a kind may have its own tile for ("end.working"),
-// then the lines ("straight.trunk"; "develop" also draws releases).
+// then the lines ("straight.trunk"; "develop" also draws releases). "merging"
+// tiles play once as a branch merges, then its .merged tiles take over.
 var (
 	LineTiles    = []string{"straight", "riser", "fork", "bend", "rejoin", "join", "end", "joint", "fill"}
-	LineVariants = []string{"stale", "working", "merged", "local", "trunk", "develop"}
+	LineVariants = []string{"merging", "stale", "working", "merged", "local", "trunk", "develop"}
 	AfterMerge   = []string{"keep", "fade", "fill"}
 )
 
@@ -73,6 +74,10 @@ const (
 	MinLineStep, MaxLineStep = 6, 32
 	DefaultLineStep          = 12
 )
+
+// MaxMergeSweep limits scene.lines.merge.sweep: milliseconds per commit between
+// one .merging tile starting and the next, from the fork towards the join.
+const MaxMergeSweep = 1000
 
 // MaxLampShift limits scene.lines.lamp.along and .across: how far, in scene
 // pixels, a pack may move a branch's CI lamp from where the engine puts it.
@@ -731,7 +736,7 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	if err != nil {
 		return err
 	}
-	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather", "lamp"}); err != nil {
+	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather", "lamp", "merge"}); err != nil {
 		return err
 	}
 	if dirs == nil {
@@ -788,7 +793,7 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	if len(sets) == 0 {
 		return errf("scene.lines.tiles: add a tile set for at least one direction")
 	}
-	fill := false
+	fill, merging := false, false
 	for _, d := range Directions { // fixed order, so the first error is stable
 		r, ok := sets[d]
 		if !ok {
@@ -808,9 +813,45 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 		if got["fill"] {
 			fill = true
 		}
+		for name := range got {
+			if strings.HasSuffix(name, ".merging") {
+				merging = true
+			}
+		}
 	}
 	if after == "fill" && !fill {
 		return errf(`scene.lines.after_merge: "fill" needs a fill tile`)
+	}
+	if r, ok := o["merge"]; ok {
+		if err := checkMerge(r, merging); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkMerge validates scene.lines.merge: how a pack's .merging tiles play when a
+// branch merges. sweep: ms per commit between one tile starting and the next, from
+// the fork towards the join (0: all at once).
+func checkMerge(raw json.RawMessage, merging bool) error {
+	o, err := decodeObj("scene.lines.merge", raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines.merge", o, "key", []string{"sweep"}); err != nil {
+		return err
+	}
+	if !merging {
+		return errf(`scene.lines.merge: there is nothing to play; add ".merging" tiles (e.g. "straight.merging")`)
+	}
+	if r, ok := o["sweep"]; ok {
+		n, err := decodeInt("scene.lines.merge.sweep", r)
+		if err != nil {
+			return err
+		}
+		if n < 0 || n > MaxMergeSweep {
+			return errf("scene.lines.merge.sweep: must be 0 to %d ms", MaxMergeSweep)
+		}
 	}
 	return nil
 }

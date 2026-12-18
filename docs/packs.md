@@ -341,6 +341,7 @@ promised). With `slant`, put art that must sit on commits in `joint` tiles.
 A tile may have **variants**, named `<kind>.<variant>`: the state of the
 branch first, then the line. The engine takes the first one the pack has,
 else the plain tile. A branch has one state, the first of these that applies:
+`merging` (for a few seconds as it merges, see [The merge](#the-merge-merging-tiles)),
 `merged`, `stale`, `working`, `local`, else none (open). So a local-only
 branch that is being worked on shows its `.working` tiles, and a local-only
 branch without a session its `.stale` ones; either falls back to its
@@ -353,6 +354,7 @@ only), `<kind>.trunk` or `<kind>.develop` (those lines only), `<kind>`.
 | `stale` | the branch has no session |
 | `working` | its session is building (animate this one) |
 | `local` | the branch is only on someone's computer |
+| `merging` | the branch has just merged: played once, then `merged` takes over (falls back to `.merged`) |
 | `merged` | the branch is merged (also by squash or rebase) |
 | `trunk` | the trunk's own tile (`straight.trunk`, `end.trunk`…) |
 | `develop` | develop's own tile, also used for releases from develop |
@@ -364,9 +366,45 @@ only), `<kind>.trunk` or `<kind>.develop` (those lines only), `<kind>`.
 | `step` | pixels along a line per commit, 6–32 (default 12). Make `straight` and `joint` a step long to give every commit one tile |
 | `slant` | `true`: risers climb diagonally, as Branch Line's track does (a row is reached as far along as it is across) |
 | `after_merge` | `keep` (default): a merged branch stays drawn; `fade`: it is drawn faint, except tiles with a `.merged` variant; `fill`: its line goes behind everything and the area between it and its parent fills with the `fill` tile (needs one) |
+| `merge` | `{ "sweep": 100 }`: how `.merging` tiles play, see [The merge](#the-merge-merging-tiles). Needs at least one `.merging` tile |
 | `lamp` | `{ "along": -16, "across": 4 }`: moves a branch's CI lamp from where the engine puts it, in scene pixels, −64 to 64 each (default 0, 0). The engine's spot is 14 px before the tip, 9 px beside the line (above it in a band, towards the trunk in a column), which is often where a pack's `end.working` art sits. `along`: + towards the tip, − back towards the fork (the lamp never goes closer than 10 px to the fork); `across`: + further from the line, − closer to it |
 | `props` | `station`, `ground`, `edge` and the odd-jobs props, as in [Scene](#scene) |
 | `weather` | `"snow"`, as in [Scene](#scene) |
+
+#### The merge: `.merging` tiles
+
+When a branch merges, the TV notices (the state changes from open to merged,
+or a branch shows up already merged in the last five minutes) and, for a few
+seconds, the branch's state is `merging`. A pack with `.merging` tiles can
+play a one-off animation there: dominoes toppling, leaves dropping, a road
+being rolled. Without them nothing changes: `.merged` tiles (or the plain
+ones) are drawn at once, as before.
+
+- **Played once, from the merge.** A `.merging` tile's frames are not looped
+  on the scene clock: frame `n` shows `n / fps` seconds after the merge, and
+  the last frame stays.
+- **The sweep.** `scene.lines.merge.sweep` (0–1000 ms, default 0) delays each
+  tile by that much per commit along the branch, counted from the fork. So
+  `joint.merging` tiles start one after another from the fork towards the
+  join, and each stamp of a repeated tile (`straight.merging`) starts when
+  the commit it begins on is reached. A `straight` tile `n` steps long can
+  sweep along inside itself too: with `fps = 1000 / sweep`, frame `k` is
+  exactly when the stamp's `k`th commit is reached, so draw its `k`th part
+  starting at frame `k` (the Dominoes pack does this, 7 tiles per stamp).
+- **Then merged.** Once the last tile has played (the join's delay plus the
+  longest `.merging` tile), the branch is drawn with its `.merged` tiles
+  again, from the static layer. Make a `.merging` tile's last frame the same
+  as its `.merged` tile and the switch can't be seen. The whole thing is cut
+  to fit in 8 seconds: on a long branch the sweep is quickened.
+- **Settings.** It plays only with the full merge animation (Display →
+  Merge animation "water or train, then confetti", `merge_anim` empty) and
+  not when the screen asks for reduced motion
+  (`prefers-reduced-motion`); otherwise the branch is merged at once. The
+  confetti still follows. The engine's own spark along the branch is left out
+  while a pack's `.merging` tiles play.
+- **Cost.** Only the merging branch's pieces are drawn every frame while it
+  plays; everything else stays in the cached static layer, which is rebuilt
+  once when the merge has played.
 
 **Props in the engine.** The canvas is Branch Line's (960×540, 540×960 in
 portrait). `station` stands at (10, lane top + 76) in a band, mirrored in

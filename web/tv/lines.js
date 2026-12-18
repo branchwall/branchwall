@@ -20,7 +20,8 @@
 // Each piece says which line it belongs to (trunk, develop, branch, release) and the
 // branch's state: open, working (its session is building), stale (no session),
 // local (only on someone's computer), merged, lifted (merged by squash or rebase);
-// a stale or working branch that is also local says so (local: true).
+// a stale or working branch that is also local says so (local: true). A branch merged
+// moments ago (geo.merging) is "merging" while the pack's .merging tiles play once.
 //
 // A scene draws pieces with a kit: Branch Line and Pipeworks have code kits (rail.js,
 // pipes.js); an art pack with "lines" has a tile kit (tileKit below) that stamps PNG
@@ -33,7 +34,9 @@ window.BWLines = (() => {
   // Tile variants (name "end.working"): a variant missing from a pack falls back to the plain tile.
   // State variants come first, then line variants ("straight.trunk": the trunk's own tile;
   // "develop" is also used for releases), then the plain tile.
-  const VARIANTS = ["stale", "working", "merged", "local", "trunk", "develop"];
+  // "merging": a merge that just happened; its tiles play once (see mergeFrame), then the
+  // branch is drawn "merged". Without a .merging tile a piece falls back to .merged.
+  const VARIANTS = ["merging", "stale", "working", "merged", "local", "trunk", "develop"];
   const LINE_VARIANT = { trunk: "trunk", develop: "develop", release: "develop" };
   const AFTER = ["keep", "fade", "fill"];
   const vertical = dir => dir === "up" || dir === "down";
@@ -66,8 +69,11 @@ window.BWLines = (() => {
   //   geo.dev          across px of develop
   //   geo.slant        risers climb diagonally (Branch Line): a row is reached rise px further along
   //   geo.after        "keep" (default), "fade" or "fill": how merged branches are drawn
+  //   geo.merging(b)   for a merged branch: when its merge animation started (Date.now() ms),
+  //                    or null when it is not playing; its pieces are then "merging"
   // A piece: { kind, line, state, a1, a2, c1, c2 (runs) or a, c (points), b (the branch),
-  //   level, depth (higher = further back), side (+1 / -1: which side of the trunk) }.
+  //   level, depth (higher = further back), side (+1 / -1: which side of the trunk);
+  //   merging pieces also mergeAt (ms) and fromA (the fork's along px, where the sweep starts) }.
   function pieces(lane, geo) {
     const out = [], at = geo.at, after = AFTER.includes(geo.after) ? geo.after : "keep";
     const trunkEnd = at(lane.commits), push = p => { out.push(p); return p; };
@@ -102,9 +108,11 @@ window.BWLines = (() => {
       const st = b.merged ? (b.style === "squash" || b.style === "rebase" ? "lifted" : "merged")
         : b.state === "none" ? "stale" : b.who && b.state === "working" ? "working" : b.local ? "local" : "open";
       const local = !b.merged && !!b.local && st !== "local";
+      const mergeAt = b.merged && geo.merging ? geo.merging(b) : null;
       // Merged branches go furthest back in "fill" mode (their line is background), higher rows behind lower ones.
       const depth = (st === "merged" || st === "lifted") && after === "fill" ? 10 + b.level : 1 + b.level;
-      const base = { line: "branch", state: st, local, b, level: b.level, depth, side, fade: (st === "merged" || st === "lifted") && after === "fade" };
+      const base = { line: "branch", state: mergeAt != null ? "merging" : st, local, b, level: b.level, depth, side, fade: (st === "merged" || st === "lifted") && after === "fade" };
+      if (mergeAt != null) Object.assign(base, { mergeAt, fromA: af });
       const P = o => push(Object.assign({}, base, o));
       if (b.merged && after === "fill") P({ kind: "fill", a1: af, a2: ate + 1, c1: Math.min(cp, cr), c2: Math.max(cp, cr) + 1, depth: 20 });
       const onParent = cp ? 0.5 : -0.5; // junctions go over the parent line: develop (depth 1) or the trunk (0)
@@ -158,6 +166,18 @@ window.BWLines = (() => {
     return Object.assign({}, t, { img: cv, sx: 0, sy: 0, w, h, ox: Math.floor(o[0] - mx), oy: Math.floor(o[1] - my) });
   }
   const frameAt = (t, time, seed) => (t.frames < 2 ? 0 : ((Math.floor((time + (seed || 0)) * t.fps) % t.frames) + t.frames) % t.frames);
+  // A .merging tile plays once, from the merge: its frames start sweep ms per commit
+  // (step px along) after the fork, so a chain of tiles goes over one after another
+  // from the fork towards the join, and the last frame stays.
+  const isMergeTile = t => !!(t && t.name && /\.merging$/.test(t.name));
+  function mergeFrame(t, p, a, m) {
+    if (t.frames < 2) return 0;
+    const delay = Math.max(0, a - p.fromA) / (m.step || 12) * (m.sweep || 0);
+    return Math.max(0, Math.min(t.frames - 1, Math.floor((m.now - p.mergeAt - delay) / 1000 * t.fps)));
+  }
+  // The frame of tile t for piece p at along px a: a .merging tile's from the merge (opts.merge:
+  // { now, sweep, step }), any other tile's from the scene time, looping.
+  const frameFor = (t, p, a, time, seed, m) => (p.mergeAt != null && m && isMergeTile(t) ? mergeFrame(t, p, a, m) : frameAt(t, time || 0, seed));
   // Draw frame f of tile t with its origin on screen pixel (x, y).
   function stamp(t, f, x, y) { g.drawImage(t.img, t.sx + f * t.w, t.sy, t.w, t.h, Math.round(x) - t.ox, Math.round(y) - t.oy, t.w, t.h); }
 
@@ -184,6 +204,7 @@ window.BWLines = (() => {
     // The tile for a piece: "<kind>.<state>" if the pack has it, else "<kind>.local" for a
     // local branch that is stale or working, else "<kind>.<line>" (trunk, develop), else "<kind>".
     function pick(kind, state, side, line, local) {
+      if (state === "merging") { const t = tile(kind + ".merging", side); if (t) return t; state = "merged"; }
       if (state && VARIANTS.includes(state)) { const t = tile(kind + "." + state, side); if (t) return t; }
       if (state === "lifted") { const t = tile(kind + ".merged", side); if (t) return t; }
       if (local) { const t = tile(kind + ".local", side); if (t) return t; }
@@ -196,13 +217,14 @@ window.BWLines = (() => {
 
   // Along a run from a1 to a2 at across c (or across from c1 to c2 at along a, for risers),
   // stamp the tile every cell, clipped to the run.
-  function drawRun(F, t, p, time, seed) {
+  // m: opts.merge (frameFor). A merging run's stamps each take their frame from where they start.
+  function drawRun(F, t, p, time, seed, m) {
     if (!t) return;
-    const f = frameAt(t, time || 0, seed);
+    const fa = a => frameFor(t, p, a, time, seed, m);
     const acrossRun = p.kind === "riser";
     if (acrossRun && p.a1 !== p.a2) { // slanted: stamp at every pixel of the diagonal (a tile drawn as a diagonal band joins up seamlessly)
       const n = Math.abs(p.c2 - p.c1), sgA = Math.sign(p.a2 - p.a1), sgC = Math.sign(p.c2 - p.c1);
-      for (let s = 0; s <= n; s++) { const q = F.pt(p.a1 + sgA * s, p.c1 + sgC * s); stamp(t, f, q[0], q[1]); }
+      for (let s = 0; s <= n; s++) { const q = F.pt(p.a1 + sgA * s, p.c1 + sgC * s); stamp(t, fa(p.a1 + sgA * s), q[0], q[1]); }
       return;
     }
     const lo = acrossRun ? Math.min(p.c1, p.c2) : Math.min(p.a1, p.a2), hi = acrossRun ? Math.max(p.c1, p.c2) : Math.max(p.a1, p.a2);
@@ -224,20 +246,22 @@ window.BWLines = (() => {
       const ax = runV[0] ? 0 : 1, o = ax ? t.oy : t.ox;
       const start = sgn > 0 ? q[ax] : q[ax] - len + 1;
       const pos = ax ? [q[0], start + o] : [start + o, q[1]];
-      stamp(t, f, pos[0], pos[1]);
+      stamp(t, fa(acrossRun ? p.a1 : s), pos[0], pos[1]);
     }
     g.restore();
   }
   // Fill a piece's area (after a merge, "fill" mode) with the tile, repeated both ways from
   // the area's trunk-side corner.
-  function drawFill(F, t, p, time) {
+  function drawFill(F, t, p, time, m) {
     if (!t) return;
-    const r = F.rect(p.a1, p.a2, p.c1, p.c2), f = frameAt(t, time || 0, 0);
+    const r = F.rect(p.a1, p.a2, p.c1, p.c2), f = frameFor(t, p, p.a1, time, 0, m);
     g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
     for (let y = r.y; y < r.y + r.h; y += t.h) for (let x = r.x; x < r.x + r.w; x += t.w) g.drawImage(t.img, t.sx + f * t.w, t.sy, t.w, t.h, x, y, t.w, t.h);
     g.restore();
   }
-  // Draw pieces with a tile kit in frame F. opts.fade: alpha for faded merged lines.
+  // Draw pieces with a tile kit in frame F. opts.fade: alpha for faded merged lines;
+  // opts.merge: { now (Date.now() ms), sweep (ms per commit), step (px per commit) } for
+  // the .merging tiles of branches merged moments ago.
   function drawTiles(kit, F, list, time, opts) {
     opts = opts || {};
     for (const p of list) {
@@ -249,12 +273,14 @@ window.BWLines = (() => {
       const side = lean || (p.side || 1);
       const t = p.kind === "riser" && !kit.has("riser") ? null : kit.pick(p.kind, p.state, side, p.line, p.local);
       if (!t && p.kind === "fill") continue;
-      const faded = p.fade || (p.kind !== "fill" && (p.state === "merged" || p.state === "lifted") && opts.fillFaded);
-      if (faded && !kit.has(p.kind + ".merged")) { g.save(); g.globalAlpha *= opts.fade || 0.35; }
-      if (p.kind === "fill") drawFill(F, t, p, time);
-      else if (p.a1 != null) drawRun(F, t, p, time, p.b ? hashSeed(p.b.name) : 0);
-      else if (t) { const q = F.pt(p.a, p.c); stamp(t, frameAt(t, time || 0, p.b ? hashSeed(p.b.name) : 0), q[0], q[1]); }
-      if (faded && !kit.has(p.kind + ".merged")) g.restore();
+      const merged = p.state === "merged" || p.state === "lifted" || p.state === "merging";
+      const faded = (p.fade || (p.kind !== "fill" && merged && opts.fillFaded)) && !kit.has(p.kind + ".merged") && !isMergeTile(t);
+      if (faded) { g.save(); g.globalAlpha *= opts.fade || 0.35; }
+      const seed = p.b ? hashSeed(p.b.name) : 0;
+      if (p.kind === "fill") drawFill(F, t, p, time, opts.merge);
+      else if (p.a1 != null) drawRun(F, t, p, time, seed, opts.merge);
+      else if (t) { const q = F.pt(p.a, p.c); stamp(t, frameFor(t, p, p.a, time, seed, opts.merge), q[0], q[1]); }
+      if (faded) g.restore();
     }
   }
   function hashSeed(s) { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0) % 997 / 97; }
@@ -273,5 +299,13 @@ window.BWLines = (() => {
     return out;
   }
 
-  return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, moving, turn, orient };
+  // How long the kit's longest .merging tile plays once, in ms (0: the pack has none).
+  function mergePlayMs(kit) {
+    if (!kit) return 0;
+    let ms = 0;
+    for (const k of KINDS) { const t = kit.tile(k + ".merging", 1); if (t) ms = Math.max(ms, t.frames / t.fps * 1000); }
+    return ms;
+  }
+
+  return { DIRS, KINDS, VARIANTS, AFTER, vertical, frame, pieces, tileKit, drawTiles, animated, moving, turn, orient, mergePlayMs };
 })();

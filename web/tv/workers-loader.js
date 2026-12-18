@@ -199,8 +199,11 @@ window.BWWorkers = (() => {
           const step = Number.isInteger(L.step) && L.step >= 6 && L.step <= 32 ? L.step : 12;
           // scene.lines.lamp: shift the CI lamp (along: + towards the tip; across: + away from the line).
           const shift = k => { const v = L.lamp && L.lamp[k]; if (v == null) return 0; if (Number.isInteger(v) && Math.abs(v) <= 64) return v; warn(p.id, "scene.lines.lamp." + k + " must be a whole number from -64 to 64"); return 0; };
+          // scene.lines.merge.sweep: ms per commit between the .merging tiles starting, fork to join.
+          let sweep = 0;
+          if (L.merge && L.merge.sweep != null) { if (Number.isInteger(L.merge.sweep) && L.merge.sweep >= 0 && L.merge.sweep <= 1000) sweep = L.merge.sweep; else warn(p.id, "scene.lines.merge.sweep must be a whole number of ms from 0 to 1000"); }
           pk.lines = { tiles, props, step, after: ["keep", "fade", "fill"].includes(L.after_merge) ? L.after_merge : "keep",
-            slant: L.slant === true, directions: dirs.length ? dirs : ["right"], lamp: { along: shift("along"), across: shift("across") } };
+            slant: L.slant === true, directions: dirs.length ? dirs : ["right"], lamp: { along: shift("along"), across: shift("across") }, merge: { sweep } };
           pk.scene = pk.scene || {}; pk.scene.lines = props; pk.weather = Object.assign(pk.weather || {}, lw ? { lines: lw } : {});
         } else warn(p.id, "scene.lines has no usable tiles");
       }

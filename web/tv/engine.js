@@ -111,15 +111,44 @@ function drawStationBuiltin(i, ax, ay) {
 }
 
 // ---------------------------------------------------------------- lines
+// A merge as it happens (scene.merging, from app.js): a pack with .merging tiles plays
+// them once along the branch, from the fork towards the join (scene.lines.merge.sweep ms
+// per commit), then the branch is drawn merged. Only with display.merge_anim "" (the full
+// animation) and without prefers-reduced-motion; otherwise it is merged at once.
+const MERGE_PLAY = BWLines.mergePlayMs(KIT), SWEEP = (PACK.merge && PACK.merge.sweep) || 0;
+const MERGE_MS = 8000; // as app.js: how long scene.merging lists a merge; the sweep is quickened to end by then
+const REDUCED = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+let MERGE_NEXT = Infinity; // Date.now() ms when a merge being played ends: the lines are laid out again then
+// ms per commit for branch b: the pack's sweep, or less, so the last tile has played by MERGE_MS.
+function sweepOf(b) { const n = Math.max(1, b.to - b.from); return Math.min(SWEEP, Math.max(0, MERGE_MS - 500 - MERGE_PLAY) / n); }
+function mergingFor(r) {
+  if (!MERGE_PLAY || !SC.merging || !SC.merging.length || SC.mergeAnim || REDUCED) return null;
+  return b => {
+    const m = SC.merging.find(m => m.repo === r.id && m.name === b.name);
+    if (!m) return null;
+    const end = m.at + (b.to - b.from) * sweepOf(b) + MERGE_PLAY;
+    if (Date.now() >= end) return null;
+    MERGE_NEXT = Math.min(MERGE_NEXT, end);
+    return m.at;
+  };
+}
 function lanePieces(i, r) {
-  const list = BWLines.pieces(r, laneGeo());
+  const list = BWLines.pieces(r, Object.assign(laneGeo(), { merging: mergingFor(r) }));
   if (KIT) { const mv = BWLines.moving(KIT, list); for (const p of list) p.moving = mv.has(p); } // drawn every frame
   return list;
+}
+let PLAYING = new Set(); // branches whose .merging tiles are playing (no spark over them)
+function layoutLines() {
+  MERGE_NEXT = Infinity; PIECES = LANES.map((r, i) => lanePieces(i, r));
+  PLAYING = new Set(); for (const l of PIECES) for (const p of l) if (p.mergeAt != null) PLAYING.add(p.b);
 }
 function drawLines(i, r, t, animatedOnly) {
   if (!KIT) return;
   const F = frameOf(i), list = PIECES[i].filter(p => !!p.moving === !!animatedOnly);
-  BWLines.drawTiles(KIT, F, list, t, {});
+  const merge = animatedOnly && MERGE_NEXT < Infinity ? { now: Date.now(), step: SEG, sweep: 0 } : null;
+  if (!merge) { BWLines.drawTiles(KIT, F, list, t, {}); return; }
+  // Each merging branch at its own sweep (quickened for a long branch).
+  for (const p of list) { merge.sweep = p.b ? sweepOf(p.b) : 0; BWLines.drawTiles(KIT, F, [p], t, { merge }); }
 }
 
 // ---------------------------------------------------------------- names
@@ -421,7 +450,7 @@ function mergeAge(r, b) {
 }
 function drawMergeDyn(i, r, b, t) {
   const P = branchPoints(i, r, b), j = P.F.pt(P.at, P.cp);
-  const age = SC.mergeAnim ? null : mergeAge(r, b);
+  const age = SC.mergeAnim || PLAYING.has(b) ? null : mergeAge(r, b); // the pack's own .merging tiles replace the spark
   if (age != null && age < 3) { // a spark runs from the fork, along the branch and back into its parent
     const pts = [P.fork, P.bend, P.tip, j], L = pathLen(pts), q = pathAt(pts, Math.min(1, age / 2.4) * L);
     R(q.x - 1, q.y - 1, 3, 3, "#fff6c8"); px(q.x, q.y, "#ffffff");
@@ -590,12 +619,13 @@ function setScene(sc) {
   TICKER_W = HAS_YARD && !PORT ? YX - 14 : W - 12;
   FOOT = footFor(sc);
   YT = FOOT; YB = PORT ? Math.min(H, FOOT + YARD_H) : H; YGROUND = YB - 34; TK = PORT && HAS_YARD ? YB : FOOT;
-  PIECES = LANES.map((r, i) => lanePieces(i, r));
+  layoutLines();
   STATIC = buildStatic();
 }
 function render(ctx, t, overlay) {
   g = ctx;
   if (!STATIC) { R(0, 0, W, H, "#0d1222"); drawHeader(t, { title: " " }); drawMessage(W, H, HEADER, overlay.waiting || ["Connecting..."]); drawOfflineChip(W, 31, overlay.offline); return; }
+  if (Date.now() >= MERGE_NEXT) { layoutLines(); STATIC = buildStatic(); } // a merge has played: it is merged now
   g.drawImage(STATIC, 0, 0);
   LANES.forEach((r, i) => {
     drawLines(i, r, t, true);
