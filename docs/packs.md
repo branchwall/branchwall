@@ -406,6 +406,48 @@ ones) are drawn at once, as before.
   plays; everything else stays in the cached static layer, which is rebuilt
   once when the merge has played.
 
+#### Detail levels: sharper art for bigger screens
+
+The engine's canvas is 960×540 scene pixels, whatever the screen: a 1080p
+TV shows each scene pixel as 2×2 device pixels, a 4K TV as 4×4. A pack's
+sheets are drawn at one image pixel per scene pixel, so on those screens the
+art is blown up. `scene.lines.detail` adds sheets with more pixels for the
+same tiles, for the TVs that can show them:
+
+```json
+"lines": {
+  "tiles": { "right": { "straight": { "sheet": "lines.png", "at": [0, 0], "cell": [84, 11], ... } } },
+  "props": { "ground": { "sheet": "scene.png", ... } },
+  "detail": {
+    "2": { "lines.png": "lines-2x.png", "scene.png": "scene-2x.png" }
+  }
+}
+```
+
+- **A level** is `"2"`, `"3"` or `"4"`: image pixels per scene pixel. It maps
+  sheets the lines' tiles and props use to a PNG **exactly** that many times
+  their width and height, drawn in their place. Nothing else changes:
+  `at`, `cell`, `origin`, `frames` and `fps` stay as they are, in scene
+  pixels, so every level draws the same board and only the detail differs.
+  Put each tile where it is in the base sheet, times the level.
+- **Which level a TV uses.** The highest one the screen shows at least 1:1:
+  a level `L` is used when a scene pixel is `L` or more device pixels
+  (preferring a level that divides that number evenly, so pixels stay
+  square and even). With the automatic zoom that is 2× on 1080p and 1440p,
+  and 2× (or 4× if the pack has it) on 4K; 720p uses the base sheets. Only
+  that level's sheets are fetched. `?detail=1` on the TV's address caps it
+  (1: the base sheets), for a slow player or to compare.
+- **Partial levels.** A level may list only some sheets; the others are
+  scaled up from the base sheets as before.
+- **Everything else** (text, workers, markers, the board's own drawing)
+  is unchanged; on a detail level the canvas simply has more pixels.
+- **Limits.** Level sheets are PNGs like any other and count towards the
+  pack's limits (2048×2048 and 4 MiB each, 16 million pixels in all): a 2×
+  sheet has four times the pixels of its base sheet, a 4× sheet sixteen.
+- The validator checks that each listed sheet is used by the lines, that
+  each level sheet exists and has exactly the right size, and that no sheet
+  is listed twice.
+
 **Props in the engine.** The canvas is Branch Line's (960×540, 540×960 in
 portrait). `station` stands at (10, lane top + 76) in a band, mirrored in
 `left`; in a column its anchor is the foot of the trunk, and in `down` it is

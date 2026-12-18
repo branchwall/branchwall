@@ -685,3 +685,91 @@ func TestExamplePacksValid(t *testing.T) {
 		}
 	}
 }
+
+// detailFiles: the lines pack with extra PNGs (name -> size) for detail levels.
+func detailFiles(t *testing.T, mod func(m map[string]any), extra map[string][2]int) map[string][]byte {
+	t.Helper()
+	f := linesFiles(t, mod)
+	for n, sz := range extra {
+		f[n] = pngBytes(t, sz[0], sz[1])
+	}
+	return f
+}
+
+func TestCheckDetailLevels(t *testing.T) {
+	lines := func(m map[string]any) map[string]any { return m["scene"].(map[string]any)["lines"].(map[string]any) }
+	ok := []struct {
+		name  string
+		mod   func(m map[string]any)
+		extra map[string][2]int
+	}{
+		{"2x", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": "props-2x.png"}}
+		}, map[string][2]int{"props-2x.png": {64, 64}}},
+		{"2x, 3x and 4x", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{
+				"2": map[string]any{"props.png": "p2.png"}, "3": map[string]any{"props.png": "p3.png"}, "4": map[string]any{"props.png": "p4.png"},
+			}
+		}, map[string][2]int{"p2.png": {64, 64}, "p3.png": {96, 96}, "p4.png": {128, 128}}},
+		{"a level for some sheets only", func(m map[string]any) {
+			up := lines(m)["tiles"].(map[string]any)["up"].(map[string]any)
+			up["straight"] = map[string]any{"sheet": "other.png", "at": []int{0, 0}, "cell": []int{8, 12}}
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"other.png": "other-2x.png"}}
+		}, map[string][2]int{"other.png": {8, 12}, "other-2x.png": {16, 24}}},
+	}
+	for _, c := range ok {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := Check(detailFiles(t, c.mod, c.extra)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	two := map[string][2]int{"props-2x.png": {64, 64}}
+	bad := []struct {
+		name  string
+		mod   func(m map[string]any)
+		extra map[string][2]int
+		want  string
+	}{
+		{"not an object", func(m map[string]any) { lines(m)["detail"] = 2 }, nil, "scene.lines.detail: must be an object"},
+		{"empty", func(m map[string]any) { lines(m)["detail"] = map[string]any{} }, nil, "scene.lines.detail: add a level"},
+		{"level 1", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"1": map[string]any{"props.png": "props-2x.png"}}
+		}, two, `scene.lines.detail: unknown level "1" (allowed: 2, 3, 4)`},
+		{"level 8", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"8": map[string]any{"props.png": "props-2x.png"}}
+		}, two, `unknown level "8"`},
+		{"level not a map", func(m map[string]any) { lines(m)["detail"] = map[string]any{"2": "props-2x.png"} }, two, "scene.lines.detail.2: must be an object of sheet names"},
+		{"level empty", func(m map[string]any) { lines(m)["detail"] = map[string]any{"2": map[string]any{}} }, two, "scene.lines.detail.2: list at least one sheet"},
+		{"unknown base sheet", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"nope.png": "props-2x.png"}}
+		}, two, `scene.lines.detail.2: "nope.png" is not a PNG in the pack`},
+		{"base sheet not used by the lines", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"spare.png": "props-2x.png"}}
+		}, map[string][2]int{"spare.png": {32, 32}, "props-2x.png": {64, 64}}, "scene.lines.detail.2: spare.png is not used by the lines' tiles or props"},
+		{"missing level sheet", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": "props-2x.png"}}
+		}, nil, `scene.lines.detail.2.props.png: "props-2x.png" is not a PNG in the pack`},
+		{"level sheet not a string", func(m map[string]any) { lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": 2}} }, two, "scene.lines.detail.2.props.png: must be a string"},
+		{"wrong size", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": "props-2x.png"}}
+		},
+			map[string][2]int{"props-2x.png": {64, 63}}, "scene.lines.detail.2.props.png: props-2x.png is 64×63; at level 2 it must be 64×64 (2 times props.png's 32×32)"},
+		{"3x size for 2x", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": "props-2x.png"}}
+		},
+			map[string][2]int{"props-2x.png": {96, 96}}, "at level 2 it must be 64×64"},
+		{"a level sheet that is also a base sheet", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": "props.png"}}
+		}, nil, "props.png is one of the lines' own sheets"},
+		{"one level sheet twice", func(m map[string]any) {
+			lines(m)["detail"] = map[string]any{"2": map[string]any{"props.png": "p.png"}, "3": map[string]any{"props.png": "p.png"}}
+		}, map[string][2]int{"p.png": {64, 64}}, "scene.lines.detail.3.props.png: p.png is already listed for scene.lines.detail.2.props.png"},
+	}
+	for _, c := range bad {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Check(detailFiles(t, c.mod, c.extra))
+			wantErr(t, err, c.want)
+		})
+	}
+}

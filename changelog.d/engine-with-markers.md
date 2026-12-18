@@ -8,3 +8,7 @@
   merges, sweeping from the fork towards the join (`scene.lines.merge.sweep`), then
   the branch is drawn merged. Off with Merge animation "confetti only" or "none",
   and for screens that ask for reduced motion (docs/packs.md, "The merge").
+- Scene packs can add detail levels: sheets at 2, 3 or 4 image pixels per scene pixel
+  (`scene.lines.detail`). A TV draws the highest level its screen shows at least 1:1
+  (2× on 1080p and up) and fetches only that level's sheets; `?detail=1` caps it.
+  Packs without them are drawn as before (docs/packs.md, "Detail levels").

@@ -8,6 +8,8 @@
 //   BWScene.key()             changes when the active pack or its content changes (rebuild STATIC)
 //   BWScene.weather(style)    the active pack's weather for the style: "" or "snow" (snow.js draws it)
 //   BWScene.lines()           the active pack's own lines (scene.lines), or null: then engine.js draws the lanes
+//   BWScene.detailLevels()    the active lines pack's detail levels beyond 1 (scene.lines.detail), e.g. [2]
+//   BWScene.detail()          the level its sheets were loaded at (1 = the base sheets)
 //   BWScene.direction(asked)  the direction to draw in: asked if the pack declares it, else its first
 //   BWScene.prop(style, name) a drawable, or null to draw the built-in prop:
 //     { w, h, frames, animated,
@@ -25,7 +27,7 @@ window.BWScene = (() => {
     const pk = want && window.BWWorkers && BWWorkers.pack(want);
     return pk && pk.scene ? pk : null;
   }
-  function key() { const pk = activePack(); return pk ? pk.id + "|" + pk.hash : want ? want + "|-" : ""; }
+  function key() { const pk = activePack(); return pk ? pk.id + "|" + pk.hash + "|" + (pk.level || 1) : want ? want + "|-" : ""; }
 
   function drawable(a) {
     return {
@@ -36,8 +38,9 @@ window.BWScene = (() => {
         g.save();
         g.beginPath(); g.rect(x, y, w, h); g.clip();
         g.imageSmoothingEnabled = false;
+        const k = a.k || 1; // a detail level's sheet: k image pixels per scene pixel
         for (let ty = y + h - a.h; ty > y - a.h; ty -= a.h)
-          for (let tx = x; tx < x + w; tx += a.w) g.drawImage(a.img, a.sx, a.sy, a.w, a.h, tx, ty, a.w, a.h);
+          for (let tx = x; tx < x + w; tx += a.w) g.drawImage(a.img, a.sx * k, a.sy * k, a.w * k, a.h * k, tx, ty, a.w, a.h);
         g.restore();
       },
     };
@@ -69,8 +72,12 @@ window.BWScene = (() => {
     return L.directions.includes(asked) ? asked : L.directions[0];
   }
 
+  // The active lines pack's detail levels beyond 1 ([] for none), and the one it was loaded at.
+  function detailLevels() { const pk = activePack(); return (pk && pk.lines && pk.levels) || []; }
+  function detail() { const pk = activePack(); return (pk && pk.lines && pk.level) || 1; }
+
   // The active lines pack's name, for the header ("TREES"), or "".
   function packName() { const pk = activePack(); return pk && pk.lines ? String(pk.name).toUpperCase().slice(0, 24) : ""; }
 
-  return { use, key, prop, weather, lines, direction, packName, active: () => (activePack() ? want : "") };
+  return { use, key, prop, weather, lines, direction, packName, detailLevels, detail, active: () => (activePack() ? want : "") };
 })();

@@ -75,6 +75,10 @@ const (
 	DefaultLineStep          = 12
 )
 
+// DetailLevels are the levels a lines pack may add sheets for (scene.lines.detail):
+// image pixels per scene pixel. Level 1 is the pack's own sheets.
+var DetailLevels = []int{2, 3, 4}
+
 // MaxMergeSweep limits scene.lines.merge.sweep: milliseconds per commit between
 // one .merging tile starting and the next, from the fork towards the join.
 const MaxMergeSweep = 1000
@@ -736,7 +740,7 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	if err != nil {
 		return err
 	}
-	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather", "lamp", "merge"}); err != nil {
+	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather", "lamp", "merge", "detail"}); err != nil {
 		return err
 	}
 	if dirs == nil {
@@ -825,6 +829,110 @@ func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) erro
 	if r, ok := o["merge"]; ok {
 		if err := checkMerge(r, merging); err != nil {
 			return err
+		}
+	}
+	if r, ok := o["detail"]; ok {
+		used := map[string]bool{}
+		sheetsIn(o["tiles"], used)
+		sheetsIn(o["props"], used)
+		if err := checkDetail(r, sheets, used); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sheetsIn adds every "sheet" named in raw (animations, nested at any depth) to out.
+func sheetsIn(raw json.RawMessage, out map[string]bool) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			if s, ok := t["sheet"].(string); ok {
+				out[s] = true
+			}
+			for _, x := range t {
+				walk(x)
+			}
+		case []any:
+			for _, x := range t {
+				walk(x)
+			}
+		}
+	}
+	walk(v)
+}
+
+// checkDetail validates scene.lines.detail: sheets drawn at more image pixels per
+// scene pixel, for screens that show the scene larger (docs/packs.md, "Detail
+// levels"). Each level ("2", "3", "4") maps sheets the lines use to a PNG exactly
+// that many times their size, drawn in their place, so every tile, frame and origin
+// stays as pack.json gives it. A level may leave sheets out (they are scaled up).
+func checkDetail(raw json.RawMessage, sheets map[string]size, used map[string]bool) error {
+	o, err := decodeObj("scene.lines.detail", raw)
+	if err != nil {
+		return err
+	}
+	keys := make([]string, len(DetailLevels))
+	for i, l := range DetailLevels {
+		keys[i] = fmt.Sprint(l)
+	}
+	if err := onlyKeys("scene.lines.detail", o, "level", keys); err != nil {
+		return err
+	}
+	if len(o) == 0 {
+		return errf(`scene.lines.detail: add a level, e.g. "2": { "lines.png": "lines-2x.png" }`)
+	}
+	hi := map[string]string{} // level sheet -> where it is listed
+	for _, l := range DetailLevels {
+		r, ok := o[fmt.Sprint(l)]
+		if !ok {
+			continue
+		}
+		path := fmt.Sprintf("scene.lines.detail.%d", l)
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(r, &m); err != nil || m == nil {
+			return errf(`%s: must be an object of sheet names, e.g. { "lines.png": "lines-%dx.png" }`, path, l)
+		}
+		if len(m) == 0 {
+			return errf("%s: list at least one sheet", path)
+		}
+		names := make([]string, 0, len(m))
+		for k := range m {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		for _, base := range names {
+			p := path + "." + base
+			to, err := decodeString(p, m[base])
+			if err != nil {
+				return err
+			}
+			bs, ok := sheets[base]
+			if !ok {
+				return errf("%s: %q is not a PNG in the pack", path, base)
+			}
+			if !used[base] {
+				return errf("%s: %s is not used by the lines' tiles or props", path, base)
+			}
+			ts, ok := sheets[to]
+			if !ok {
+				return errf("%s: %q is not a PNG in the pack", p, to)
+			}
+			if used[to] {
+				return errf("%s: %s is one of the lines' own sheets; a level needs a sheet of its own", p, to)
+			}
+			if prev, ok := hi[to]; ok {
+				return errf("%s: %s is already listed for %s", p, to, prev)
+			}
+			hi[to] = p
+			if ts.w != bs.w*l || ts.h != bs.h*l {
+				return errf("%s: %s is %d×%d; at level %d it must be %d×%d (%d times %s's %d×%d)", p, to, ts.w, ts.h, l, bs.w*l, bs.h*l, l, base, bs.w, bs.h)
+			}
 		}
 	}
 	return nil

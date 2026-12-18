@@ -19,6 +19,10 @@ const PORT = !!(o && o.portrait), WL = 960, HL = 540;
 const W0 = PORT ? HL : WL, H0 = PORT ? WL : HL, W = cw || W0, H = ch || H0;
 const PACK = (window.BWScene && BWScene.lines()) || { tiles: {}, props: {}, step: 12, after: "keep", directions: ["right"] };
 const KIT = BWLines.tileKit(PACK.tiles, DIR);
+// The pack's detail level (docs/packs.md, "Detail levels"): its sheets have D image pixels
+// per scene pixel, so the canvas (app.js) and the static layer are D times the scene's size,
+// drawn with a D-times transform. Everything is laid out in scene pixels as usual.
+const D = PACK.detail > 1 ? PACK.detail : 1;
 let SC = { lanes: [], events: [], oddjobs: [], stats: { people: [], st: {} } };
 let LANES = [], HAS_YARD = false, TICKER_W = W - 12, FOOT = 0, STATIC = null, PIECES = [];
 
@@ -583,15 +587,17 @@ function snowRegions() {
   return out;
 }
 function snowMasks() {
-  const mk = () => { const c = document.createElement("canvas"); c.width = STATIC.width; c.height = STATIC.height; return c; };
+  // In scene pixels, whatever the detail level: snow falls on scene pixels.
+  const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
   const bg = mk(), solid = mk();
-  withCtx(bg.getContext("2d"), () => { R(0, 0, W, H, "#0d1222"); LANES.forEach((r, i) => drawLaneBackground(i)); R(0, FOOT, W, H - FOOT, "#0a0e1a"); if (HAS_YARD) drawYardSky(); });
-  withCtx(solid.getContext("2d"), () => { g.drawImage(STATIC, 0, 0); });
+  withCtx(bg.getContext("2d"), () => { g.imageSmoothingEnabled = false; R(0, 0, W, H, "#0d1222"); LANES.forEach((r, i) => drawLaneBackground(i)); R(0, FOOT, W, H - FOOT, "#0a0e1a"); if (HAS_YARD) drawYardSky(); });
+  withCtx(solid.getContext("2d"), () => { g.imageSmoothingEnabled = false; g.drawImage(STATIC, 0, 0, W, H); });
   return { bg, solid };
 }
 function buildStatic() {
-  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const c = document.createElement("canvas"); c.width = W * D; c.height = H * D;
   withCtx(c.getContext("2d"), () => {
+    g.setTransform(D, 0, 0, D, 0, 0); g.imageSmoothingEnabled = false;
     R(0, 0, W, H, "#0d1222");
     if (!LANES.length) drawEmpty();
     LANES.forEach((r, i) => drawLaneBackground(i));
@@ -626,7 +632,7 @@ function render(ctx, t, overlay) {
   g = ctx;
   if (!STATIC) { R(0, 0, W, H, "#0d1222"); drawHeader(t, { title: " " }); drawMessage(W, H, HEADER, overlay.waiting || ["Connecting..."]); drawOfflineChip(W, 31, overlay.offline); return; }
   if (Date.now() >= MERGE_NEXT) { layoutLines(); STATIC = buildStatic(); } // a merge has played: it is merged now
-  g.drawImage(STATIC, 0, 0);
+  g.drawImage(STATIC, 0, 0, W, H);
   LANES.forEach((r, i) => {
     drawLines(i, r, t, true);
     const sp = SP("station");
@@ -660,7 +666,7 @@ function layoutFor(w, h) {
     side: { label: 16 / SEG, tag: 26 / SEG, tag2: 26 / SEG },
   };
 }
-return { W, H, W0, H0, portrait: PORT, direction: DIR, vertical: VERT, scale: 2, layoutFor, header: HEADER, footFor, foot0: FOOT0, setScene, render };
+return { W, H, W0, H0, portrait: PORT, direction: DIR, vertical: VERT, scale: 2, detail: D, layoutFor, header: HEADER, footFor, foot0: FOOT0, setScene, render };
 };
 // One renderer per direction, so app.js can switch between them as styles.
 for (const d of ["right", "up", "down", "left"]) RENDERERS["lines-" + d] = (w, h, o) => RENDERERS.lines(w, h, Object.assign({}, o, { direction: d }));

@@ -150,7 +150,8 @@ window.BWLines = (() => {
   function orient(t, M) {
     if (M[0][0] === 1 && M[1][1] === 1 && !M[0][1] && !M[1][0]) return t;
     const swap = M[0][0] === 0, w = swap ? t.h : t.w, h = swap ? t.w : t.h;
-    const cv = document.createElement("canvas"); cv.width = w * t.frames; cv.height = h;
+    const k = t.k || 1; // a detail level's sheet: k image pixels per scene pixel, kept in the copy
+    const cv = document.createElement("canvas"); cv.width = w * t.frames * k; cv.height = h * k;
     const cx = cv.getContext("2d"); cx.imageSmoothingEnabled = false;
     // Pixel (x, y) of the source cell goes to M * (x + 0.5, y + 0.5) shifted into the new cell.
     const map = (x, y) => [M[0][0] * x + M[0][1] * y, M[1][0] * x + M[1][1] * y];
@@ -158,8 +159,8 @@ window.BWLines = (() => {
     const mx = Math.min(...corners.map(p => p[0])), my = Math.min(...corners.map(p => p[1]));
     for (let f = 0; f < t.frames; f++) {
       cx.save();
-      cx.setTransform(M[0][0], M[1][0], M[0][1], M[1][1], f * w - mx, -my);
-      cx.drawImage(t.img, t.sx + f * t.w, t.sy, t.w, t.h, 0, 0, t.w, t.h);
+      cx.setTransform(M[0][0] * k, M[1][0] * k, M[0][1] * k, M[1][1] * k, (f * w - mx) * k, -my * k);
+      cx.drawImage(t.img, (t.sx + f * t.w) * k, t.sy * k, t.w * k, t.h * k, 0, 0, t.w, t.h);
       cx.restore();
     }
     const o = map(t.ox + 0.5, t.oy + 0.5);
@@ -179,7 +180,8 @@ window.BWLines = (() => {
   // { now, sweep, step }), any other tile's from the scene time, looping.
   const frameFor = (t, p, a, time, seed, m) => (p.mergeAt != null && m && isMergeTile(t) ? mergeFrame(t, p, a, m) : frameAt(t, time || 0, seed));
   // Draw frame f of tile t with its origin on screen pixel (x, y).
-  function stamp(t, f, x, y) { g.drawImage(t.img, t.sx + f * t.w, t.sy, t.w, t.h, Math.round(x) - t.ox, Math.round(y) - t.oy, t.w, t.h); }
+  // A tile from a detail level's sheet (t.k image pixels per scene pixel) is taken k times larger.
+  function stamp(t, f, x, y) { const k = t.k || 1; g.drawImage(t.img, (t.sx + f * t.w) * k, t.sy * k, t.w * k, t.h * k, Math.round(x) - t.ox, Math.round(y) - t.oy, t.w, t.h); }
 
   // tileKit(sets, dir): sets = { <direction>: { <tile name>: tile } }. Returns null without tiles.
   function tileKit(sets, dir) {
@@ -256,7 +258,8 @@ window.BWLines = (() => {
     if (!t) return;
     const r = F.rect(p.a1, p.a2, p.c1, p.c2), f = frameFor(t, p, p.a1, time, 0, m);
     g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip();
-    for (let y = r.y; y < r.y + r.h; y += t.h) for (let x = r.x; x < r.x + r.w; x += t.w) g.drawImage(t.img, t.sx + f * t.w, t.sy, t.w, t.h, x, y, t.w, t.h);
+    const k = t.k || 1;
+    for (let y = r.y; y < r.y + r.h; y += t.h) for (let x = r.x; x < r.x + r.w; x += t.w) g.drawImage(t.img, (t.sx + f * t.w) * k, t.sy * k, t.w * k, t.h * k, x, y, t.w, t.h);
     g.restore();
   }
   // Draw pieces with a tile kit in frame F. opts.fade: alpha for faded merged lines;
