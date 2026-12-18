@@ -3,6 +3,7 @@
 | Doc | What it covers |
 |---|---|
 | [privacy.md](privacy.md) | what is collected, kept and shown, and the privacy controls |
+| [security.md](security.md) | the security model: what the agent sends, signed releases, tokens, server hardening |
 | [architecture.md](architecture.md) | how the agent, the server and the TV page fit together |
 | [protocol.md](protocol.md) | wire formats, routes, server flags and environment variables, the admin API |
 | [embedding.md](embedding.md) | running the server inside another Go program, and running many in one process |
@@ -26,6 +27,6 @@ Elsewhere in the repo:
 | [tools/export-pack/README.md](../tools/export-pack/README.md) | exporting the built-in art as a template pack |
 | [CHANGELOG.md](../CHANGELOG.md) | what changed in each release |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | building, testing and pull requests |
-| [SECURITY.md](../SECURITY.md) | reporting a vulnerability, supported versions |
+| [SECURITY.md](../SECURITY.md) | reporting a vulnerability, supported versions, scope, safe harbour |
 | [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | the Contributor Covenant 2.1 |
 | [LICENSE](../LICENSE), [NOTICE](../NOTICE) | the Apache License 2.0 and the copyright notice |

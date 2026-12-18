@@ -132,6 +132,7 @@ Every release publishes a `checksums.txt` signed with the Branchwall release key
 | | |
 |---|---|
 | [docs/privacy.md](docs/privacy.md) | what is collected, kept and shown, and the privacy controls |
+| [docs/security.md](docs/security.md) | the security model: what the agent sends, signed releases, how tokens are stored, server hardening |
 | [docs/architecture.md](docs/architecture.md) | how the parts fit together |
 | [deploy/README.md](deploy/README.md) | where to run the server, Docker, systemd, reverse proxies, adding machines, backups |
 | [deploy/tv/README.md](deploy/tv/README.md) | driving the TV |
@@ -152,7 +153,7 @@ Every release publishes a `checksums.txt` signed with the Branchwall release key
 
 How to build, test and send a change: [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in a public issue. How Branchwall protects your data, and what each part can and cannot see, is in [docs/security.md](docs/security.md).
 
 ## Licence
 
