@@ -488,7 +488,8 @@
     if (FIXED_T != null && !dirty && clock === lastClock && statusKey === lastStatus) return;
     lastClock = clock; lastStatus = statusKey; dirty = false;
     const d = det();
-    for (const c of composite() ? [offCtx, ctx] : [ctx]) { c.setTransform(d, 0, 0, d, 0, 0); c.imageSmoothingEnabled = false; }
+    if (d > 1) for (const c of composite() ? [offCtx, ctx] : [ctx]) { c.setTransform(d, 0, 0, d, 0, 0); c.imageSmoothingEnabled = false; }
+    else if (ctx.getTransform().a !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; } // was on a detail level: as before
     if (composite()) { renderer.render(offCtx, t, overlay); blit(); }
     else renderer.render(ctx, t, overlay);
     if (sm) BWStatus.draw(ctx, cv.width / d, cv.height / d, renderer.header, t, sm);
