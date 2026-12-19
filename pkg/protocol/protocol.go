@@ -117,8 +117,8 @@ type Event struct {
 	Session string    `json:"session"`          // hex sha256(session_id + machine salt), 64 chars
 	Kind    Kind      `json:"kind"`             //
 	Repo    string    `json:"repo,omitempty"`   // "github.com/<owner>/<name>", lowercase, only if on the server's list
-	Folder  string    `json:"folder,omitempty"` // last path element of cwd, only when Repo is empty
-	Branch  string    `json:"branch,omitempty"` // current git branch, empty if detached or not a repo
+	Folder  string    `json:"folder,omitempty"` // last path element of cwd, only when Repo is empty and the machine opted in (share_folders); empty = a session "elsewhere"
+	Branch  string    `json:"branch,omitempty"` // current git branch, with Repo (or with Folder when opted in); empty if detached or not a repo
 	Agent   Agent     `json:"agent,omitempty"`  // empty means claude-code
 	OS      OS        `json:"os"`
 	Remote  bool      `json:"remote"` // SSH_CONNECTION was set

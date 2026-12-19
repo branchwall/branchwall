@@ -59,8 +59,8 @@ How the parts of Branchwall fit together. The exact wire formats, routes and fla
 | `session` | `7f3a…` | hash of the tool's session id and a per-machine salt |
 | `agent` | `claude-code` / `codex` / `copilot` | the tool whose hook fired |
 | `repo` | `github.com/<org>/storefront` | normalised `origin` remote of the hook's working folder. Sent **only** if it matches the server's repo list, which the agent fetches on `join` and refreshes now and then. |
-| `folder` | `notes` | last part of the working folder's path. Sent only when `repo` is not, for the odd-jobs corner. |
-| `branch` | `feat/product-list` | current git branch |
+| `folder` | `notes` | last part of the working folder's path. Off by default: sent only when `repo` is not and the person opted in (`branchwall-agent folders share`). Without it, work outside the listed repos is a session with no repo, folder or branch, shown as "elsewhere" in the odd-jobs corner. |
+| `branch` | `feat/product-list` | current git branch: only with `repo`, or with `folder` |
 | `kind` | `tool` | the hook event, normalised (table below). The server works out the state. |
 | `os` | `linux` / `windows` / `macos` | the agent's platform |
 | `remote` | `true` | the `SSH_CONNECTION` or `SSH_TTY` environment variable is set |

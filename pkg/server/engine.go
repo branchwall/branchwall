@@ -136,9 +136,13 @@ func (e *Engine) ApplyFrom(person, token string, evs []protocol.Event, now time.
 			break // this person's lines for now are used up; the TV still shows the waiting worker
 		}
 		name, where := e.label(person, a.repo, a.folder)
+		text := name + "'s session needs approval in " + where
+		if where == "" {
+			// Work outside the board's repos, sent without a folder.
+			text = name + "'s session needs approval elsewhere"
+		}
 		ticker = append(ticker, protocol.TickerEvent{
-			At: a.at, Kind: "warn", Repo: a.repo, Person: person,
-			Text: name + "'s session needs approval in " + where,
+			At: a.at, Kind: "warn", Repo: a.repo, Person: person, Text: text,
 		})
 	}
 	return changed, ticker

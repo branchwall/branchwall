@@ -122,6 +122,24 @@ func TestEngineOutOfOrder(t *testing.T) {
 	}
 }
 
+// A session sent with no repo and no folder (work outside the board's
+// repos) is still a session, and its ticker line names no place.
+func TestEngineElsewhere(t *testing.T) {
+	e := NewEngine(func(p, r, f string) (string, string) { return "Alex", f })
+	x := protocol.Event{Session: strings.Repeat("c", 64), Kind: protocol.KindPermission, OS: protocol.OSLinux, At: t0}
+	if err := x.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	_, tk := e.Apply("alex", []protocol.Event{x}, t0)
+	if len(tk) != 1 || tk[0].Text != "Alex's session needs approval elsewhere" || tk[0].Repo != "" {
+		t.Fatalf("ticker %+v", tk)
+	}
+	live := e.Live()
+	if len(live) != 1 || live[0].Repo != "" || live[0].Folder != "" || live[0].Branch != "" || live[0].State != protocol.StateWaiting {
+		t.Fatalf("live %+v", live)
+	}
+}
+
 func TestEngineApprovalTickerDedup(t *testing.T) {
 	e := NewEngine(func(p, r, f string) (string, string) { return "Alex", "Frontend" })
 	at := t0

@@ -53,8 +53,10 @@ func TestSampleStates(t *testing.T) {
 			}
 		}
 		for _, ss := range s.OddJobs {
-			if ss.Folder == "" || ss.Repo != "" {
-				t.Errorf("%s: odd job %s needs a folder and no repo", f, ss.ID)
+			// No folder is fine: a session elsewhere, the agent's default
+			// for work outside the listed repos.
+			if ss.Repo != "" {
+				t.Errorf("%s: odd job %s has a repo", f, ss.ID)
 			}
 		}
 	}

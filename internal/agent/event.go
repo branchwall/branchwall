@@ -148,20 +148,25 @@ func BuildToolEvent(t *Tool, hookName string, in *HookInput, cfg *Config, env En
 		At:      env.Now().UTC(),
 	}
 	if in.Cwd != "" {
-		var repo string
-		if gi, isRepo := env.ReadGit(in.Cwd); isRepo {
+		// Only work in a repo on the server's list is described: its repo,
+		// branch and unpushed count. Anything else is a session "elsewhere"
+		// with no repo, folder or branch, unless this machine opted in to
+		// sharing folder names (ShareFolders).
+		gi, isRepo := env.ReadGit(in.Cwd)
+		onList := false
+		if isRepo {
 			if id := NormalizeRemote(gi.Origin); id != "" && contains(cfg.Repos, id) {
-				repo = id
+				e.Repo, onList = id, true
 			}
-			if protocol.ValidBranch(gi.Branch) {
+		}
+		if onList || cfg.ShareFolders {
+			if isRepo && protocol.ValidBranch(gi.Branch) {
 				e.Branch = gi.Branch
 				e.Unpushed = min(max(gi.Unpushed, 0), protocol.MaxUnpushed)
 			}
-		}
-		if repo != "" {
-			e.Repo = repo
-		} else {
-			e.Folder = folderName(in.Cwd, env)
+			if !onList {
+				e.Folder = folderName(in.Cwd, env)
+			}
 		}
 	}
 	if e.Validate() != nil {
