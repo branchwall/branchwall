@@ -1,0 +1,39 @@
+{
+  "data": {
+    "repository": {
+      "ref": {
+        "compare": {
+          "aheadBy": 2,
+          "behindBy": 1,
+          "baseTarget": {
+            "oid": "c000007000000000000000000000000000000000",
+            "committedDate": "2026-12-09T10:00:00Z"
+          },
+          "headTarget": {
+            "oid": "a140002000000000000000000000000000000000",
+            "committedDate": "2026-12-09T16:00:00Z"
+          },
+          "commits": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "oid": "a140001000000000000000000000000000000000",
+                "parents": {
+                  "nodes": [
+                    {
+                      "oid": "c000006000000000000000000000000000000000",
+                      "committedDate": "2026-12-08T15:00:00Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

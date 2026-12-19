@@ -1,0 +1,2 @@
+### Added
+- A security policy and a security model: [SECURITY.md](https://github.com/branchwall/branchwall/blob/main/SECURITY.md) explains how to report a vulnerability (privately, through GitHub or by email), which versions get fixes, what is in scope and the safe harbour for good-faith research; [docs/security.md](https://github.com/branchwall/branchwall/blob/main/docs/security.md) describes what the agent sends, how releases are signed and checked, how tokens are stored and how the server protects itself.

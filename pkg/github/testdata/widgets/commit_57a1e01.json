@@ -1,59 +1,61 @@
-{
-  "sha": "57a1e01000000000000000000000000000000000",
-  "node_id": "C_kwDO57a1e01",
-  "commit": {
+[
+  {
+    "sha": "57a1e01000000000000000000000000000000000",
+    "node_id": "C_kwDO57a1e01",
+    "commit": {
+      "author": {
+        "name": "Bob Ruiz",
+        "email": "bob@example.com",
+        "date": "2026-10-01T10:00:00Z"
+      },
+      "committer": {
+        "name": "Bob Ruiz",
+        "email": "bob@example.com",
+        "date": "2026-10-01T10:00:00Z"
+      },
+      "message": "Old experiment",
+      "tree": {
+        "sha": "77a1e01000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/git/trees/77a1e01000000000000000000000000000000000"
+      },
+      "url": "https://api.github.com/repos/acme/widgets/git/commits/57a1e01000000000000000000000000000000000",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null
+      }
+    },
+    "url": "https://api.github.com/repos/acme/widgets/commits/57a1e01000000000000000000000000000000000",
+    "html_url": "https://github.com/acme/widgets/commit/57a1e01000000000000000000000000000000000",
+    "comments_url": "https://api.github.com/repos/acme/widgets/commits/57a1e01000000000000000000000000000000000/comments",
     "author": {
-      "name": "Bob Ruiz",
-      "email": "bob@example.com",
-      "date": "2026-10-01T10:00:00Z"
+      "login": "bob",
+      "id": 1002,
+      "node_id": "MDQ6VXNlcj1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "url": "https://api.github.com/users/bob",
+      "html_url": "https://github.com/bob",
+      "type": "User",
+      "site_admin": false
     },
     "committer": {
-      "name": "Bob Ruiz",
-      "email": "bob@example.com",
-      "date": "2026-10-01T10:00:00Z"
+      "login": "bob",
+      "id": 1002,
+      "node_id": "MDQ6VXNlcj1002",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
+      "url": "https://api.github.com/users/bob",
+      "html_url": "https://github.com/bob",
+      "type": "User",
+      "site_admin": false
     },
-    "message": "Old experiment",
-    "tree": {
-      "sha": "77a1e01000000000000000000000000000000000",
-      "url": "https://api.github.com/repos/acme/widgets/git/trees/77a1e01000000000000000000000000000000000"
-    },
-    "url": "https://api.github.com/repos/acme/widgets/git/commits/57a1e01000000000000000000000000000000000",
-    "comment_count": 0,
-    "verification": {
-      "verified": false,
-      "reason": "unsigned",
-      "signature": null,
-      "payload": null
-    }
-  },
-  "url": "https://api.github.com/repos/acme/widgets/commits/57a1e01000000000000000000000000000000000",
-  "html_url": "https://github.com/acme/widgets/commit/57a1e01000000000000000000000000000000000",
-  "comments_url": "https://api.github.com/repos/acme/widgets/commits/57a1e01000000000000000000000000000000000/comments",
-  "author": {
-    "login": "bob",
-    "id": 1002,
-    "node_id": "MDQ6VXNlcj1002",
-    "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
-    "url": "https://api.github.com/users/bob",
-    "html_url": "https://github.com/bob",
-    "type": "User",
-    "site_admin": false
-  },
-  "committer": {
-    "login": "bob",
-    "id": 1002,
-    "node_id": "MDQ6VXNlcj1002",
-    "avatar_url": "https://avatars.githubusercontent.com/u/1002?v=4",
-    "url": "https://api.github.com/users/bob",
-    "html_url": "https://github.com/bob",
-    "type": "User",
-    "site_admin": false
-  },
-  "parents": [
-    {
-      "sha": "c000001000000000000000000000000000000000",
-      "url": "https://api.github.com/repos/acme/widgets/commits/c000001000000000000000000000000000000000",
-      "html_url": "https://github.com/acme/widgets/commit/c000001000000000000000000000000000000000"
-    }
-  ]
-}
+    "parents": [
+      {
+        "sha": "c000001000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/widgets/commits/c000001000000000000000000000000000000000",
+        "html_url": "https://github.com/acme/widgets/commit/c000001000000000000000000000000000000000"
+      }
+    ]
+  }
+]

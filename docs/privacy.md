@@ -26,19 +26,19 @@ One event per hook firing (`protocol.Event`). The server rejects any other field
 
 For work anywhere other than a listed repo (a repo not on the list, or a folder that is not a repo), the event carries none of `repo`, `folder`, `branch` and `unpushed` by default: the server learns only that the person has a session running somewhere else, and the TV shows it in the odd-jobs corner as *elsewhere*. A person who wants the corner to say more can opt in on their own machine with `branchwall-agent folders share`, which adds the folder's last path part and its branch; `branchwall-agent folders private` turns it off again. Agents up to v0.1.3 always send the folder name and branch.
 
-Each request also carries the agent's version and platform (`X-Branchwall-Agent: v0.4.1 linux/amd64`), whether it is an official or a self-built binary and its commit (`X-Branchwall-Agent-Build: official 3f9c2a1b7d0e`), and its token. The person is never in the event: the server knows it from the token. About once a day the agent also asks the server which agent release to run, sending the same version, build, OS and architecture. `branchwall-agent log` prints the last 20 requests exactly as sent, `hidden` included.
+Each request also carries the agent's version and platform (`X-Branchwall-Agent: v0.4.1 linux/amd64`), whether it is an official or a self-built binary and its commit (`X-Branchwall-Agent-Build: official 3f9c2a1b7d0e`), and its token. The person is never in the event: the server knows it from the token. `branchwall-agent log` prints the last 20 event batches exactly as sent, `hidden` included. The agent's other requests carry no event data: on `join` it checks its token (`GET /api/v1/whoami`), about once an hour it fetches the repo list (`GET /api/v1/repos`), and the daily update check sends its version, build source (`official` or `self-built`), OS and architecture as query parameters.
 
 ### From GitHub
 
-Only when a GitHub App or token is configured, and only for listed repos that are not hidden: branch names, the trunk's recent commit hashes and times, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are read in memory, only to work out which branch a merge brought in and how a PR was merged, and are never stored, logged or shown; the server's commit cache keeps only a message's first line and a hash of the rest. No code or diffs.
+Only when a GitHub App or token is configured, and only for listed repos that are not hidden: branch names, the trunk's recent commit hashes and times, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors come with the commit lists the server reads. They are used only to work out which branch a merge brought in and how a PR was merged. The server's commit cache, in memory only and bounded in size, keeps for each commit its first line, a SHA-256 of the whole message (never the rest of it), and the author's and committer's names, emails and dates. None of it is written to the data store or logged. The TV is sent none of it except the branch name a merge commit's first line names (`Merge pull request #12 from acme/feat-x` shows as a merge of `feat-x`). No code, file names or diffs.
 
 ### Kept by the server
 
-People (id, name, helmet colour, chosen worker design), their tokens (stored only as SHA-256 hashes, with a label, a worker name, last use and the last reported agent version and build), each person's agent last-seen time, the repo list, the display and privacy settings, installed art packs, and the ticker. The last use, last-seen times and ticker are history, subject to the [retention limit](#the-retention-limit).
+People (id, name, helmet colour, chosen worker design, when they were added), their tokens (stored only as SHA-256 hashes, with a label, a worker name and design, when each was made, last use and the last reported agent version, platform and build), one-use join codes (only as SHA-256 hashes, for 30 minutes or until used), each person's agent last-seen time, the repo list (with nicknames and trunk overrides), the display, privacy and agent-update settings, notices, installed art packs, and the ticker (each line's time, kind, repo, text and the person it is about; the text names the person, as they were named when it was written, and the repo and branch). The last use, last-seen times and ticker are history, subject to the [retention limit](#the-retention-limit).
 
 ## What is never collected
 
-Code, diffs, prompts, the AI's replies, chat titles, file contents, file names or paths, commands, tool names, tool input or output, notification text and transcripts. The agent reads only the few hook fields it needs (see [internal/agent/README.md](../internal/agent/README.md#what-is-sent)) and skips the rest unread.
+Code, diffs, prompts, the AI's replies, chat titles, file contents, file names, full paths (at most the last part of the working folder's path, as `folder` above), commands, tool names, tool input or output, notification text and transcripts. The agent decodes only the few hook fields it needs (see [internal/agent/README.md](../internal/agent/README.md#what-is-sent)) and skips the rest without keeping it. To fill in the fields above it also reads, on the machine only, the files under the repo's `.git` (the `origin` URL, the current branch, and refs and objects to count unpushed commits) and, only when the admin turned chat names on, the chat's title from the tool's transcript file, of which only the `[Name]` is sent.
 
 ## How long it is kept
 
@@ -46,10 +46,11 @@ Code, diffs, prompts, the AI's replies, chat titles, file contents, file names o
 |---|---|---|
 | Live sessions | server memory only | until 8 hours after their last event, a `session_end`, the token that reported it being revoked, or a server restart. After a `session_end` the session's hashed id is remembered for 10 minutes, so a late event cannot bring it back. |
 | Ticker lines | the data store | the newest 200, and none older than the retention limit (below); the TV shows the newest 30 |
-| Branches, commits, PRs, CI | server memory (from GitHub) | what GitHub has now; merged branches show for 7 days. Nothing older is stored. |
+| Branches, commits, PRs, CI | server memory (from GitHub) | what GitHub has now; merged branches show for 7 days. Besides that, a bounded cache of commits and compares already fetched (see [From GitHub](#from-github)) until it is full or the server restarts. Nothing is written to the data store. |
 | Agent queue | the person's machine | until sent; `branchwall-agent leave` deletes it |
 | Each person's agent last-seen time; each token's last use and last reported agent version, platform and build | the data store | until the retention limit (below), or until an admin deletes the person or token |
-| People, tokens, settings | the data store | until an admin deletes them; deleting a person deletes their tokens, last-seen time and privacy setting |
+| People, tokens, settings | the data store | until an admin deletes them; deleting a person deletes their tokens (with any join code), last-seen time and privacy setting. Ticker lines about them stay until they age out (the newest 200, and the retention limit). |
+| Server log | wherever the server's output goes | each request's method, path (without the query), status, duration and client address (`--request-log`), and admin actions such as creating or revoking a token, by person and token id; for as long as the operator keeps the log |
 
 There is no history of sessions, no per-person activity log and no export.
 
@@ -59,7 +60,7 @@ There is no history of sessions, no per-person activity log and no export.
 
 - **Default: no time limit.** A default limit would delete data that admins have not chosen to delete; the ticker is already capped at 200 lines, and the rest is one timestamp per person and per token. Privacy-minded installs should set one (`--retention 30d`, say).
 - The server prunes when it starts, every hour, and within seconds of the limit changing. It deletes in batches of 500 with a short pause between them, so agents' writes are never held up for long. Ticker lines past the limit leave the TV at once, and a line that is already older than the limit (an old event from GitHub) is never stored.
-- A token whose last use is past the limit is kept and keeps working; only its last-use time and reported agent build are cleared, so the settings page shows it as not used yet until the agent next reports. People, tokens, repos and settings are configuration, not history, and are never pruned.
+- A token whose last use is past the limit is kept and keeps working; only its last-use time and the agent version, platform and build it reported are cleared, so the settings page shows it as not used yet until the agent next reports. People, tokens, repos and settings are configuration, not history, and are never pruned.
 - Live sessions are not affected: they already end 8 hours after their last event.
 - The settings page shows the limit in force on the **Status** tab (*History kept*) and in the **Privacy** tab's statement. It is read-only there.
 - An embedder's data store prunes only if it implements `RetentionStore` ([embedding](embedding.md#optional-store-extensions)); without it the limit still applies to the TV's ticker, and the Status tab says the store does not delete old records.
@@ -71,7 +72,7 @@ There is no history of sessions, no per-person activity log and no export.
 | The TV, and anyone who can open it (with the TV key, when one is set) | live sessions, branches and the ticker, after the privacy settings below, and the installed art packs' files |
 | Admins, on the settings page | real names, tokens (labels, last use, agent versions), each person's agent last-seen time, the number of live sessions, and all settings |
 | Each person | their own machine's state: `branchwall-agent status` |
-| The public listener (`--public-listen`) | nothing: it serves only the agent API, join codes, install scripts and the GitHub webhook |
+| The public listener (`--public-listen`) | no names and no settings: it serves only the agent API (with a token), join codes, install scripts, signed agent release files, the GitHub webhook and `/healthz` |
 
 ## Privacy controls
 
