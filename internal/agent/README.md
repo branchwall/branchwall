@@ -14,7 +14,7 @@ Install it on every machine where you run these tools, SSH boxes included. A ses
 
 ## Install
 
-The easy way is the install script, which picks the build for your platform, checks its SHA-256 against the release's `checksums.txt` and installs it for your user only (no sudo or admin). A Branchwall server serves it at `/install.sh` and `/install.ps1`; the settings page shows the exact one-line command with the server's address and a pinned version (see [deploy/README.md, "Adding a machine"](../../deploy/README.md#adding-a-machine)).
+The easy way is the install script, which picks the build for your platform, downloads it from GitHub Releases (or, if GitHub cannot be reached, from the Branchwall server that served the script, when it has agent releases), checks its SHA-256 against the release's signed `checksums.txt` and installs it for your user only (no sudo or admin). A Branchwall server serves it at `/install.sh` and `/install.ps1`; the settings page shows the exact one-line command with the server's address and a pinned version (see [deploy/README.md, "Adding a machine"](../../deploy/README.md#adding-a-machine)).
 
 ```
 # macOS / Linux, into ~/.local/bin; installs, then joins with the code
@@ -184,7 +184,7 @@ A complete request body, as `branchwall-agent log` prints it:
 
 **See it for yourself.** `branchwall-agent log` prints the last 20 request bodies exactly as they were sent (they are kept in `sent.jsonl` in the config folder; `leave` deletes it). `branchwall-agent log --queue` prints events still waiting. With `BRANCHWALL_AGENT_ECHO=1` the sender also writes each body to stderr as it sends it, and with `BRANCHWALL_AGENT_ECHO=/path/to/file` it appends them to that file, which is the useful form for hooks, whose sender runs in the background with no terminal.
 
-Never sent: prompts, the AI's replies, chat titles, code, file contents, file paths, commands, tool names, tool output, notification text and transcript paths. No code and no prompt text ever leaves the machine. The agent reads only `session_id`, `cwd`, `hook_event_name`, `notification_type`, `agent_type`, `transcript_path` and Codex's `parent_thread_id` from the hook input (and Copilot's camelCase spellings of the same), and skips the rest unread. It uses `transcript_path` only on your machine, and only when chat names are on. The server also rejects any field it does not expect.
+Never sent: prompts, the AI's replies, chat titles, code, file contents, file paths, commands, tool names, tool output, notification text and transcript paths. No code and no prompt text ever leaves the machine. The agent reads only `session_id`, `cwd`, `hook_event_name`, `notification_type`, `agent_type`, `transcript_path` and Codex's `parent_thread_id` from the hook input (and Copilot's camelCase spellings of the same), and skips the rest without keeping it. It uses `transcript_path` only on your machine, and only when chat names are on. The server also rejects any field it does not expect.
 
 Git details are read straight from the files under `.git` (worktrees and submodules included). The agent never runs `git`.
 
