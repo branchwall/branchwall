@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -183,9 +184,14 @@ func TestForbiddenCallsRefused(t *testing.T) {
 // request GitHub saw is on the list.
 func TestSyncUsesOnlyAllowedCalls(t *testing.T) {
 	f := newFake(t)
+	// The fake serves requests on their own goroutines, and a sync makes
+	// some calls in parallel.
+	var mu sync.Mutex
 	var seen []string
 	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
+		mu.Lock()
 		seen = append(seen, r.Method+" "+r.URL.Path)
+		mu.Unlock()
 		return false
 	}
 	s := newTestSource(t, f, &clock{t: testNow})
@@ -195,6 +201,8 @@ func TestSyncUsesOnlyAllowedCalls(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(seen) == 0 {
 		t.Fatal("no calls")
 	}
