@@ -125,6 +125,7 @@ func (s *testStore) Privacy(_ context.Context) (Privacy, error) {
 		p.DefaultMode = s.privacy.DefaultMode
 		p.HiddenRepos = append(p.HiddenRepos, s.privacy.HiddenRepos...)
 		p.HiddenBranches = append(p.HiddenBranches, s.privacy.HiddenBranches...)
+		p.CollectOff = append([]string{}, s.privacy.CollectOff...)
 		for id, pp := range s.privacy.People {
 			p.People[id] = pp
 		}
@@ -136,7 +137,7 @@ func (s *testStore) SetPrivacy(_ context.Context, p Privacy) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := Privacy{DefaultMode: p.DefaultMode, HiddenRepos: append([]string{}, p.HiddenRepos...),
-		HiddenBranches: append([]string{}, p.HiddenBranches...), People: map[string]PersonPrivacy{}}
+		HiddenBranches: append([]string{}, p.HiddenBranches...), People: map[string]PersonPrivacy{}, CollectOff: append([]string{}, p.CollectOff...)}
 	for id, pp := range p.People {
 		if s.people[id] != nil {
 			c.People[id] = pp

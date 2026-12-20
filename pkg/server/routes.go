@@ -498,6 +498,19 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, person str
 			}
 		}
 	}
+	// The team policy, for agents too old to apply it themselves: what it
+	// turns off is cleared before anything is kept or shown, and helper
+	// events are dropped when detail is off.
+	received := len(batch.Events) // the reply counts them all, dropped or not
+	if pol := sn.privacy.collectOff; len(pol) > 0 {
+		kept := batch.Events[:0]
+		for _, ev := range batch.Events {
+			if ev.StripFields(func(f string) bool { return pol[f] }) {
+				kept = append(kept, ev)
+			}
+		}
+		batch.Events = kept
+	}
 	now := s.now()
 	NormaliseTimes(batch.Events, now)
 	changed, tk := s.engine.ApplyFrom(person, tokenFrom(r), batch.Events, now)
@@ -505,11 +518,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, person str
 	if changed || len(tk) > 0 {
 		s.changed()
 	}
-	writeJSON(w, http.StatusAccepted, map[string]int{"accepted": len(batch.Events)})
+	writeJSON(w, http.StatusAccepted, map[string]int{"accepted": received})
 }
 
 func (s *Server) handleRepos(w http.ResponseWriter, r *http.Request, person string) {
-	writeJSON(w, http.StatusOK, protocol.RepoList{Repos: s.repoIDs(), ChatNames: s.snap.Load().display.ChatNames, AgentMin: s.minAgent})
+	writeJSON(w, http.StatusOK, protocol.RepoList{Repos: s.repoIDs(), ChatNames: s.snap.Load().display.ChatNames, AgentMin: s.minAgent,
+		Accepts: []string{protocol.AcceptNoOS}, CollectOff: s.snap.Load().privacy.collectList})
 }
 
 func (s *Server) handleWhoami(w http.ResponseWriter, r *http.Request, person string) {

@@ -43,6 +43,34 @@ type UpdateState struct {
 	LastResult string    `json:"last_result,omitempty"`
 	Mode       string    `json:"mode,omitempty"`      // the server's policy at the last check
 	Available  string    `json:"available,omitempty"` // a version the server offers that is not installed
+	// Agent is the version of the binary that made the last check. A check
+	// by another binary (before a reinstall or a manual swap) says nothing
+	// about this one: status shows it as such (current).
+	Agent string `json:"agent,omitempty"`
+}
+
+// current says whether the last check describes the running binary: it was
+// made by this version, or it was the check that installed this version
+// ("updated X -> <this>"). Records from agents before the Agent field count
+// as current unless they name this version as available or another
+// version as the one running.
+func (s UpdateState) current(version string) bool {
+	if s.LastResult == "" {
+		return true
+	}
+	if strings.HasPrefix(s.LastResult, "updated ") && strings.HasSuffix(s.LastResult, " -> "+version) {
+		return true
+	}
+	if s.Agent != "" {
+		return s.Agent == version
+	}
+	if s.Available == version {
+		return false
+	}
+	if i := strings.Index(s.LastResult, "(this agent runs "); i >= 0 {
+		return strings.HasPrefix(s.LastResult[i:], "(this agent runs "+version+")")
+	}
+	return true
 }
 
 func loadUpdateState(dir string) UpdateState {
@@ -63,6 +91,7 @@ func saveUpdateState(dir string, s UpdateState) {
 func saveCheck(dir string, now time.Time, mode, result, available string) {
 	s := loadUpdateState(dir)
 	s.LastCheck, s.LastResult, s.Mode, s.Available = now.UTC(), result, mode, available
+	s.Agent = buildinfo.Version
 	s.NextCheck = now.UTC().Add(updateEvery + jitter(updateJitter))
 	saveUpdateState(dir, s)
 }

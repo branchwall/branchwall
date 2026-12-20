@@ -79,7 +79,7 @@
         <span></span><span>Repo</span><span>Nickname on the TV</span><span>Trunk override</span><span>Branches shown</span><span></span>
       </div>
       <ol id="repo-list" class="repo-list" aria-label="Repos in lane order"></ol>
-      <p id="repo-empty" class="empty" hidden>No repos yet. Sessions in other folders go to the odd-jobs corner.</p>
+      <p id="repo-empty" class="empty" hidden>No repos yet. Sessions in other folders go to the odd-jobs corner, as "elsewhere".</p>
     </div>
 
     <div class="savebar">
@@ -287,7 +287,7 @@
           <input type="checkbox" name="oddjobs" role="switch">
           <span class="track" aria-hidden="true"></span>
           <span><span class="switch-label">Odd-jobs corner</span>
-          <span class="hint">sessions outside the listed repos, shown by folder name only</span></span>
+          <span class="hint">sessions outside the listed repos, shown as "elsewhere" (or by folder name only, for people who chose to share it)</span></span>
         </label>
       </fieldset>
 
@@ -469,6 +469,12 @@
         </div>
       </fieldset>
 
+      <fieldset class="card">
+        <legend>What agents may send</legend>
+        <p class="hint" id="privacy-collect-hint">Untick a field to stop every machine sending it. Agents pick the change up within about an hour; this server also drops the field from whatever arrives from then on, including from agents too old to know about it. People can turn more off on their own machine (<code>branchwall-agent privacy</code>), but they cannot turn on what is off here, and nobody, you included, is told what a person turned off.</p>
+        <ul class="privacy-collect" id="privacy-collect" aria-describedby="privacy-collect-hint"></ul>
+      </fieldset>
+
       <p class="error" id="privacy-error" role="alert" hidden></p>
       <div class="savebar">
         <span class="dirty" id="privacy-dirty" hidden>Unsaved changes</span>
@@ -485,14 +491,16 @@
         <li>a salted hash of the AI tool's session id (the session id itself never leaves the machine);</li>
         <li>the kind of event: session start or end, prompt sent, tool in use, approval needed, stopped, helper started or stopped;</li>
         <li>which tool it is (Claude Code, Codex or Copilot CLI), the OS, and whether it runs over SSH;</li>
-        <li>the repo, only if it is on this server's list, or else the last part of the folder name;</li>
-        <li>the branch name, and how many commits on it are not pushed yet;</li>
+        <li>the repo, its branch name and how many commits on it are not pushed yet, only if the repo is on this server's list;</li>
+        <li>for work anywhere else, nothing about where: the TV shows the session as busy <em>elsewhere</em> (unless the person ran <code>branchwall-agent folders share</code>, which adds the last part of the folder name and its branch);</li>
         <li>the worker's name, if one was set on the machine or in brackets in a chat title (only when chat names are on);</li>
         <li>whether the person asked to be hidden; the time; the agent's version and platform, and whether it is an official or a self-built binary (with its commit).</li>
+        <li id="privacy-collect-line" hidden></li>
       </ul>
+      <p>Each person can turn any of the OS, SSH, branch, unpushed count, worker name and event detail off on their own machine (<code>branchwall-agent privacy</code>); their agent then never sends it, and this server is not told the choice.</p>
       <p>The person is not sent: the server knows it from the agent's token. About once a day the agent also asks this server which agent release to run, sending only its version, build, OS and architecture. <code>branchwall-agent log</code> shows the last requests exactly as sent.</p>
       <h3>From GitHub (when a GitHub App is set up)</h3>
-      <p>For the listed repos only (not hidden ones): branch names, commit hashes and times on the trunk, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are read in memory only, to work out which branch a merge brought in, and are never stored or shown. No code or diffs.</p>
+      <p>For the listed repos only (not hidden ones): branch names, commit hashes and times on the trunk, pull request numbers and draft state, CI status, merges, tags and releases. Commit messages and authors are used only to work out which branch a merge brought in and how; the server keeps a commit's first line, a hash of the message and its author in memory, never in its data store, and the TV is sent none of it except the branch name a merge names. No code, file names or diffs.</p>
       <h3>Never collected</h3>
       <p>Code, prompts, chat titles, file contents, file names or paths, commands, tool names or their output, and anything typed into the AI tool.</p>
       <h3>How long it is kept</h3>

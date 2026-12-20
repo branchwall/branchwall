@@ -38,13 +38,34 @@ type Config struct {
 	Paused   bool   `json:"paused,omitempty"`
 	// Hidden asks the server to keep this machine's sessions off the TV
 	// (`branchwall-agent hide`): every event carries Event.Hidden.
-	Hidden   bool   `json:"hidden,omitempty"`
-	Settings string `json:"settings"` // Claude Code's settings.json we installed hooks into
+	Hidden bool `json:"hidden,omitempty"`
+	// ShareFolders, when true, sends the folder name, branch and unpushed
+	// count for work outside the server's repo list
+	// (`branchwall-agent folders share`). Off by default: such work is
+	// then reported only as a session somewhere else, with no repo,
+	// folder or branch. Kept across joins.
+	ShareFolders bool `json:"share_folders,omitempty"`
+	// PrivacyOff lists the optional fields this machine does not send
+	// (`branchwall-agent privacy off <field>`; see PrivacyFields). Folder
+	// names are ShareFolders, never listed here. Kept across joins.
+	PrivacyOff []string `json:"privacy_off,omitempty"`
+	// PolicyOff is the team policy, the server's RepoList.CollectOff,
+	// fetched with the repos: fields no agent of the workspace sends,
+	// whatever PrivacyOff says. It can only turn fields off.
+	PolicyOff []string `json:"policy_off,omitempty"`
+	// ServerAccepts is the server's RepoList.Accepts, fetched with the
+	// repos: what it lets events leave out (protocol.AcceptNoOS).
+	ServerAccepts []string `json:"server_accepts,omitempty"`
+	Settings      string   `json:"settings"` // Claude Code's settings.json we installed hooks into
 	// Tools maps each tool we installed hooks for ("claude-code", "codex",
 	// …) to its hooks file. Missing in configs from older agents, which
 	// only hooked Claude Code (Settings).
-	Tools    map[string]string `json:"tools,omitempty"`
-	JoinedAt time.Time         `json:"joined_at"`
+	Tools map[string]string `json:"tools,omitempty"`
+	// CreatedDirs are folders join created to hold a hooks file (such as
+	// ~/.copilot/hooks). leave removes one once it is empty, never a
+	// folder that was there before or that holds anything.
+	CreatedDirs []string  `json:"created_dirs,omitempty"`
+	JoinedAt    time.Time `json:"joined_at"`
 	// AutoUpdate false stops this machine installing updates on its own
 	// even when the server's policy is auto (it still checks and says so
 	// in status). Missing or true: follow the server. Kept across joins.
