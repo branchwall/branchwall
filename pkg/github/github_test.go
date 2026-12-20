@@ -264,16 +264,24 @@ func expectedWidgets() protocol.RepoGit {
 			{Name: "feature/login", Base: "main", ForkSHA: "c000002", Ahead: 3, Pushed: true, LastAt: ts("2026-12-05T10:00:00Z"),
 				PR: &protocol.PR{Number: 11}, Merged: &protocol.Merged{Method: protocol.MergeSquash, At: ts("2026-12-05T10:00:00Z"), SHA: "c000003"}},
 			{Name: "feature/pay", Base: "main", ForkSHA: "c000006", Ahead: 2, Behind: 1, CI: protocol.CIFail, Pushed: true, LastAt: ts("2026-12-09T16:00:00Z"),
-				PR: &protocol.PR{Number: 14}},
+				PR: &protocol.PR{Number: 14,
+					Labels:    []protocol.Label{{Name: "priority: high", Color: "#d93f0b"}, {Name: "payments", Color: "#0e8a16"}},
+					Milestone: 3,
+					// carol approved; bob asked for changes but is asked again, so his answer is pending.
+					Review:   protocol.ReviewApproved,
+					Conflict: true,
+					Opened:   ts("2026-12-09T13:05:00Z"), Updated: ts("2026-12-09T16:05:00Z"),
+				}},
 			{Name: "fix/typo", Base: "main", ForkSHA: "c000002", Ahead: 2, Pushed: true, LastAt: ts("2026-12-06T12:00:00Z"),
 				PR: &protocol.PR{Number: 12}, Merged: &protocol.Merged{Method: protocol.MergeCommit, At: ts("2026-12-06T12:00:00Z"), SHA: "c000004"}},
 		},
 		Tags: []protocol.Tag{
-			{Name: "v1.1.0", SHA: "c000002", At: ts("2026-12-02T09:00:00Z")},
-			{Name: "v1.2.0", SHA: "c000007", At: ts("2026-12-09T10:00:00Z")},
+			{Name: "v1.1.0", SHA: "c000002", At: ts("2026-12-02T09:00:00Z"), Release: true},
+			{Name: "v1.2.0", SHA: "c000007", At: ts("2026-12-09T10:00:00Z"), Release: true},
 		},
-		Release: &protocol.Release{Tag: "v1.2.0", At: ts("2026-12-10T09:00:00Z")},
-		Updated: testNow,
+		Release:    &protocol.Release{Tag: "v1.2.0", At: ts("2026-12-10T09:00:00Z")},
+		Milestones: []protocol.Milestone{{Number: 3, Title: "v1.3", Due: ts("2026-12-14T08:00:00Z"), Open: 4, Closed: 6, State: "open"}},
+		Updated:    testNow,
 	}
 }
 

@@ -50,6 +50,7 @@ How the parts of Branchwall fit together. The exact wire formats, routes and fla
 ### TV page
 
 - A static page in a full-screen browser. It connects to the stream and draws the scene on a canvas, at whole-number pixel scales, zooming out to fit more repos ([web/tv/README.md](../web/tv/README.md)).
+- Every style lays its lines out with one layout (`web/tv/lines.js`: along and across the trunk); Pipeworks and Branch Line draw them in code, and a scene pack with its own lines has them drawn from its tiles by the scene engine (`web/tv/engine.js`), in any direction the pack declares ([docs/packs.md](packs.md#lines-the-scene-engine)).
 - It needs no input and reconnects on its own.
 
 ## What a session update contains

@@ -25,6 +25,8 @@ func TestAllowlistIsExactly(t *testing.T) {
 		"GET /repos/{o}/{r}/branches",
 		"GET /repos/{o}/{r}/pulls",
 		"GET /repos/{o}/{r}/pulls/{n}/commits",
+		"GET /repos/{o}/{r}/pulls/{n}/reviews",
+		"GET /repos/{o}/{r}/pulls/{n}",
 		"GET /repos/{o}/{r}/commits",
 		"GET /repos/{o}/{r}/commits/{sha}/check-runs",
 		"GET /repos/{o}/{r}/commits/{sha}/status",
@@ -123,7 +125,6 @@ func TestForbiddenCallsRefused(t *testing.T) {
 		{"GET", p + "/compare/" + sha + "..." + sha40("a140002"), nil},
 		{"GET", p + "/commits/" + sha, nil}, // single commit: files and patches
 		{"GET", p + "/pulls/12/files", nil},
-		{"GET", p + "/pulls/12", nil},
 		{"GET", p + "/issues", nil},
 		{"GET", p + "/actions/runs/1/logs", nil},
 		{"GET", p + "/releases/1/assets", nil},
@@ -187,10 +188,15 @@ func TestSyncUsesOnlyAllowedCalls(t *testing.T) {
 	// The fake serves requests on their own goroutines, and a sync makes
 	// some calls in parallel.
 	var mu sync.Mutex
-	var seen []string
+	var seen, accepts []string
 	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
 		mu.Lock()
 		seen = append(seen, r.Method+" "+r.URL.Path)
+		// JSON only: GET /pulls/{n} with a diff or patch media type
+		// would return the PR's changes.
+		if a := r.Header.Get("Accept"); a != "application/vnd.github+json" && !strings.HasPrefix(r.URL.Path, "/app/") {
+			accepts = append(accepts, r.URL.Path+": "+a)
+		}
 		mu.Unlock()
 		return false
 	}
@@ -205,6 +211,9 @@ func TestSyncUsesOnlyAllowedCalls(t *testing.T) {
 	defer mu.Unlock()
 	if len(seen) == 0 {
 		t.Fatal("no calls")
+	}
+	if len(accepts) > 0 {
+		t.Errorf("requests not asking for JSON: %v", accepts)
 	}
 	for _, k := range seen {
 		m, path, _ := strings.Cut(k, " ")

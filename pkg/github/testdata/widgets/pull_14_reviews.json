@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1,
+    "user": {
+      "login": "bob",
+      "id": 1002
+    },
+    "body": "",
+    "state": "CHANGES_REQUESTED",
+    "submitted_at": "2026-12-09T14:00:00Z",
+    "commit_id": "a140001000000000000000000000000000000000"
+  },
+  {
+    "id": 2,
+    "user": {
+      "login": "carol",
+      "id": 1003
+    },
+    "body": "",
+    "state": "APPROVED",
+    "submitted_at": "2026-12-09T14:30:00Z",
+    "commit_id": "a140001000000000000000000000000000000000"
+  },
+  {
+    "id": 3,
+    "user": {
+      "login": "dave",
+      "id": 1004
+    },
+    "body": "nit",
+    "state": "COMMENTED",
+    "submitted_at": "2026-12-09T15:00:00Z",
+    "commit_id": "a140001000000000000000000000000000000000"
+  }
+]

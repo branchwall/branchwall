@@ -1,0 +1,232 @@
+{
+  "format": 1,
+  "id": "lines-example",
+  "name": "Lines example",
+  "author": "Branchwall",
+  "description": "A plain scene for the scene engine: grey lines with round ends, drawn for the right direction and turned for the others.",
+  "directions": [
+    "right",
+    "up",
+    "down",
+    "left"
+  ],
+  "scene": {
+    "lines": {
+      "after_merge": "fade",
+      "tiles": {
+        "right": {
+          "straight": {
+            "sheet": "lines.png",
+            "at": [
+              0,
+              0
+            ],
+            "cell": [
+              12,
+              9
+            ],
+            "origin": [
+              0,
+              4
+            ]
+          },
+          "straight.stale": {
+            "sheet": "lines.png",
+            "at": [
+              13,
+              0
+            ],
+            "cell": [
+              12,
+              9
+            ],
+            "origin": [
+              0,
+              4
+            ]
+          },
+          "straight.local": {
+            "sheet": "lines.png",
+            "at": [
+              26,
+              0
+            ],
+            "cell": [
+              12,
+              9
+            ],
+            "origin": [
+              0,
+              4
+            ]
+          },
+          "riser": {
+            "sheet": "lines.png",
+            "at": [
+              39,
+              0
+            ],
+            "cell": [
+              9,
+              12
+            ],
+            "origin": [
+              4,
+              0
+            ]
+          },
+          "joint": {
+            "sheet": "lines.png",
+            "at": [
+              49,
+              0
+            ],
+            "cell": [
+              3,
+              9
+            ],
+            "origin": [
+              1,
+              4
+            ]
+          },
+          "fork": {
+            "sheet": "lines.png",
+            "at": [
+              53,
+              0
+            ],
+            "cell": [
+              9,
+              9
+            ],
+            "origin": [
+              4,
+              4
+            ]
+          },
+          "join": {
+            "sheet": "lines.png",
+            "at": [
+              63,
+              0
+            ],
+            "cell": [
+              9,
+              9
+            ],
+            "origin": [
+              4,
+              4
+            ]
+          },
+          "bend": {
+            "sheet": "lines.png",
+            "at": [
+              73,
+              0
+            ],
+            "cell": [
+              9,
+              9
+            ],
+            "origin": [
+              4,
+              4
+            ]
+          },
+          "rejoin": {
+            "sheet": "lines.png",
+            "at": [
+              83,
+              0
+            ],
+            "cell": [
+              9,
+              9
+            ],
+            "origin": [
+              4,
+              4
+            ]
+          },
+          "end": {
+            "sheet": "lines.png",
+            "at": [
+              93,
+              0
+            ],
+            "cell": [
+              7,
+              9
+            ],
+            "origin": [
+              0,
+              4
+            ]
+          },
+          "end.stale": {
+            "sheet": "lines.png",
+            "at": [
+              101,
+              0
+            ],
+            "cell": [
+              7,
+              9
+            ],
+            "origin": [
+              0,
+              4
+            ]
+          },
+          "end.working": {
+            "sheet": "lines.png",
+            "at": [
+              109,
+              0
+            ],
+            "cell": [
+              7,
+              9
+            ],
+            "origin": [
+              0,
+              4
+            ],
+            "frames": 4,
+            "fps": 6
+          },
+          "fill": {
+            "sheet": "lines.png",
+            "at": [
+              0,
+              20
+            ],
+            "cell": [
+              8,
+              8
+            ],
+            "origin": [
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "props": {
+        "ground": {
+          "sheet": "ground.png",
+          "at": [
+            0,
+            0
+          ],
+          "cell": [
+            32,
+            32
+          ]
+        }
+      }
+    }
+  }
+}

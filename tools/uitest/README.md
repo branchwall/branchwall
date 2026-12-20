@@ -44,8 +44,10 @@ go build -o /tmp/bw-server ./cmd/branchwall-server
 node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] [--sizes all] [--port 18370] [--json out.json]
 ```
 
-At each size (CSS viewport and device pixel ratio) and in both styles it opens
-`/tv/` three ways:
+At each size (CSS viewport and device pixel ratio) and in both styles, and in
+the scene engine's four directions (`style=lines-right` … `lines-left` with
+`examples/packs/lines-example`, copied into the server's packs folder), it opens
+`/tv/` three ways (up and down have no scroll layout, so two):
 
 - **office**: the server's sample state, frozen (`now=state&t=3.3`).
 - **pages**: twelve repos (the sample's four, three times), the pages layout. The
@@ -68,7 +70,8 @@ drawn differently. For every view:
 | labels | every text box is inside the visible canvas and not cut off (in the scroll layout the window's edges may cut lane text: that is the scrolling) |
 | header, ticker | there is text in the header band and in the footer below the lanes |
 | lanes | the page's lanes end inside the canvas, and the footer keeps at least its usual height |
-| pages | the sample's four repos fit on one page; with twelve, every repo shows on exactly one page and the header shows `1/n` |
+| overlap | the scene engine only: no two texts in the lanes overlap (branch names, tags, notes, titles), in any direction |
+| pages | the sample's four repos fit on one page (up and down in portrait: two columns a page, so two pages); with twelve, every repo shows on exactly one page and the header shows `1/n` |
 | scroll | in the scroll layout every lane is in the column, and the automatic scroll reaches both ends, so every lane comes into view |
 | paint | a strip of the screen is not one flat colour (the browser really composited a frame at that size) |
 | console | no console error, page error or failed request |

@@ -24,6 +24,8 @@ import (
 // Nothing here can read file contents, trees, blobs, archives, diffs or
 // patches: no /contents, /git/*, /tarball, /zipball, /compare or single
 // /commits/{sha} (whose answer lists the changed files with patches).
+// Every request asks for application/vnd.github+json, so GET /pulls/{n}
+// answers with the PR's metadata, never its diff or patch.
 type allowedCall struct {
 	Method  string
 	Pattern string // documentation form, as in README.md
@@ -46,10 +48,14 @@ var allowlist = []allowedCall{
 		regexp.MustCompile(`^` + reRepo + `$`)},
 	{"GET", "/repos/{o}/{r}/branches", "branch names and head SHAs",
 		regexp.MustCompile(`^` + reRepo + `/branches$`)},
-	{"GET", "/repos/{o}/{r}/pulls", "open PRs (number, draft, head and base branch) and PRs merged in the last 7 days",
+	{"GET", "/repos/{o}/{r}/pulls", "open PRs (number, draft, head and base branch, labels, milestone, requested reviewers) and PRs merged in the last 7 days",
 		regexp.MustCompile(`^` + reRepo + `/pulls$`)},
 	{"GET", "/repos/{o}/{r}/pulls/{n}/commits", "a merged PR's commits, to tell a squash from a rebase",
 		regexp.MustCompile(`^` + reRepo + `/pulls/` + reIntID + `/commits$`)},
+	{"GET", "/repos/{o}/{r}/pulls/{n}/reviews", "an open PR's reviews (reviewer, state, time), to work out its review state",
+		regexp.MustCompile(`^` + reRepo + `/pulls/` + reIntID + `/reviews$`)},
+	{"GET", "/repos/{o}/{r}/pulls/{n}", "an open PR's mergeable_state, to show a merge conflict",
+		regexp.MustCompile(`^` + reRepo + `/pulls/` + reIntID + `$`)},
 	{"GET", "/repos/{o}/{r}/commits", "the trunk's recent history (?sha=<branch>), and one commit's date and parents (?sha=<sha>&per_page=1)",
 		regexp.MustCompile(`^` + reRepo + `/commits$`)},
 	{"GET", "/repos/{o}/{r}/commits/{sha}/check-runs", "CI: check runs on a branch head",

@@ -106,6 +106,8 @@ func widgetsRoutes() map[string]string {
 		"GET " + p + "/pulls/11/commits":                            "widgets/pull_11_commits.json",
 		"GET " + p + "/pulls/12/commits":                            "widgets/pull_12_commits.json",
 		"GET " + p + "/pulls/13/commits":                            "widgets/pull_13_commits.json",
+		"GET " + p + "/pulls/14/reviews":                            "widgets/pull_14_reviews.json",
+		"GET " + p + "/pulls/14":                                    "widgets/pull_14.json",
 		"GET " + p + "/commits?sha=" + sha40("d000002"):             "widgets/commit_d000002.json",
 		"GET " + p + "/commits?sha=" + sha40("e000001"):             "widgets/commit_e000001.json",
 		"GET " + p + "/commits?sha=" + sha40("a140002"):             "widgets/commit_a140002.json",

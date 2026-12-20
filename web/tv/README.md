@@ -11,7 +11,9 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `workers-peg.js`, `workers-bolt.js`, `workers-digby.js` | the worker designs, each behind the same six functions (see below) |
 | `adapter.js` | `State` → scene: lanes, levels, slot positions, tags, train, ticker, header counts |
 | `motion.js` | `BWMotion`: workers walk out of the station to new work, between branches and repos, and back when a session ends |
-| `pipes.js`, `rail.js` | the two styles (640×360 ×3 and 960×540 ×2 on a 1080p TV; 360×640 and 540×960 on a portrait one; a bigger canvas when zoomed out) |
+| `pipes.js`, `rail.js` | the two styles (640×360 ×3 and 960×540 ×2 on a 1080p TV; 360×640 and 540×960 on a portrait one; a bigger canvas when zoomed out); both take where their lines run from `lines.js` |
+| `lines.js` | `BWLines`: the scene engine's line layout (trunk, branches, forks, joins as pieces, along and across the trunk), the frames for the four directions, and the tile kit that draws a pack's tiles |
+| `engine.js` | the scene engine's renderer (`lines`, `lines-right`, `lines-up`, `lines-down`, `lines-left`): a scene pack's own lines in any direction it declares (docs/packs.md, "Lines") |
 | `stream.js` | SSE from `/api/v1/stream`, falls back to polling `/api/v1/state`; knows when the server last answered and when it next retries |
 | `status.js` | `BWStatus`: the board's own status over either style: offline chip and "Board paused" banner, dimming, health chips, notices (see Connection and status below) |
 | `app.js` | wires them together; frame loop |
@@ -21,7 +23,8 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 
 | Option | Effect |
 |---|---|
-| `style=pipes` / `style=rail` | override `display.style` |
+| `style=pipes` / `style=rail` | override `display.style` (and the scene engine, with a scene pack that has its own lines) |
+| `direction=right\|up\|down\|left` | with a scene pack that has its own lines: run them this way, overriding `display.direction`, if the pack declares it (else its first direction); `style=lines-up` and so on do the same; also in the quick settings |
 | `state=<url>` | poll this JSON file every 5 s instead of the server, e.g. `state=samples/quiet.json` |
 | `now=<ISO time>` / `now=state` | start the clock at this moment, or at the state's `generated_at` (useful with the samples) |
 | `t=<seconds>` | freeze the animation at that moment; the page then redraws only when something changes |
@@ -38,7 +41,7 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `header_people=people\|totals\|none` | the header's live-session counts: each person's (the default), one total ("3 sessions") or none, overriding `display.header_people`; also in the quick settings |
 | `offline_after=N` | seconds without the server before the "Board paused" banner, overriding `display.offline_after` (default 60); also in the quick settings |
 | `branches=1`…`7` | show up to that many branches in every repo, overriding each repo's own setting. 1 or 2 keeps the usual two rows; 3 or more lets lanes grow extra rows to fit them, and repos spill onto more pages. |
-| (quick settings) | The cog in the bottom-right corner (it shows while the mouse moves) opens this screen's quick settings: style, orientation, layout, zoom, snow, mouse pointer, footer height reset (`quick.js`). They are kept in this browser (`localStorage` `branchwall.tv.<name>`) and win over the server's display settings; the address's own `?style=`, `?orientation=`, `?layout=`, `?zoom=`, `?snow=`, `?cursor=` win over both. |
+| (quick settings) | The cog in the bottom-right corner (it shows while the mouse moves) opens this screen's quick settings: style, direction (a scene pack with its own lines and more than one direction), orientation, layout, zoom, snow, mouse pointer, footer height reset (`quick.js`). They are kept in this browser (`localStorage` `branchwall.tv.<name>`) and win over the server's display settings; the address's own `?style=`, `?orientation=`, `?layout=`, `?zoom=`, `?snow=`, `?cursor=` win over both. |
 | `zoom=auto` / `zoom=N` | overrides `display.zoom` (Settings → Display → Zoom). `auto` (the default): the largest whole-number scale, down to ×2 on 1080p, at which every lane fits on one page (see Zoom below). `N` (1, 2, 3…): force N device pixels per scene pixel; a bigger N than the usual look gives the usual canvas. |
 | `dpr=N` | for the settings page's previews only: the device pixel ratio (0.5 to 4) of the screen the preview stands for, used in place of the browser's by the zoom and `fitCanvas`. Honoured only when the page is in a frame on the same origin; a TV that opens the address on its own keeps its own ratio. See "Animation choices and previews" below. |
 
@@ -69,7 +72,52 @@ Uploaded art packs (see [docs/packs.md](../../docs/packs.md)) add worker designs
 - **Merges.** When a branch goes from open to merged (or first appears already merged within 5 minutes), `app.js` lists it in `scene.merging` for 8 s. Pipeworks runs a pulse of water from the fork along the branch and down into the line it merged into, with a splash and a valve wheel turning shut (`drawMergeFlow`); Branch Line runs a locomotive up onto the branch, along it and down onto the line, past a signal that turns from red to green (`drawMergeTrain`). The confetti (`mergingNow`, 5 minutes) carries on after.
 - **Deleted branches.** When a pushed, unmerged branch disappears from the state (deleted on GitHub) while its repo is still there, `app.js` lists it in `scene.gone` for 15 s. The next time the renderer rebuilds its static layer, `demolish.js` takes the pixels that branch had (its pipe or track, label, riser and note: whatever is in those rectangles and missing from the new layer), cuts them into 5 px chunks and drops them with gravity, from the open end back to the fork, with a little dust; they fade out within about 3 s. Merged branches keep their confetti instead.
 - **Walking.** Each drawn worker carries its session id (`sid`), and the scene lists every live session id (`sids`). `motion.js` remembers where each session was last drawn and at which repo and branch. Walks follow the track: each renderer gives every spot a route along its branch, down the riser (Branch Line: the curve) to the line it forks from (develop, then the trunk) and along the trunk to the lane's hub, a point on the trunk just right of the station (Pipeworks x = 36, Branch Line x = 110). A new session walks out of its lane's station door, onto the trunk and along the track to its branch tip (odd jobs: in from the yard's left edge); a session that changes branch walks down to where the two routes meet and back up; one that changes repo walks to its hub, up or down the station side to the other lane's hub and along that lane; a session that ends walks back the same way into the station and is gone. The door is the built-in one or the scene pack's `station.door`. Speed is 60 px/s (pipes) or 90 px/s (rail); a walk with at most one corner takes no more than 4 s, a longer one no more than 6 s. While walking, the design's `walk` pose is drawn, mirrored when going left, with no bubble or glow, on top of everything in the lanes, and the first line of its name tag (name, OS, remote, `+n`) walks along beside it; the tag at the destination appears on arrival, and an ended session keeps its tag until it is home. Name tags are therefore drawn every frame rather than in the static layer (in the same order, so a still scene is unchanged). An interrupted walk (new work, or the layout shifting) rejoins the new route at its nearest point. Nobody walks on the first frame, when the page of lanes rotates, after the page was hidden, with `prefers-reduced-motion`, or with `t=`: workers just appear where they belong. When the style or canvas size (zoom) changes, positions are forgotten, but a session that is new still walks out of its station. A session that is live but not drawn (another page, not shown, sharing a branch) appears in place when it shows up.
+- **Markers.** See [Markers](#markers) below.
 - **Robustness.** Unknown fields are ignored, missing optional fields fall back to defaults, and a colour that is not `#rrggbb` becomes grey. With 0 repos the page shows a pointer to the settings page.
+
+## Markers
+
+Facts from GitHub ([protocol](../../docs/protocol.md#markers)) drawn as small signs, in both styles and in the scene engine (`engine.js`, every direction). Each kind can be turned off in `display.markers.off`; the server also turns off the kinds it does not offer.
+
+| Kind | Where | Pipeworks | Branch Line |
+|---|---|---|---|
+| `review` | after the branch name | hourglass + time waiting (amber); tick (approved, green); pencil (changes requested, orange) | same glyphs |
+| `conflict` | after the branch name | red lightning bolt | same |
+| `blocked` | after the branch name | red no-entry sign | same |
+| `draft` | after the branch name | grey `draft` badge | same |
+| `stale` | after the branch name | clock + age, on a pushed branch with no session not moved for `stale_days` (default 14) | same |
+| `labels` | after the branch name | up to `max_labels` badges in the label's colour, matched to an 11-colour palette, cut to 44 px | same |
+| `milestone` | right end of the lane, under the trunk | signpost: pennant, title, progress bar, closed/total, days left (`3d`, `today`, red `late 2d`) | same, on the platform strip |
+| `release` | the tag | a brass pressure gauge instead of the flag (teal: pre-release) | a station with a red canopy and a lamp instead of the plain platform (teal: pre-release) |
+| `wip` | after the lane's title | red `WIP 5/4` when open PRs exceed `wip_limit` | same, after "n live" |
+
+Markers never change the layout: branch markers use only the room between the name and the branch tip, the milestone the floor right of the tags. The order of priority on a branch is conflict, blocked, review, draft, stale, then labels. The branch name keeps at least 40 px (Pipeworks) or 50 px (Branch Line); state markers come before the rest of the name; label badges only take what the name leaves. With `branch_label: "end"` the markers take the name's place. A marker that does not fit is left out, never drawn over something else; `make tv-sizes` checks this with `samples/markers.json` (the `markers` scenario).
+
+### Drawing contract (`markers.js`)
+
+`markers.js` (global `BWMarkers`, loaded before `adapter.js`) has two halves, so another engine can reuse it as is:
+
+- **Data**, called by the adapter while it builds the scene, with no drawing:
+  - `settings(display)` → the board's marker settings, `null`-safe (`set.on(kind)`, `staleDays`, `wip`, `milestone`).
+  - `branchMarks(branch, {now, set, session})` → an ordered list of marks for one open branch, each `{k: kind, ...}` (`k` is `review`, `approved`, `changes`, `conflict`, `blocked`, `draft`, `stale` or `label`; `text`, `col` where it has them). The adapter puts it on the scene branch as `marks`.
+  - `laneMarks(repo, {now, set})` → `{milestone, wip}` for a lane (either `null`): `milestone` has `title`, `open`, `closed`, `total`, `frac`, `due` (short text), `late`, `done`; `wip` has `open`, `limit`, `text`. On the scene lane as `markers`.
+  - Scene tags get `release` and `pre`.
+- **Glyphs**, called by a renderer with a position; they draw with `common.js` (`T`, `R`, `textW`, `fitText`) on the current context and never decide where things go:
+  - `markW(mark)`, `marksW(marks)`: widths in scene px (with `GAP` 3 between marks). `fitBranch(marks, nameW, minName, room)` → `{nameMax, marks}`: how long the name may be and which marks fit in `room`, by the priority above.
+  - `drawMarks(marks, x, y, maxX)`: draws marks left to right from `x` on a 9 px text line at `y`, stopping before `maxX`; returns the end x.
+  - `milestoneFit(milestone, maxW)` → a fit (`w`, what is shown) or `null`; `drawMilestone(milestone, fit, x, y, pal, h)` draws it in a box `fit.w` × `h` (at least 10). `pal` is the style's sign colours (`edge`, `plate`, `ink`, `dim`).
+  - `wipW(wip)`, `drawWip(wip, x, y)`.
+
+A renderer decides only where: the free room on a branch's label line (`fitBranch`), a spot on the lane's floor for the milestone, and the tag drawing for releases. A new engine with lanes in any direction needs the same three: a text line next to each branch's name, a free strip along each trunk, and its own release tag drawing.
+
+The scene engine (`engine.js`) places them like this; labels never turn:
+
+| | right, left (bands) | up, down (columns) |
+|---|---|---|
+| branch markers | after the name on its label line, up to the CI lamp before the tip; mirrored (left): the name stays at the fork and the markers go before it | after the name beside the row, up to the column's edge; on the left of the trunk the markers go before the name, so they always run outward |
+| milestone | on the strip under the trunk at the lane's far end, clear of the tags (left: at the left end) | across the trunk, just past its end, clear of the lines, workers and names beside it; further on if they are in the way, left out when the column has no room |
+| release | the tag's plate as a station: cream, red canopy edge, lamp (teal: pre-release) | the same plate across the trunk at the tag's commit, no wider than the gap between the rows' names (the column's title strip still shows the newest tag) |
+| wip | after "n live" (left: before it), only short of the first fork of a row above the first | after "n live" in the column's title strip; the newest tag gets what is left |
 
 ## Connection and status
 
@@ -104,7 +152,7 @@ go test ./web/   # the samples decode strictly into protocol.State
 
 `docs/shots/tv/` holds the verification screenshots (1920×1080, headless Chromium, `t=3.3&now=state`). [tools/shots/README.md](../../tools/shots/README.md) says how to make them again.
 
-`make tv-sizes` opens the page at screen sizes from 720p to 16K, ultrawide, portrait and high DPR, and checks the layout through the page's own scene and drawing calls: no scrollbars, everything inside the window, text big enough to read across a room, whole-number scaling, every repo reachable by pages or scrolling, no console errors ([tools/uitest/README.md](../../tools/uitest/README.md)).
+`make tv-sizes` opens the page at screen sizes from 720p to 16K, ultrawide, portrait and high DPR, and checks the layout through the page's own scene and drawing calls: no scrollbars, everything inside the window, text big enough to read across a room, whole-number scaling, every repo reachable by pages or scrolling, no marker drawn over other text (`samples/markers.json`), no console errors ([tools/uitest/README.md](../../tools/uitest/README.md)).
 
 ### Animation choices and previews
 

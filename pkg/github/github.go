@@ -615,12 +615,12 @@ func (s *Source) commit(id string, git protocol.RepoGit, heads map[string]string
 func sameRepoGit(a, b protocol.RepoGit) bool {
 	return a.ID == b.ID && a.Name == b.Name && a.Trunk == b.Trunk && a.TrunkCI == b.TrunkCI &&
 		samePtr(a.Develop, b.Develop) && samePtr(a.Release, b.Release) &&
-		slices.Equal(a.Commits, b.Commits) && slices.Equal(a.Tags, b.Tags) &&
+		slices.Equal(a.Commits, b.Commits) && slices.Equal(a.Tags, b.Tags) && slices.Equal(a.Milestones, b.Milestones) &&
 		slices.EqualFunc(a.Branches, b.Branches, sameBranch)
 }
 
 func sameBranch(a, b protocol.Branch) bool {
-	if !samePtr(a.PR, b.PR) || !samePtr(a.Merged, b.Merged) {
+	if !protocol.SamePR(a.PR, b.PR) || !samePtr(a.Merged, b.Merged) {
 		return false
 	}
 	a.PR, b.PR, a.Merged, b.Merged = nil, nil, nil, nil
@@ -647,10 +647,16 @@ func copyRepoGit(g protocol.RepoGit) protocol.RepoGit {
 	}
 	out.Commits = append([]protocol.Commit{}, g.Commits...)
 	out.Tags = append([]protocol.Tag{}, g.Tags...)
+	if g.Milestones != nil {
+		out.Milestones = append([]protocol.Milestone{}, g.Milestones...)
+	}
 	out.Branches = make([]protocol.Branch, len(g.Branches))
 	for i, b := range g.Branches {
 		if b.PR != nil {
 			p := *b.PR
+			if p.Labels != nil {
+				p.Labels = append([]protocol.Label{}, p.Labels...)
+			}
 			b.PR = &p
 		}
 		if b.Merged != nil {

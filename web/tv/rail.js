@@ -129,28 +129,46 @@ function squashSets(r) {
   for (const b of r.branches) if (b.merged && b.style === "squash") (b.parent === "develop" ? dev : trunk).add(b.to);
   return { trunk, dev };
 }
+// The lane's lines come from the scene engine (lines.js), laid out along and across the
+// trunk; this is Branch Line's kit for them: beds and rails, diagonal where a line climbs
+// (slant), scarred ground where a branch was lifted by a squash or rebase.
+const lineGeo = () => ({ at: xAt, trunkFrom: 8, row: l => MAIN_Y - lvl(l), dev: MAIN_Y - LVL[1], slant: true, after: "keep" });
+const lanePieces = r => BWLines.pieces(r, lineGeo()).sort((a, b) => a.seq - b.seq); // in the order they were laid out
 function laneSegs(i, r) {
-  const top = laneTop(i), yM = top + MAIN_Y, segs = [], rb = rebasedSets(r), sq = squashSets(r);
-  segs.push({ k: "h", x1: 8, x2: xAt(r.commits), y: yM, P: P_MAIN, main: true, commits: r.commits, layer: 3, rebased: rb.trunk, squashed: sq.trunk });
-  if (r.develop) {
-    const d = r.develop, yd = top + LVL[1], rise = yM - yd, xd = xAt(d.from);
-    segs.push({ k: "d", x1: xd, y1: yM, x2: xd + rise, y2: yd, P: P_DEV, layer: 2 });
-    segs.push({ k: "h", x1: xd + rise, x2: xAt(d.to), y: yd, P: P_DEV, layer: 2, dev: true, from: d.from + 2, to: d.to, rebased: rb.dev, squashed: sq.dev });
-    for (const rel of r.releases || []) { const x = xAt(rel.at); segs.push({ k: "d", x1: x - rise, y1: yd, x2: x, y2: yM, P: P_DEV, layer: 2 }); }
-  }
-  for (const b of r.branches) {
-    const G = geom(i, r, b), st = b.merged ? (b.style || "merge") : null;
-    if (st === "squash" || st === "rebase") { segs.push({ k: "scar", G, layer: -1 }); continue; }
+  const top = laneTop(i), F = BWLines.frame("right", 0, top + MAIN_Y), y = c => F.pt(0, c)[1];
+  const segs = [], rb = rebasedSets(r), sq = squashSets(r), scarred = new Set();
+  for (const p of lanePieces(r)) {
+    if (p.kind !== "straight" && p.kind !== "riser") continue;
+    if (p.line === "trunk") { segs.push({ k: "h", x1: p.a1, x2: p.a2, y: y(0), P: P_MAIN, main: true, commits: r.commits, layer: 3, rebased: rb.trunk, squashed: sq.trunk }); continue; }
+    if (p.line === "develop" || p.line === "release") {
+      const d = r.develop;
+      if (p.kind === "riser") segs.push({ k: "d", x1: p.a1, y1: y(p.c1), x2: p.a2, y2: y(p.c2), P: P_DEV, layer: 2 });
+      else segs.push({ k: "h", x1: p.a1, x2: p.a2, y: y(p.c1), P: P_DEV, layer: 2, dev: true, from: d.from + 2, to: d.to, rebased: rb.dev, squashed: sq.dev });
+      continue;
+    }
+    const b = p.b;
+    if (p.state === "lifted") { if (!scarred.has(b)) { scarred.add(b); segs.push({ k: "scar", G: geom(i, r, b), layer: -1 }); } continue; }
     // Pale blue: a branch only on someone's computer, or the sleepers of commits not pushed yet.
     const P = !b.merged && b.local ? P_LOCAL : b.state === "none" ? P_RUST : P_BRANCH, layer = b.level === 1 ? 1 : -0.01 * (b.level - 2); // higher rows further back
-    segs.push({ k: "d", x1: G.xr, y1: G.py, x2: G.xh, y2: G.yb, P, layer });
+    if (p.kind === "riser") { segs.push({ k: "d", x1: p.a1, y1: y(p.c1), x2: p.a2, y2: y(p.c2), P, layer }); continue; }
     const working = b.who && !b.merged && b.state === "working";
     let local = null;
     if (!b.merged && !b.local && b.unpushed > 0) { local = new Set(); for (let k = Math.max(b.from + 1, b.to - b.unpushed + 1); k <= b.to; k++) local.add(k); }
-    segs.push({ k: "h", x1: G.xh, x2: b.merged ? G.xt - G.rise : G.xt, y: G.yb, P, layer, b, railEnd: working ? G.xt - SEG : null, local });
-    if (b.merged) segs.push({ k: "d", x1: G.xt - G.rise, y1: G.yb, x2: G.xt, y2: G.py, P, layer });
+    segs.push({ k: "h", x1: p.a1, x2: p.a2, y: y(p.c1), P, layer, b, railEnd: working ? xAt(b.to) - SEG : null, local });
   }
   return segs;
+}
+// Junction plates from the same layout: steel where a line forks off, brass where a branch
+// (or a release from develop) joins back by a merge.
+function lanePlates(i, r) {
+  const F = BWLines.frame("right", 0, laneTop(i) + MAIN_Y);
+  for (const p of lanePieces(r)) {
+    if (p.kind !== "fork" && p.kind !== "join") continue;
+    if (p.state === "lifted") continue;
+    if (p.kind === "join" && p.line === "branch" && (p.b.style || "merge") !== "merge") continue;
+    const [x, y] = F.pt(p.a, p.c);
+    plate(x, y, p.kind === "join");
+  }
 }
 
 // ---------------------------------------------------------------- static scene
@@ -196,15 +214,46 @@ function drawRepoTitle(i, r) {
   T2(fitText(nick || r.name, 110), 8, top + 4, "#f4f7fb");
   let x = 8;
   if (nick) x += T(fitText(r.name, 180), x, top + 25, "#7b86a2") + 8;
-  T(r.live + " live" + (r.hidden ? ", " + r.hidden + " not shown" : ""), x, top + 25, "#8d97ad");
+  x += T(r.live + " live" + (r.hidden ? ", " + r.hidden + " not shown" : ""), x, top + 25, "#8d97ad");
+  const wip = r.markers && r.markers.wip; // markers.js: more open PRs than display.markers.wip_limit
+  // Only where it stays clear of the rows above the first (their curves and labels).
+  if (wip) {
+    const clear = Math.min(W - 4, ...r.branches.filter(b => b.level >= 2).map(b => { const G = geom(i, r, b); return G.xh - 4; }));
+    if (x + 8 + BWMarkers.wipW(wip) <= clear) BWMarkers.drawWip(wip, x + 8, top + 25);
+  }
 }
 
-function stationGeom(i, tg) { const label = "⚑ " + tg.label, pw = textW(label) + 12, x2 = xAt(tg.at) + 8; return { label, x1: x2 - pw, x2, pw, y: laneTop(i) + 89 }; }
+function stationGeom(i, tg) { const label = tg.release ? tg.label : "⚑ " + tg.label, pw = textW(label) + 12 + (tg.release ? 9 : 0), x2 = xAt(tg.at) + 8; return { label, x1: x2 - pw, x2, pw, y: laneTop(i) + 89 }; }
 function drawStation(i, tg) {
   const s = stationGeom(i, tg);
+  if (tg.release) { drawReleaseStation(s, tg); return; }
   R(s.x1, s.y, s.pw, 11, "#8f897c"); R(s.x1, s.y, s.pw, 1, BRASS); R(s.x1, s.y + 1, s.pw, 1, "#b9b2a3"); R(s.x1, s.y + 10, s.pw, 1, "#5f5a50");
   R(s.x1, s.y, 1, 11, "#6f695d"); R(s.x2 - 1, s.y, 1, 11, "#6f695d");
   T(s.label, s.x1 + 6, s.y + 2, "#2a2010");
+}
+// Markers (markers.js): a tag with a published release gets a proper station: the
+// platform in cream with a red canopy edge and a little station lamp (pre-release: a
+// teal canopy and a dark lamp).
+function drawReleaseStation(s, tg) {
+  const canopy = tg.pre ? "#2f7262" : "#b8322a", hi = tg.pre ? "#5fbfa2" : "#e0675c";
+  R(s.x1, s.y, s.pw, 11, "#d8cfb8"); R(s.x1, s.y + 10, s.pw, 1, "#7a6f58");
+  R(s.x1, s.y, 1, 11, "#8f8470"); R(s.x2 - 1, s.y, 1, 11, "#8f8470");
+  for (let x = s.x1; x < s.x2; x += 4) { R(x, s.y, 2, 2, canopy); R(x + 2, s.y, 2, 2, hi); }
+  const lx = s.x1 + 5;
+  R(lx, s.y + 3, 1, 7, "#3a3530"); R(lx - 1, s.y + 2, 3, 2, tg.pre ? "#4a5266" : "#ffcf6e");
+  T(s.label, s.x1 + 10, s.y + 2, tg.pre ? "#1d4b40" : "#5a1e14");
+}
+// The lane's milestone (markers.js): a signboard on the platform strip at the far
+// (future) end of the line, right of the stations: pennant, title, progress, "6/10", due.
+function drawMilestoneSign(i, r) {
+  const m = r.markers && r.markers.milestone; if (!m) return;
+  const right = W - 16;
+  let left = X0;
+  for (const tg of r.tags || []) left = Math.max(left, stationGeom(i, tg).x2 + 8);
+  const f = BWMarkers.milestoneFit(m, right - left); if (!f) return;
+  const x = right - f.w, y = laneTop(i) + 89;
+  R(x + 4, y + 11, 1, 2, "#5a4a36"); R(x + f.w - 5, y + 11, 1, 2, "#5a4a36");
+  BWMarkers.drawMilestone(m, f, x, y, { plate: "#2a2216", edge: "#7a5a30", ink: "#f0e6c8", dim: "#c8b890" }, 11);
 }
 
 function drawStakes(i, r) {
@@ -237,11 +286,21 @@ function drawBranchLabel(G, b, mergedWord) {
     const suffix = b.mergingNow ? "✓ merged" : st === "squash" ? "✓ squashed" : st === "rebase" ? "✓ rebased" : (mergedWord ? "✓ merged" : "✓");
     T(suffix, x, y, b.mergingNow ? "#6ee07a" : "#5fa070"); return;
   }
-  if (SC && SC.labelEnd) { localChip(x, y + 1, b); b._labelEnd = x; return; } // display.branch_label "end": the name is drawn right of the tip
-  // An open branch's label stops at its tip, where the worker and name tag stand.
+  // Markers (markers.js) follow the name and its chip; they stop short of the CI signal.
+  const hasMarks = !!(b.marks && b.marks.length), marksTo = G.xt - (b.ci ? 18 : 0);
+  if (SC && SC.labelEnd) { // display.branch_label "end": the name is drawn right of the tip
+    const cw = localChip(x, y + 1, b);
+    b._labelEnd = hasMarks ? BWMarkers.drawMarks(b.marks, cw ? x + cw + 1 : x - BWMarkers.GAP, y + 1, marksTo) : x;
+    return;
+  }
+  // An open branch's label stops at its tip, where the worker and name tag stand. The name
+  // keeps at least 50 px; the state markers get the room after that before the rest of
+  // the name, and label badges what is left.
   const chipW = localText(b) ? textW(localText(b)) + 9 : 0;
-  x += T(fitText(name, Math.max(50, G.xt - x + 4 - chipW)), x, y, b.state === "none" ? "#a3acc0" : "#f0f3f8");
+  const fit = hasMarks ? BWMarkers.fitBranch(b.marks, textW(name), 50, marksTo - x - chipW - 1) : null;
+  x += T(fitText(name, fit ? fit.nameMax : Math.max(50, G.xt - x + 4 - chipW)), x, y, b.state === "none" ? "#a3acc0" : "#f0f3f8");
   if (chipW) x += 4 + localChip(x + 4, y + 1, b);
+  if (fit) x = BWMarkers.drawMarks(fit.marks, x + 1, y + 1, marksTo + 2);
   b._labelEnd = x;
 }
 // Name, OS and remote marker beside the pet; a second line for "asleep" / "your turn".
@@ -287,13 +346,9 @@ function drawLaneStatic(i, r) {
   const sq = squashSets(r), yM = top + MAIN_Y;
   for (const k of sq.trunk) weld(xAt(k - 1) + 1, xAt(k), yM);
   for (const k of sq.dev) weld(xAt(k - 1) + 1, xAt(k), top + LVL[1]);
-  if (r.develop) { plate(xAt(r.develop.from), yM, false); for (const rel of r.releases || []) plate(xAt(rel.at), yM, true); }
-  r.branches.forEach(b => {
-    const G = geom(i, r, b), st = b.merged ? (b.style || "merge") : null;
-    if (st !== "squash" && st !== "rebase") plate(G.xr, G.py, false);
-    if (st === "merge") plate(G.xt, G.py, true);
-  });
+  lanePlates(i, r);
   (r.tags || []).forEach(tg => drawStation(i, tg));
+  drawMilestoneSign(i, r);
   if (r.develop) drawAheadSign(i, r); else drawStakes(i, r);
   drawRepoTitle(i, r);
   T(fitText(r.trunk, 100), 114, top + 64, "#9aa5bd");
