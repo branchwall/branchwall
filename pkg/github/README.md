@@ -57,8 +57,10 @@ This is the complete list. The HTTP client checks every request against it (`all
 | `GET /repos/{o}/{r}/installation` | which App installation covers the repo (App mode only; signed with the App's JWT) | the installation id |
 | `GET /repos/{o}/{r}` | the default branch, which is the trunk unless an admin set one | the branch name |
 | `GET /repos/{o}/{r}/branches` | branch names and their head commits | names and SHAs |
-| `GET /repos/{o}/{r}/pulls` | open PRs (`state=open`) and PRs merged in the last 7 days (`state=closed`) | number, state, draft flag, head and base branch with their SHAs and repo name, update and merge times, merge commit SHA (never the title or description) |
+| `GET /repos/{o}/{r}/pulls` | open PRs (`state=open`) and PRs merged in the last 7 days (`state=closed`) | number, state, draft flag, head and base branch with their SHAs and repo name, open, update and merge times, merge commit SHA, label names and colours, the milestone's number, title and due date, requested reviewers' logins and team slugs (never the title or description) |
 | `GET /repos/{o}/{r}/pulls/{n}/commits` | a merged PR's commits, to tell a squash from a rebase ([below](#merge-method-heuristic)) | per commit: SHA, parents, dates, first line of the message, a hash of the message, author and committer names and emails (in memory only) |
+| `GET /repos/{o}/{r}/pulls/{n}/reviews` | an open PR's reviews, for its review state; only the 30 most recently updated open PRs, up to 3 pages | per review: the reviewer's login, state and time (never the review's text); logins are used in memory only and never reach the TV |
+| `GET /repos/{o}/{r}/pulls/{n}` | whether an open PR has merge conflicts; the same 30 PRs | `mergeable_state` only |
 | `GET /repos/{o}/{r}/commits` | the trunk's recent history (`?sha=<trunk>`), and one commit's date and parents (`?sha=<sha>&per_page=1`, the head of a branch or a merge commit) | as above |
 | `GET /repos/{o}/{r}/commits/{sha}/check-runs` | CI on the trunk, `develop` and branch heads | each run's name, status and conclusion, combined into one CI state |
 | `GET /repos/{o}/{r}/commits/{sha}/status` | CI from commit statuses | each status's context and state, combined likewise |
