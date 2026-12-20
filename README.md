@@ -33,7 +33,7 @@ Branchwall shows metadata about work in progress, not the work itself. It is not
 
 **What the TV shows** is up to the admin, on the settings page's **Privacy** tab. Each person can appear by name, initials, a pseudonym, or as an anonymous worker with no label. People, repos and branch names (for example `security/*`) can be hidden. The server applies these before anything reaches a TV. Anyone can keep their own machine off the board with `branchwall-agent hide`, or stop sending entirely with `branchwall-agent pause`.
 
-You can check all of this yourself: `branchwall-agent log` prints the last 20 requests exactly as they were sent. The full list of what is collected, how long it is kept and who sees it is in [docs/privacy.md](docs/privacy.md).
+You can check all of this yourself: `branchwall-agent log` prints the last 20 event batches exactly as they were sent. The full list of what is collected, how long it is kept and who sees it is in [docs/privacy.md](docs/privacy.md).
 
 ## Quick start
 
@@ -100,7 +100,7 @@ curl -fsSL https://<server>/install.sh | sh -s BWJ-XXXX-XXXX-XXXX
 
 The `BWJ-…` part is a one-use join code: it expires after 30 minutes, and the agent's token is never shown. The script served by your server already knows the server's address. The panel also has the PowerShell version for Windows, and a prompt you can paste into an AI chat instead.
 
-The install scripts never need root or admin rights, and they check the download against the release's signed checksums. `join` adds hooks to every supported tool it finds installed on the machine, and lists any it skipped. Run `branchwall-agent status` to check it is connected, and `branchwall-agent leave` to remove the hooks and the saved token. More: [Adding a machine](deploy/README.md#adding-a-machine) and [internal/agent/README.md](internal/agent/README.md).
+The install scripts never need root or admin rights, and they check the download against the release's signed checksums. `join` adds hooks to every supported tool it finds installed on the machine, and lists any it skipped; to choose them yourself, add `--tool claude-code,copilot` to the command (PowerShell: `-Tool claude-code,copilot`). Running the installer again later, to update, keeps the tools the machine already reports from and only tells you about new ones. Run `branchwall-agent status` to check it is connected, and `branchwall-agent leave` to remove the hooks and the saved token. More: [Adding a machine](deploy/README.md#adding-a-machine) and [internal/agent/README.md](internal/agent/README.md).
 
 ### 5. Open the TV
 
@@ -134,6 +134,7 @@ Every release publishes a `checksums.txt` signed with the Branchwall release key
 | | |
 |---|---|
 | [docs/privacy.md](docs/privacy.md) | what is collected, kept and shown, and the privacy controls |
+| [docs/security.md](docs/security.md) | the security model: what the agent sends, signed releases, how tokens are stored, server hardening |
 | [docs/architecture.md](docs/architecture.md) | how the parts fit together |
 | [deploy/README.md](deploy/README.md) | where to run the server, Docker, systemd, reverse proxies, adding machines, backups |
 | [deploy/tv/README.md](deploy/tv/README.md) | driving the TV |
@@ -154,7 +155,7 @@ Every release publishes a `checksums.txt` signed with the Branchwall release key
 
 How to build, test and send a change: [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not in a public issue. How Branchwall protects your data, and what each part can and cannot see, is in [docs/security.md](docs/security.md).
 
 ## Licence
 

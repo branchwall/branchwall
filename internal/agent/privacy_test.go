@@ -685,7 +685,8 @@ func TestPrivacyTeamPolicy(t *testing.T) {
 		!strings.Contains(out, "off       os               you turned it off") || strings.Contains(out, "teleport") {
 		t.Fatalf("privacy: %q", out)
 	}
-	if _, out, _ := run("status"); !strings.Contains(out, "Fields:     all but os (you); branch, folder (team policy)") || strings.Contains(out, "Warning") {
+	if _, out, _ := run("status"); !strings.Contains(out, "Fields:     all but os (you); branch, folder (team policy)") || strings.Contains(out, "Warning") ||
+		!strings.Contains(out, "your team's policy keeps folder names off") || strings.Contains(out, "folder name and branch sent") {
 		t.Fatalf("status: %q", out)
 	}
 	if _, out, _ := run("privacy", "on", "branch"); !strings.Contains(out, "Your team's policy keeps branch off") {

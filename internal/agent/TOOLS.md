@@ -98,7 +98,11 @@ Sources (docs): https://docs.github.com/en/copilot/reference/copilot-cli-referen
 - Policy: `/etc/github-copilot/policy.d/*.json`.
 - `~/.copilot/config.json` is no longer read for hooks.
 
-Because the folder is globbed, **the agent writes a file of its own, `branchwall.json`**, and never edits the user's `hooks.json`. `leave` deletes that file.
+Because the folder is globbed, **the agent writes a file of its own, `branchwall.json`**, and never edits the user's `hooks.json`. `leave` deletes that file. If `join` created the `hooks/` folder for it, `leave` removes the folder too once it is empty.
+
+### How join tells it is installed
+
+`COPILOT_HOME` set, `copilot` on `PATH`, or a file in `~/.copilot` that the CLI itself writes: `config.json` (application state: sign-in, installed plugins) or `session-state/` (one folder per session), both listed as managed by the CLI in https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference. A hook file of the user's own in `~/.copilot/hooks/` counts too. A bare `~/.copilot` does not: a Windows machine without Copilot CLI had one holding only `logs/`, left by another GitHub tool.
 
 The Copilot **cloud** agent reads only repo `.github/hooks/*.json`, so the agent can't hook it (it runs on GitHub's machines anyway). **VS Code** agent hooks (Preview) use the same file locations and events. Whether VS Code's agent mode loads `~/.copilot/hooks/` is not confirmed; if it does, its sessions would also report as `copilot`.
 

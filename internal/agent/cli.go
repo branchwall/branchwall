@@ -45,10 +45,14 @@ Usage:
 
 join checks the token, saves it in a file only you can read and adds hooks
 to every supported tool it finds installed (or only those named by --tool,
-a comma list of claude-code, codex, copilot). It says why it picked each
-tool and which it skipped. A tool counts as installed when its folder
+a comma list of claude-code, codex, copilot). When the machine already has
+Branchwall hooks in some tools (from any server), join without --tool
+updates exactly those and adds no others; it names each tool it found but
+left out, with the join --tool command that adds it. It says why it picked
+each tool and which it skipped. A tool counts as installed when its folder
 variable is set, its folder is in your home directory, or its command is
-on PATH:
+on PATH; for Copilot CLI the folder must hold config.json or
+session-state, which the CLI writes, or a hook file of your own:
   claude-code  $CLAUDE_CONFIG_DIR/settings.json or ~/.claude/settings.json
                (--settings picks another file)
   codex        $CODEX_HOME/hooks.json or ~/.codex/hooks.json
@@ -60,7 +64,9 @@ tool later. Instead of a token,
 30 minutes); join swaps it for the token. --dry-run with --code checks the
 code without using it. leave removes exactly
 those hooks, the token and the offline queue; leave --tool removes one
-tool's hooks and keeps the rest.
+tool's hooks and keeps the rest. A folder join made for a hooks file
+(such as ~/.copilot/hooks) goes too, once nothing else is in it. status
+lists each tool as hooked, found but not hooked, or not found.
 
 name sets this machine's worker name for the TV (e.g. "Bret"): up to 24
 letters, digits, spaces and . - _ '. With no argument it prints the name;
@@ -335,31 +341,14 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		token = old.Token
 	}
 	// why says, per tool, why join hooks it; skipped lists the tools it
-	// leaves out. Both are printed, so nobody has to guess.
+	// leaves out, and held the installed ones a re-join does not add. All
+	// are printed, so nobody has to guess.
 	why := map[*Tool]string{}
-	var skipped []*Tool
+	var skipped, held []*Tool
+	var heldWhy map[*Tool]string
 	if tools == nil {
-		// Every tool that looks installed, plus any hooked by an earlier
-		// join, so a re-join keeps them all up to date.
-		tools, why = detectTools()
-		if old != nil {
-			for id := range old.HookFiles() {
-				if t := ToolByID(string(id)); t != nil && !containsTool(tools, t) {
-					tools = append(tools, t)
-					why[t] = "hooked by an earlier join"
-				}
-			}
-		}
-		if f.values["settings"] != "" && !containsTool(tools, claudeTool) {
-			tools = append(tools, claudeTool)
-			why[claudeTool] = "--settings given"
-		}
-		tools = sortTools(tools)
-		for _, t := range Tools {
-			if !containsTool(tools, t) {
-				skipped = append(skipped, t)
-			}
-		}
+		p := pickTools(old, f.values["settings"])
+		tools, why, held, heldWhy, skipped = p.tools, p.why, p.held, p.heldWhy, p.skipped
 	} else {
 		for _, t := range tools {
 			why[t] = "--tool"
@@ -467,6 +456,7 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stdout, "%s (%s): %s already has the hooks; no change.\n", c.tool.Label, why[c.tool], c.change.Path)
 			}
 		}
+		printHeld(stdout, server, tools, held, heldWhy, true)
 		printSkipped(stdout, skipped)
 		return 0
 	}
@@ -501,6 +491,16 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		Repos: cleanRepoList(rl.Repos), ChatNames: rl.ChatNames, AgentMin: rl.AgentMin, ServerAccepts: rl.Accepts, PolicyOff: rl.CollectOff,
 		Settings: files[string(protocol.AgentClaudeCode)], Tools: files,
 		JoinedAt: time.Now().UTC(),
+	}
+	// Folders join creates for a hooks file (Copilot CLI's hooks/, say) are
+	// remembered, so leave can take them away again once they are empty.
+	if old != nil {
+		cfg.CreatedDirs = append(cfg.CreatedDirs, old.CreatedDirs...)
+	}
+	for _, c := range changes {
+		if c.change.Changed() {
+			cfg.CreatedDirs = addDirs(cfg.CreatedDirs, c.change.NewDirs...)
+		}
 	}
 	if old != nil {
 		cfg.AutoUpdate = old.AutoUpdate       // the machine's choice, like the worker name
@@ -537,6 +537,11 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = os.Remove(filepath.Join(dir, stateFile))
 	_ = os.Remove(filepath.Join(dir, namesFile))
+	// Another server: the last update check (its policy, its offer) was
+	// that server's. The first hook schedules this one's.
+	if old == nil || old.Server != server {
+		_ = os.Remove(filepath.Join(dir, updateStateFile))
+	}
 
 	fmt.Fprintf(stdout, "Joined %s as %s (%d repos on the server's list).\n", server, name, len(cfg.Repos))
 	if workerName != "" {
@@ -556,6 +561,7 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
+	printHeld(stdout, server, tools, held, heldWhy, false)
 	printSkipped(stdout, skipped)
 	p := PrivacyFor(cfg, nil)
 	if off := p.OffNames(); len(off) > 1 || (len(off) == 1 && off[0] != FieldFolder) {
@@ -599,6 +605,19 @@ func joinPrivacy(f *flags) (off []string, given bool, err error) {
 		}
 	}
 	return off, true, nil
+}
+
+// printHeld lists the tools a re-join found installed but did not add,
+// one line each, with the command that adds it.
+func printHeld(w io.Writer, server string, hooked, held []*Tool, why map[*Tool]string, dryRun bool) {
+	verb := "not added"
+	if dryRun {
+		verb = "would not be added"
+	}
+	for _, t := range held {
+		fmt.Fprintf(w, "%s: found (%s) but %s: this machine already reports from %s, and joining again keeps the same tools. To add it: branchwall-agent join %s --tool %s\n",
+			t.Label, why[t], verb, toolLabels(hooked), server, t.Agent)
+	}
 }
 
 // printSkipped lists the supported tools join left alone, and how to hook
@@ -658,6 +677,10 @@ func cmdLeave(args []string, stdout, stderr io.Writer) int {
 		}
 		tools = sortTools(tools)
 	}
+	var created []string
+	if cfg != nil {
+		created = cfg.CreatedDirs
+	}
 	settings := f.values["settings"]
 	if settings != "" && len(tools) != 1 && only != nil {
 		fmt.Fprintln(stderr, "--settings needs exactly one --tool")
@@ -693,6 +716,11 @@ func cmdLeave(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "%s: no branchwall hooks in %s.\n", t.Label, path)
 		}
 		delete(files, t.Agent)
+		var removed []string
+		removed, created = removeEmptyDirs(created, change.Path)
+		for _, d := range removed {
+			fmt.Fprintf(stdout, "%s: removed the empty folder %s (join had made it).\n", t.Label, d)
+		}
 	}
 	if only != nil && cfg != nil {
 		// Leaving some tools keeps the join for the others.
@@ -702,6 +730,7 @@ func cmdLeave(args []string, stdout, stderr io.Writer) int {
 				c.Tools[string(id)] = p
 			}
 			c.Settings = files[protocol.AgentClaudeCode]
+			c.CreatedDirs = created
 		})
 		if err != nil {
 			fmt.Fprintln(stderr, "cannot save the config:", err)
@@ -734,6 +763,7 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	}
 	if cfg == nil {
 		fmt.Fprintln(stdout, "Not joined. Run: branchwall-agent join <server-url> --token <token>")
+		printToolStatus(stdout, nil)
 		return 1
 	}
 	st := LoadState(dir)
@@ -769,9 +799,12 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintln(stdout, "Sharing:    on")
 	}
-	if cfg.ShareFolders {
+	switch {
+	case cfg.ShareFolders && PrivacyFor(cfg, nil).Why(FieldFolder) == whyPolicy:
+		fmt.Fprintln(stdout, "Elsewhere:  nothing but \"busy elsewhere\" for work outside the board's repos (your team's policy keeps folder names off, though folders share is on)")
+	case cfg.ShareFolders:
 		fmt.Fprintln(stdout, "Elsewhere:  folder name and branch sent for work outside the board's repos (branchwall-agent folders private to stop)")
-	} else {
+	default:
 		fmt.Fprintln(stdout, "Elsewhere:  nothing but \"busy elsewhere\" for work outside the board's repos (branchwall-agent folders share to send folder names)")
 	}
 	priv := PrivacyFor(cfg, nil)
@@ -826,7 +859,37 @@ func cmdStatus(stdout, stderr io.Writer) int {
 		}
 		label = "           "
 	}
+	printToolStatus(stdout, cfg)
 	return 0
+}
+
+// printToolStatus lists every supported tool: hooked (per the config or
+// its hooks file, as join decides), found but not hooked (with why it
+// looks installed and how to add it), or not found.
+func printToolStatus(w io.Writer, cfg *Config) {
+	server := "<server>"
+	if cfg != nil && cfg.Server != "" {
+		server = cfg.Server
+	}
+	hooked := hookedTools(cfg, "")
+	label := "Tools:     "
+	for _, t := range Tools {
+		var line string
+		_, isHooked := hooked[t]
+		switch why := t.Detect(); {
+		case isHooked:
+			line = "hooked"
+			if cfg == nil {
+				line = "Branchwall hooks still " + strings.TrimPrefix(hooked[t], "already hooked ") + " (leave removes them)"
+			}
+		case why != "":
+			line = fmt.Sprintf("found (%s), not hooked; to add it: branchwall-agent join %s --tool %s", why, server, t.Agent)
+		default:
+			line = fmt.Sprintf("not found (%s)", notFound(t))
+		}
+		fmt.Fprintf(w, "%s %s: %s\n", label, t.Label, line)
+		label = "           "
+	}
 }
 
 // hooksPointAt reports whether our hook commands use exe.
@@ -1007,12 +1070,18 @@ func printBuildStatus(stdout io.Writer, dir string, cfg *Config) {
 	}
 	us := loadUpdateState(dir)
 	fmt.Fprintf(stdout, "Updates:    %s\n", autoUpdateLine(cfg, us))
-	if us.LastCheck.IsZero() {
+	switch {
+	case us.LastCheck.IsZero():
 		fmt.Fprintln(stdout, "Last check: none yet")
-	} else {
+	case !us.current(buildinfo.Version):
+		// Made by the binary this one replaced: its result and offer are
+		// about that binary. The next check (us.NextCheck) is this one's.
+		fmt.Fprintf(stdout, "Last check: none by this binary (%s) yet; the one %s was by the binary it replaced\n",
+			buildinfo.Version, ago(us.LastCheck))
+	default:
 		fmt.Fprintf(stdout, "Last check: %s, %s\n", ago(us.LastCheck), us.LastResult)
 	}
-	if us.Available != "" {
+	if us.Available != "" && us.Available != buildinfo.Version && us.current(buildinfo.Version) {
 		fmt.Fprintf(stdout, "            %s is available: branchwall-agent update\n", us.Available)
 	}
 }
