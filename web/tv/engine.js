@@ -159,7 +159,7 @@ function drawLines(i, r, t, animatedOnly) {
 function branchPoints(i, r, b) {
   const F = frameOf(i), cp = b.parent === "develop" && r.develop ? laneGeo().dev : 0, cr = rowC(b.level);
   const rise = PACK.slant ? Math.abs(cr - cp) : 0; // slanted risers reach the row this much further along
-  return { F, cp, cr, af: at(b.from), at: at(b.to), side: cr >= 0 ? 1 : -1, tip: F.pt(at(b.to), cr), fork: F.pt(at(b.from), cp), bend: F.pt(at(b.from) + rise, cr) };
+  return { F, cp, cr, af: at(b.from), bendA: at(b.from) + rise, at: at(b.to), side: cr >= 0 ? 1 : -1, tip: F.pt(at(b.to), cr), fork: F.pt(at(b.from), cp), bend: F.pt(at(b.from) + rise, cr) };
 }
 // Room for text beside a column's row, outward: from x to the column's edge.
 function sideRoom(i, x, side) { return side > 0 ? colX(i) + colW() - 3 - x : x - colX(i) - 3; }
@@ -309,7 +309,7 @@ function drawMilestoneColumn(i, r, m) {
 function drawDevelopName(i, r) {
   const d = r.develop, F = frameOf(i), c = laneGeo().dev, s = (d.name || "develop") + (d.ahead ? " \u00b7 " + d.ahead : "");
   if (VERT) {
-    const p = F.pt(at(d.from) + 4, c), x = p[0] + 6, y = DIR === "up" ? p[1] - 9 : p[1];
+    const p = F.pt(at(d.from) + (PACK.slant ? Math.abs(c) : 0) + 4, c), x = p[0] + 6, y = DIR === "up" ? p[1] - 9 : p[1];
     T(fitText(s, sideRoom(i, x, 1)), x, y, "#8fe3c6");
     return;
   }
@@ -326,7 +326,8 @@ function drawBranchLabel(i, r, b) {
   // markers.js: an open branch's markers follow its name, in the room the name leaves.
   const marks = !b.merged && b.marks && b.marks.length ? b.marks : null;
   if (VERT) {
-    const p = P.F.pt(P.af + 4, P.cr), x0 = P.side > 0 ? p[0] + 7 : p[0] - 7, y = DIR === "up" ? p[1] - 9 : p[1];
+    // Beside the row where it starts running along the column: past a slanted riser's bend.
+    const p = P.F.pt(P.bendA + 4, P.cr), x0 = P.side > 0 ? p[0] + 7 : p[0] - 7, y = DIR === "up" ? p[1] - 9 : p[1];
     const room = sideRoom(i, x0, P.side);
     if (marks) { const fit = BWMarkers.fitBranch(marks, textW(s), Math.min(40, Math.max(20, room)), room); nameMarks(fitText(s, fit.nameMax), fit.marks, x0, y, col, P.side < 0); return; }
     s = fitText(s, Math.max(20, room));
