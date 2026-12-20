@@ -1,2 +1,0 @@
-### Changed
-- Agent: work outside the board's repos is now sent with no repo, folder name or branch, as the install prompt promises. The TV shows such a session in the odd-jobs corner as "elsewhere", and a permission prompt there reads "… needs approval elsewhere". To keep showing the folder name and branch, run `branchwall-agent folders share` on that machine (`folders private` undoes it; `status` shows which is on).

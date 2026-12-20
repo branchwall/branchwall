@@ -1,2 +1,0 @@
-### Changed
-- The install scripts served by a Branchwall server (`/install.sh`, `/install.ps1`) now download the agent from GitHub Releases first. Only if that fails do they use the server's own copy, and they say on stderr that GitHub could not be reached. Both sources get the same checks (SHA-256, release signature, version), and the output names the source and release installed. `--from` / `-From` still uses only the URL given, with no fallback.
