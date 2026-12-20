@@ -1,5 +1,0 @@
-### Added
-- TV: markers for the everyday parts of managing a project, in both styles: a milestone signpost at the end of each trunk (progress, closed / total, days left or late), release tags drawn as a gauge (Pipes) or a station (Railway), pull request labels as coloured badges, and signs for waiting for review (with how long), approved, changes requested, merge conflicts, blocked, drafts and stale branches. A repo with more open pull requests than a work-in-progress limit shows a WIP sign. Markers only use free room, so the layout does not change.
-- Settings: Display → Markers turns each kind on or off, picks which labels to show or hide (`priority:*`), which labels mean blocked, how many labels per branch, the current or next milestone, when a branch counts as stale and the WIP limit.
-- GitHub: pull request reviews, labels and milestones update the board straight away when the GitHub App is subscribed to the *Pull request review*, *Label* and *Milestone* events; otherwise at the next poll. No new permissions are needed.
-- Embedding: `Limits.Markers` and `Server.SetMarkerKinds` choose which marker kinds a server offers.

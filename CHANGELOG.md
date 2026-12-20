@@ -7,6 +7,41 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.2.0 (2026-12-20)
+
+Per-field privacy settings and a team policy, views for TVs that show only some repos, markers for the PR facts teams track, and scene packs that draw their own lines in any direction. The agent sends nothing about work outside the board's repos, and the server reads GitHub through a fixed list of calls.
+
+### Added
+- **Agent privacy settings.** `branchwall-agent privacy` chooses, per machine, which optional fields are sent: `remote` (SSH), `os`, `branch`, `unpushed`, `worker` (name), `detail` (thinking vs. working and helpers) and `folder`. `privacy minimal` turns them all off and `privacy all` turns them back on; `status` shows a `Fields:` line. The choice is kept across `join`, which also takes `--privacy minimal` or `--privacy-off <fields>`, and `BRANCHWALL_PRIVACY_OFF` sets it for install scripts. What is off is not read, not queued and not sent.
+- **Team privacy policy.** Settings → Privacy → "What agents may send": unticking a field stops every machine in the team sending it. Agents pick it up with the repo list, and the server also drops the field from every event it receives, so older agents are covered. People can turn more off on their own machine, never less.
+- **Views.** A TV can show a named set of repos instead of all of them, for example one TV per team. Make views on the settings page's Repos tab and open a TV with `/tv/?view=<name>`. Privacy settings apply in every view, and an unknown view shows a notice, never all repos. Embedders can assign a view to each display (`DisplayLooker`) and limit them with `Limits.MaxViews`.
+- **Markers.** The TV shows the everyday facts of managing a project, in every style and direction: pull request labels as coloured badges; waiting for review (and for how long), approved, changes requested, merge conflicts, blocked, drafts and stale branches; a milestone signpost with progress and days left; release tags as stations or gauges; and a WIP sign when a repo has more open pull requests than its limit. Markers only use free room, so the layout does not change. Settings → Display → Markers chooses which show and which labels count. With the GitHub App subscribed to the *Pull request review*, *Label* and *Milestone* events they update straight away; no new permissions are needed. Embedders choose the kinds a server offers with `Limits.Markers`.
+- **Scene packs that draw the lines.** With `scene.lines` a pack supplies the tiles for the trunk, branches, forks, merges and tips, and the TV lays the lanes out from them (docs/packs.md, "Lines"). `examples/packs/lines-example` is a small pack to start from.
+  - **Any direction:** a pack declares its `directions` (right, up, down, left), and Display → Scene → Direction, the TV's quick settings or `?direction=` pick one. Up and down draw each repo as a column; names stay upright.
+  - **Merges:** `.merging` tiles animate a merge, sweeping from the fork to the join, unless the screen asks for reduced motion. After a merge a pack can keep, fade or fill the branch (`after_merge`).
+  - **Detail levels:** a pack can add sheets at 2, 3 or 4 image pixels per scene pixel (`scene.lines.detail`). A TV draws the highest level its screen shows at least 1:1 and fetches only that level; `?detail=1` caps it.
+  - A pack can move the CI lamp off its own tip art (`scene.lines.lamp`).
+- **Installers choose the AI tools:** `install-agent.sh --tool` and `install-agent.ps1 -Tool` take a comma list of `claude-code`, `codex` and `copilot`, passed to `join --tool`.
+- **Server:** events may leave out `os` (the TV then draws no OS chip), and the agents' repo list says so (`"accepts":["no_os"]`). A new agent with `os` off sends nothing to an older server, and says why in `privacy` and `status`.
+- **Security policy:** [SECURITY.md](https://github.com/branchwall/branchwall/blob/main/SECURITY.md) explains how to report a vulnerability, which versions get fixes and the safe harbour for good-faith research. [docs/security.md](https://github.com/branchwall/branchwall/blob/main/docs/security.md) describes what the agent sends, how releases are signed and how the server protects itself.
+
+### Changed
+- **Agent: work outside the board's repos is sent with no repo, folder name or branch**, as the install prompt promises. The TV shows such a session in the odd-jobs corner as "elsewhere". To keep showing the folder name and branch on a machine, run `branchwall-agent folders share` there (`folders private` undoes it).
+- **Agent: running `join` again keeps the tools already hooked.** It updates exactly those and no longer adds newly found ones; for each one it leaves out it prints the command that adds it. A first join still hooks every tool it finds, and `--tool` always wins. `status` lists each tool as hooked, found but not hooked, or not found.
+- **Agent: GitHub Copilot CLI counts as installed** only when `COPILOT_HOME` is set, `copilot` is on `PATH`, or `~/.copilot` holds `config.json` or `session-state/` (or a hook file of your own). A `~/.copilot` folder holding only `logs/` no longer does.
+- **One shared look for every Branchwall page** (`web/ui/branchwall.css`, served at `/ui/branchwall.css`). The settings page follows the device's light or dark setting and gains a footer with links to what Branchwall sees, privacy and terms; dark looks as before.
+- **Install scripts download the agent from GitHub Releases first.** Only if that fails do they use the server's own copy, and they say so. Both sources get the same checks (SHA-256, release signature, version). `--from` / `-From` still uses only the URL given.
+- **GitHub: no more diffs.** Ahead/behind counts come from a GraphQL query that returns only counts and commit ids, and a branch head's date from the commit list, instead of endpoints whose answers carried file patches.
+- Pack validation knows `directions` and `scene.lines`; packs without them work exactly as before.
+
+### Fixed
+- Agent: after a reinstall or a manual swap, `status` no longer shows the replaced binary's last update check. Joining a different server also clears the last server's update check and policy.
+- Agent: `leave --tool copilot` also removes the `~/.copilot/hooks` folder when `join` created it and it is empty, and the agent no longer keeps a backup of its own Copilot hooks file.
+- Privacy: the privacy page and the settings page's privacy statement now say exactly what the server keeps from GitHub, what the agent reads on the machine without sending, what the public listener serves and what the server log records.
+
+### Security
+- GitHub: the server calls only a fixed list of GitHub API endpoints and refuses any other request before it is sent, so it can never read file contents, trees, blobs, archives or diffs. The list, with the reason for each call, is in `pkg/github/README.md`.
+
 ## v0.1.3 (2026-12-17)
 
 Portrait TVs, a screen-size picker for the settings page's previews, and one live stream per display for servers that embed Branchwall.
