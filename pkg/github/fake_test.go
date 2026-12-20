@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -107,14 +108,14 @@ func widgetsRoutes() map[string]string {
 		"GET " + p + "/pulls/13/commits":                            "widgets/pull_13_commits.json",
 		"GET " + p + "/pulls/14/reviews":                            "widgets/pull_14_reviews.json",
 		"GET " + p + "/pulls/14":                                    "widgets/pull_14.json",
-		"GET " + p + "/commits/" + sha40("d000002"):                 "widgets/commit_d000002.json",
-		"GET " + p + "/commits/" + sha40("e000001"):                 "widgets/commit_e000001.json",
-		"GET " + p + "/commits/" + sha40("a140002"):                 "widgets/commit_a140002.json",
-		"GET " + p + "/commits/" + sha40("57a1e01"):                 "widgets/commit_57a1e01.json",
-		"GET " + p + "/compare/" + cmpPath("c000007", "d000002"):    "widgets/compare_main_develop.json",
-		"GET " + p + "/compare/" + cmpPath("c000007", "a140002"):    "widgets/compare_main_pay.json",
-		"GET " + p + "/compare/" + cmpPath("c000007", "e000001"):    "widgets/compare_main_devthing.json",
-		"GET " + p + "/compare/" + cmpPath("d000002", "e000001"):    "widgets/compare_develop_devthing.json",
+		"GET " + p + "/commits?sha=" + sha40("d000002"):             "widgets/commit_d000002.json",
+		"GET " + p + "/commits?sha=" + sha40("e000001"):             "widgets/commit_e000001.json",
+		"GET " + p + "/commits?sha=" + sha40("a140002"):             "widgets/commit_a140002.json",
+		"GET " + p + "/commits?sha=" + sha40("57a1e01"):             "widgets/commit_57a1e01.json",
+		gqlCompareKey("acme", "widgets", "main", "d000002"):         "widgets/gql_compare_main_develop.json",
+		gqlCompareKey("acme", "widgets", "main", "a140002"):         "widgets/gql_compare_main_pay.json",
+		gqlCompareKey("acme", "widgets", "main", "e000001"):         "widgets/gql_compare_main_devthing.json",
+		gqlCompareKey("acme", "widgets", "develop", "e000001"):      "widgets/gql_compare_develop_devthing.json",
 		"GET " + p + "/commits/" + sha40("c000007") + "/check-runs": "widgets/checks_c000007.json",
 		"GET " + p + "/commits/" + sha40("d000002") + "/check-runs": "widgets/checks_d000002.json",
 		"GET " + p + "/commits/" + sha40("a140002") + "/check-runs": "widgets/checks_a140002.json",
@@ -128,7 +129,25 @@ func widgetsRoutes() map[string]string {
 	}
 }
 
-func cmpPath(a, b string) string { return sha40(a) + "..." + sha40(b) }
+// gqlCompareKey is the fake's route key for compareQuery: the branch
+// compared against and the head commit (short form, padded).
+func gqlCompareKey(owner, name, base, head string) string {
+	return "POST /graphql compare " + owner + "/" + name + " refs/heads/" + base + "..." + sha40(head)
+}
+
+// graphqlKey reads a GraphQL request body into a route key. Only
+// compareQuery is known; anything else gets a key no route has.
+func graphqlKey(body []byte) string {
+	var req struct {
+		Query     string
+		Variables struct{ Owner, Name, Base, Head string }
+	}
+	if json.Unmarshal(body, &req) != nil || req.Query != compareQuery {
+		return "POST /graphql ?"
+	}
+	v := req.Variables
+	return "POST /graphql compare " + v.Owner + "/" + v.Name + " " + v.Base + "..." + v.Head
+}
 
 func newFake(t testing.TB) *fakeGitHub {
 	f := &fakeGitHub{t: t, pub: &rsaKey(t).PublicKey, routes: widgetsRoutes(), hits: map[string]int{}}
@@ -151,6 +170,12 @@ func (f *fakeGitHub) hit(key string) int {
 
 func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	key := routeKey(r)
+	gql := r.URL.Path == "/graphql"
+	if gql {
+		b, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(b)) // for extra
+		key = graphqlKey(b)
+	}
 	f.mu.Lock()
 	f.hits[key]++
 	extra := f.extra
@@ -190,7 +215,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		f.unknown = append(f.unknown, key)
 	}
-	if r.Method == http.MethodPost {
+	if r.Method == http.MethodPost && !gql {
 		f.tokenPosts++
 	}
 	f.mu.Unlock()
@@ -213,7 +238,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	if r.Method == http.MethodPost {
+	if r.Method == http.MethodPost && !gql {
 		w.WriteHeader(http.StatusCreated)
 	}
 	w.Write(body)

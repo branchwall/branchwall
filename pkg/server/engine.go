@@ -136,9 +136,13 @@ func (e *Engine) ApplyFrom(person, token string, evs []protocol.Event, now time.
 			break // this person's lines for now are used up; the TV still shows the waiting worker
 		}
 		name, where := e.label(person, a.repo, a.folder)
+		text := name + "'s session needs approval in " + where
+		if where == "" {
+			// Work outside the board's repos, sent without a folder.
+			text = name + "'s session needs approval elsewhere"
+		}
 		ticker = append(ticker, protocol.TickerEvent{
-			At: a.at, Kind: "warn", Repo: a.repo, Person: person,
-			Text: name + "'s session needs approval in " + where,
+			At: a.at, Kind: "warn", Repo: a.repo, Person: person, Text: text,
 		})
 	}
 	return changed, ticker
@@ -411,6 +415,47 @@ func (e *Engine) RemoveToken(token string) bool {
 	for k, s := range e.sessions {
 		if s.token == token {
 			delete(e.sessions, k)
+			changed = true
+		}
+	}
+	return changed
+}
+
+// StripFields clears the optional fields off reports from every live
+// session, as protocol.Event.StripFields does for events: used when a team
+// policy is saved, so what it turns off leaves the TV at once rather than
+// with each session's next event.
+func (e *Engine) StripFields(off func(field string) bool) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	changed := false
+	for _, s := range e.sessions {
+		before := s.Session
+		if off(protocol.FieldRemote) {
+			s.Remote = false
+		}
+		if off(protocol.FieldOS) {
+			s.OS = ""
+		}
+		if off(protocol.FieldBranch) {
+			s.Branch, s.Unpushed = "", 0
+		}
+		if off(protocol.FieldUnpushed) {
+			s.Unpushed = 0
+		}
+		if off(protocol.FieldFolder) && s.Repo == "" {
+			s.Folder, s.Branch, s.Unpushed = "", "", 0
+		}
+		if off(protocol.FieldWorker) {
+			s.Name = ""
+		}
+		if off(protocol.FieldDetail) {
+			s.Subagents = 0
+			if s.State == protocol.StateThinking {
+				s.State = protocol.StateWorking
+			}
+		}
+		if s.Session != before {
 			changed = true
 		}
 	}

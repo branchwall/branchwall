@@ -292,7 +292,7 @@ func TestBuildToolEventAgentAndSession(t *testing.T) {
 	if c.Session == x.Session || x.Session == g.Session || c.Session == g.Session {
 		t.Fatal("tools must not share a session")
 	}
-	if x.Folder != "notes" || x.Validate() != nil {
+	if x.Folder != "" || x.Validate() != nil { // outside the repo list: no folder by default
 		t.Fatalf("codex event %+v", x)
 	}
 }

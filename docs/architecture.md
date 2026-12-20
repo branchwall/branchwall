@@ -60,8 +60,8 @@ How the parts of Branchwall fit together. The exact wire formats, routes and fla
 | `session` | `7f3a…` | hash of the tool's session id and a per-machine salt |
 | `agent` | `claude-code` / `codex` / `copilot` | the tool whose hook fired |
 | `repo` | `github.com/<org>/storefront` | normalised `origin` remote of the hook's working folder. Sent **only** if it matches the server's repo list, which the agent fetches on `join` and refreshes now and then. |
-| `folder` | `notes` | last part of the working folder's path. Sent only when `repo` is not, for the odd-jobs corner. |
-| `branch` | `feat/product-list` | current git branch |
+| `folder` | `notes` | last part of the working folder's path. Off by default: sent only when `repo` is not and the person opted in (`branchwall-agent folders share`). Without it, work outside the listed repos is a session with no repo, folder or branch, shown as "elsewhere" in the odd-jobs corner. |
+| `branch` | `feat/product-list` | current git branch: only with `repo`, or with `folder` |
 | `kind` | `tool` | the hook event, normalised (table below). The server works out the state. |
 | `os` | `linux` / `windows` / `macos` | the agent's platform |
 | `remote` | `true` | the `SSH_CONNECTION` or `SSH_TTY` environment variable is set |
@@ -100,13 +100,13 @@ The `PermissionRequest` hook is registered observe-only and `async`: it prints n
 
 ## Repos and CI (GitHub)
 
-**Access.** A read-only GitHub App installed on the repos to show, with read access to metadata, contents, pull requests, checks and commit statuses. A read-only personal access token works too, for trying it out.
+**Access.** A read-only GitHub App installed on the repos to show, with read access to metadata, contents, pull requests, checks and commit statuses. A read-only personal access token works too, for trying it out. Whatever the permissions allow, the server calls only a fixed list of GitHub endpoints (branches, pull requests, commit lists, tags, releases, CI on a commit, one GraphQL query for ahead/behind counts, and the installation lookups) and refuses any other request before it is sent: never file contents, trees, blobs, archives or diffs. The list, and why each call is made, is in [pkg/github/README.md](../pkg/github/README.md#every-call-it-makes).
 
 **Webhooks:** `push`, `create` and `delete` for branches and tags, `pull_request`, `check_suite`, `check_run`, `status`, `workflow_run` and `release`. Each only marks a repo (or one commit's CI) to fetch again from the API after a 2 s debounce; payloads are not applied directly. Without webhooks the source polls every 2 minutes, with them every 10 as a safety net.
 
 **What the server keeps for each repo:**
 - the default branch
-- branches, with how far each is ahead of its base (from the compare API)
+- branches, with how far each is ahead of and behind its base (counts only, from a GraphQL query)
 - open PRs and recent merges
 - tags
 - the latest CI result for each branch's newest commit

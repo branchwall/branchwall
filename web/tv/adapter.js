@@ -508,7 +508,7 @@ const Adapter = (() => {
     const oddShown = oddAll.filter(s => !goneHome(display, s));
     const oddjobs = oddShown.slice(0, ODD_SLOTS).map(s => {
       const m = mapSession(s, people, now);
-      return { sid: m.id, who: m.who, anon: m.anon, color: m.color, agent: m.agent, worker: m.worker, os: m.os, state: m.state, where: fitText(str(s.folder) || "?", 70), kind: ODD_KINDS[hash32(str(s.id) || m.who) % ODD_KINDS.length] };
+      return { sid: m.id, who: m.who, anon: m.anon, color: m.color, agent: m.agent, worker: m.worker, os: m.os, state: m.state, where: fitText(str(s.folder) || "elsewhere", 70), kind: ODD_KINDS[hash32(str(s.id) || m.who) % ODD_KINDS.length] };
     });
 
     // Header counts: every live session, on every page.

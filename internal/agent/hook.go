@@ -98,8 +98,11 @@ func RunToolHook(t *Tool, hookName string, stdin io.Reader, opts HookOptions) {
 		return
 	}
 	// The name goes on every event, so the server has it again after a
-	// restart (it keeps sessions in memory only).
-	if t.Agent == protocol.AgentClaudeCode {
+	// restart (it keeps sessions in memory only). With worker names off,
+	// neither the saved name nor the chat title is read.
+	if PrivacyFor(cfg, env.Getenv).Off(FieldWorker) {
+		ev.Name = ""
+	} else if t.Agent == protocol.AgentClaudeCode {
 		ev.Name = WorkerName(dir, ev.Session, in, cfg, env)
 	} else if protocol.ValidName(cfg.WorkerName) {
 		// Chat titles are read from Claude Code's files only.

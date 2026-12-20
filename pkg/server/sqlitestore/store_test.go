@@ -202,6 +202,7 @@ func TestStorePrivacy(t *testing.T) {
 		DefaultMode:    server.ModeInitials,
 		HiddenRepos:    []string{"github.com/a/secret"},
 		HiddenBranches: []string{"security/*"},
+		CollectOff:     []string{"os", "worker"},
 		People: map[string]server.PersonPrivacy{
 			"ivy":    {Mode: server.ModeAlias, Alias: "Comet"},
 			"kit":    {Hidden: true},
@@ -212,6 +213,9 @@ func TestStorePrivacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := st.Privacy(tctx)
+	if strings.Join(got.CollectOff, ",") != "os,worker" {
+		t.Fatalf("collect_off: %v", got.CollectOff)
+	}
 	if got.DefaultMode != server.ModeInitials || got.HiddenRepos[0] != "github.com/a/secret" || got.HiddenBranches[0] != "security/*" ||
 		got.People["ivy"] != want.People["ivy"] || !got.People["kit"].Hidden || len(got.People) != 2 {
 		t.Fatalf("round trip: %+v", got)

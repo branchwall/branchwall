@@ -14,7 +14,7 @@ Install it on every machine where you run these tools, SSH boxes included. A ses
 
 ## Install
 
-The easy way is the install script, which picks the build for your platform, checks its SHA-256 against the release's `checksums.txt` and installs it for your user only (no sudo or admin). A Branchwall server serves it at `/install.sh` and `/install.ps1`; the settings page shows the exact one-line command with the server's address and a pinned version (see [deploy/README.md, "Adding a machine"](../../deploy/README.md#adding-a-machine)).
+The easy way is the install script, which picks the build for your platform, downloads it from GitHub Releases (or, if GitHub cannot be reached, from the Branchwall server that served the script, when it has agent releases), checks its SHA-256 against the release's signed `checksums.txt` and installs it for your user only (no sudo or admin). A Branchwall server serves it at `/install.sh` and `/install.ps1`; the settings page shows the exact one-line command with the server's address and a pinned version (see [deploy/README.md, "Adding a machine"](../../deploy/README.md#adding-a-machine)).
 
 ```
 # macOS / Linux, into ~/.local/bin; installs, then joins with the code
@@ -25,6 +25,13 @@ curl -fsSL https://branchwall.example.com/install.sh | sh -s -- --version v0.4.1
 ```
 
 Without a join code the script only installs, and prints the `join` command to run.
+
+To choose the tools, add `--tool` (PowerShell: `-Tool`) with a comma list of `claude-code`, `codex`, `copilot`; the script passes it to `join --tool` and refuses any other name. Without it, `join` picks as described under [Join](#join): every tool it finds on a first join, and the same tools again when you run the installer to update.
+
+```
+curl -fsSL https://branchwall.example.com/install.sh | sh -s -- --version v0.4.1 --tool claude-code,copilot BWJ-XXXX-XXXX-XXXX
+& ([scriptblock]::Create((irm https://branchwall.example.com/install.ps1))) -Version v0.4.1 -Tool claude-code,copilot BWJ-XXXX-XXXX-XXXX
+```
 
 By hand: download the binary for your platform (linux/amd64, linux/arm64, darwin/arm64, darwin/amd64, windows/amd64) and put it somewhere permanent. The hooks point at the binary's absolute path, so if you move it, run `join` again.
 
@@ -63,15 +70,16 @@ A code works once and expires after 30 minutes. `join` swaps it for the token (`
 
 1. Checks the token with the server (`GET /api/v1/whoami`) and fetches the list of repos the TV shows.
 2. Saves the server address, the token, a random per-machine salt and the repo list in `branchwall/config.json` in your user config folder. The file has mode 0600 in a 0700 folder. The folder is `~/.config/branchwall` on Linux, `~/Library/Application Support/branchwall` on macOS and `%AppData%\branchwall` on Windows. On Windows the file modes are mostly ignored; your user profile's permissions keep the file private.
-3. Adds hook entries for every supported tool it finds installed on the machine (its config-folder variable is set, its folder is in your home directory, or its command is on `PATH`; Claude Code if it finds none), plus any tool an earlier `join` hooked. It prints why it picked each tool (e.g. `Claude Code (found ~/.claude)`) and lists the tools it skipped, so it never creates a folder such as `~/.codex` for a tool you don't have. For Claude Code that is the user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set); for the other tools see the table above. It keeps every other setting and hook, makes a one-time backup next to the file (`<file>.branchwall-bak`), and writes the file atomically. If any file is not valid JSON, `join` stops and changes nothing. For Copilot CLI it writes a file of its own and never touches yours.
+3. On a first join, adds hook entries for every supported tool it finds installed on the machine (its config-folder variable is set, its folder is in your home directory, or its command is on `PATH`; Claude Code if it finds none). For Copilot CLI the folder alone is not enough: `~/.copilot` must hold `config.json` or `session-state/`, which the CLI writes itself, or a hook file of your own in `hooks/`. When the machine already has Branchwall hooks in some tools (joined to this server or another), `join` without `--tool` updates exactly those tools and adds no others, so running the installer again to update never hooks a tool you didn't choose; for each tool it finds but leaves out it prints one line with the command that adds it (`branchwall-agent join <server> --tool copilot`). It prints why it picked each tool (e.g. `Claude Code (found ~/.claude)`) and lists the tools it skipped, so it never creates a folder such as `~/.codex` for a tool you don't have. For Claude Code that is the user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` when that is set); for the other tools see the table above. It keeps every other setting and hook, makes a one-time backup next to the file (`<file>.branchwall-bak`), and writes the file atomically. If any file is not valid JSON, `join` stops and changes nothing. For Copilot CLI it writes a file of its own and never touches yours.
 4. Can be repeated safely: running it again replaces its own entries and never duplicates them.
 
 Options:
 
 - `--name <name>` gives this machine's workers a name on the TV (see [Worker names](#worker-names)). Running `join` again without `--name` keeps the name you had.
-- `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`, installed or not. Tools hooked by an earlier `join` stay hooked. On a machine already joined to that server, `join <server-url> --tool codex` needs no token or code: it reuses the saved token and keeps the offline queue.
+- `--tool <tools>` hooks only these tools, a comma list such as `--tool codex` or `--tool claude-code,copilot`, installed or not, and always wins over what `join` would pick. Tools hooked by an earlier `join` stay hooked. On a machine already joined to that server, `join <server-url> --tool codex` needs no token or code: it reuses the saved token and keeps the offline queue.
+- `--privacy minimal` or `--privacy-off remote,os` chooses which optional fields this machine sends (see [Choosing what is sent](#choosing-what-is-sent)). Without either, `join` saves `BRANCHWALL_PRIVACY_OFF` when it is set, and a re-join keeps the choice you had.
 - `--settings <path>` uses a different Claude Code settings file.
-- `--dry-run` checks the token (or the join code, without using it) and prints the change it would make to the settings file, without writing anything.
+- `--dry-run` checks the token (or the join code, without using it) and prints which tools it would hook and why, the tools it would leave out, and the change it would make to each file, without writing anything.
 
 New sessions show up on the TV right away. Running Claude Code sessions pick up the hooks when Claude Code reloads its settings; Codex and Copilot CLI read their hooks when a session starts, so restart those.
 
@@ -79,7 +87,7 @@ New sessions show up on the TV right away. Running Claude Code sessions pick up 
 
 | Command | What it does |
 |---|---|
-| `branchwall-agent status` | server, who you are, the version and build (official or self-built, commit), the binary's path and sha256, how updates work here and the last update check, the worker name, whether chat names are on, whether sharing is on, queued events, last send result, repo list age, whether the hooks are installed |
+| `branchwall-agent status` | server, who you are, the version and build (official or self-built, commit), the binary's path and sha256, how updates work here and the last update check, the worker name, whether chat names are on, whether sharing is on, whether folder names are shared, which optional fields are not sent (`Fields:`), queued events, last send result, repo list age, whether the hooks are installed, and each supported tool as hooked, found but not hooked (with why and the command that adds it) or not found |
 | `branchwall-agent log` | print exactly what this machine sent: the last 20 request bodies, byte for byte (`-n 5` for fewer, `--json` for the raw lines, `--queue` for events still waiting) |
 | `branchwall-agent update` | install the agent release the server's admin chose (asks first; `--yes` doesn't). `--check` only says what it would do; `--version v0.5.0` asks for a given release |
 | `branchwall-agent update --rollback` | put back the binary the last update replaced (run it again to go forward) |
@@ -90,8 +98,13 @@ New sessions show up on the TV right away. Running Claude Code sessions pick up 
 | `branchwall-agent resume` | start sending again |
 | `branchwall-agent hide` | keep sending, but ask the server to keep this machine's sessions off the TV and out of its ticker. Takes effect with the next hook. The admin's Status page still counts the sessions. |
 | `branchwall-agent show` | appear on the TV again |
+| `branchwall-agent folders` | say what is sent for work outside the board's repos: `private` (the default) or `share` |
+| `branchwall-agent folders share` / `private` | opt in to, or out of, sending the folder name and branch for work outside the board's repos ([below](#work-outside-the-boards-repos)) |
+| `branchwall-agent privacy` | list the optional fields this machine sends, each on or off and why ([below](#choosing-what-is-sent)) |
+| `branchwall-agent privacy off remote os` / `on branch` | stop sending fields, or start again: `remote`, `os`, `branch`, `unpushed`, `worker`, `detail`, `folder` |
+| `branchwall-agent privacy minimal` / `all` | every optional field off; or every one on except folder names, which stay as `folders` set them |
 | `branchwall-agent leave` | remove exactly the agent's hooks from every tool (your other hooks stay), the saved token, the queue and the state |
-| `branchwall-agent leave --tool codex` | remove one tool's hooks only; the others keep reporting |
+| `branchwall-agent leave --tool codex` | remove one tool's hooks only; the others keep reporting. A folder `join` made for the hooks (such as `~/.copilot/hooks`) goes too once it is empty; a folder that holds anything else stays |
 | `branchwall-agent version` | print the version |
 
 `status` also prints the agent's version. When the server says it wants a newer agent (`Version: … is OUTDATED`), run `branchwall-agent update`, or the install command again: either replaces the binary in place and the hooks keep working. The agent learns the server's minimum with the repo list, about once an hour.
@@ -150,15 +163,16 @@ Each time a hook fires, one event like this is sent:
 - **agent:** the tool: `claude-code`, `codex` or `copilot`. The TV draws each tool with its own worker.
 - **kind:** what happened: `session_start`, `prompt`, `tool`, `permission`, `stop`, `subagent_start`, `subagent_stop` or `session_end`.
 - **repo:** the `origin` remote of the folder the tool is working in, normalised to `github.com/owner/name`. It is sent only if the repo is on the server's list.
-- **folder:** sent instead of `repo` for any other folder. It is only the last part of the folder's path (for example `notes`), or `~` for your home folder.
-- **branch:** the current git branch.
+- **Anywhere else** (a repo not on the list, or a folder that is not a repo), nothing about where you are working is sent: no repo, no folder, no branch, no unpushed count. The TV shows the session as busy *elsewhere*.
+- **folder:** only if you opted in with `branchwall-agent folders share` (see [Work outside the board's repos](#work-outside-the-boards-repos)), sent instead of `repo` for work anywhere else. It is only the last part of the folder's path (for example `notes`), or `~` for your home folder.
+- **branch:** the current git branch, only with `repo` (or with `folder` when you opted in).
 - **os** and **remote:** your OS, and whether you are connected over SSH (`SSH_CONNECTION` or `SSH_TTY` is set).
 - **name:** the worker name, if one is set (see [Worker names](#worker-names)). Left out otherwise.
 - **hidden:** `true` after `branchwall-agent hide`: the server accepts the event but keeps the session off the TV. Left out otherwise. A server too old to know it rejects such events, so they do not show there either.
 - Your name is not in the event. The server knows it from your token.
-- **unpushed:** how many commits on the branch are not on the `origin` remote as last fetched (0 to 99; left out when 0). Only the count.
+- **unpushed:** how many commits on the branch are not on the `origin` remote as last fetched (0 to 99; left out when 0). Only the count, and only with a branch.
 - **at:** when the hook fired, by your machine's clock.
-- Every request also carries the headers `X-Branchwall-Agent: <version> <os>/<arch>` (for example `v0.4.1 linux/amd64`) and `X-Branchwall-Agent-Build: <official|self-built> <commit>` (the first 12 hex digits of the commit the agent was built from), so the settings page can show which agent each machine runs and flag old ones.
+- Every request also carries the headers `X-Branchwall-Agent: <version> <os>/<arch>` (for example `v0.4.1 linux/amd64`; the version alone when you turned `os` off) and `X-Branchwall-Agent-Build: <official|self-built> <commit>` (the first 12 hex digits of the commit the agent was built from), so the settings page can show which agent each machine runs and flag old ones.
 
 A complete request body, as `branchwall-agent log` prints it:
 
@@ -184,9 +198,49 @@ A complete request body, as `branchwall-agent log` prints it:
 
 **See it for yourself.** `branchwall-agent log` prints the last 20 request bodies exactly as they were sent (they are kept in `sent.jsonl` in the config folder; `leave` deletes it). `branchwall-agent log --queue` prints events still waiting. With `BRANCHWALL_AGENT_ECHO=1` the sender also writes each body to stderr as it sends it, and with `BRANCHWALL_AGENT_ECHO=/path/to/file` it appends them to that file, which is the useful form for hooks, whose sender runs in the background with no terminal.
 
-Never sent: prompts, the AI's replies, chat titles, code, file contents, file paths, commands, tool names, tool output, notification text and transcript paths. No code and no prompt text ever leaves the machine. The agent reads only `session_id`, `cwd`, `hook_event_name`, `notification_type`, `agent_type`, `transcript_path` and Codex's `parent_thread_id` from the hook input (and Copilot's camelCase spellings of the same), and skips the rest unread. It uses `transcript_path` only on your machine, and only when chat names are on. The server also rejects any field it does not expect.
+Never sent: prompts, the AI's replies, chat titles, code, file contents, file paths, commands, tool names, tool output, notification text and transcript paths. No code and no prompt text ever leaves the machine. The agent reads only `session_id`, `cwd`, `hook_event_name`, `notification_type`, `agent_type`, `transcript_path` and Codex's `parent_thread_id` from the hook input (and Copilot's camelCase spellings of the same), and skips the rest without keeping it. It uses `transcript_path` only on your machine, and only when chat names are on. The server also rejects any field it does not expect.
 
 Git details are read straight from the files under `.git` (worktrees and submodules included). The agent never runs `git`.
+
+### Work outside the board's repos
+
+When the tool works in a repo that is not on the server's list, or in a folder that is not a repo at all, the event carries no `repo`, `folder`, `branch` or `unpushed`. The server shows the session in the TV's odd-jobs corner as busy *elsewhere*, and a permission prompt there reads "Alex's session needs approval elsewhere". That is the default for every machine.
+
+Some people like the corner to say what they are on (`notes`, `dotfiles`). `branchwall-agent folders share` opts this machine in: such work then also carries `folder`, the last part of the working folder's path (or `~`), and, in a git repo, its `branch` and `unpushed` count. Never the rest of the path. `branchwall-agent folders private` goes back to the default; `branchwall-agent folders` says which is on, and so does `status`. The choice is stored as `"share_folders": true` in `config.json` and kept when you `join` again. Agents up to v0.1.3 always sent the folder name and branch.
+
+### Choosing what is sent
+
+Each optional field can be turned off on this machine with `branchwall-agent privacy off <field>…`, and back on with `privacy on <field>…`. Run `branchwall-agent privacy` on its own to see each field and who turned it off:
+
+```
+What this machine sends to https://branchwall.example.com:
+  always    session id (hashed), AI tool, time, repo and its branch status only for repos on the board's list
+  off       remote           you turned it off
+  off       os               you turned it off
+  on        branch
+  on        unpushed
+  on        worker
+  on        detail
+  off       folder           off by default (branchwall-agent folders share to send)
+Change with: branchwall-agent privacy on|off <field>…   (or: minimal, all)
+```
+
+| Field | When off, the agent… | The TV shows… |
+|---|---|---|
+| `remote` | sends every session as local, without looking at `SSH_CONNECTION` or `SSH_TTY` | no cloud |
+| `os` | leaves `os` out, and the platform out of `X-Branchwall-Agent` | no OS chip |
+| `branch` | doesn't read `.git/HEAD`; sends no branch and so no unpushed count | the worker on the trunk |
+| `unpushed` | doesn't count unpushed commits | no `↑3` tag |
+| `worker` | sends no name and never opens the chat transcript | the machine's name from the settings page, or yours |
+| `detail` | sends `prompt` as `tool` and no helper events; `permission` stays | busy rather than thinking or working, no helpers |
+| `folder` | the `folders` switch: off by default | *elsewhere* |
+
+The session id, tool, hook kind, time, `hidden` and the repo (only when it's on the server's list) are always sent: without the repo a session has no lane. To send nothing, `pause`; to stay off the TV, `hide`.
+
+- The choice is saved as `"privacy_off": ["remote","os"]` in `config.json`, and kept when you `join` again or update. The server never sees it: it only gets smaller events. What is off is not read where that can be avoided and never queued, and anything queued before you turned a field off has it removed before it is sent, so `branchwall-agent log` shows exactly what left the machine.
+- `BRANCHWALL_PRIVACY_OFF=remote,os` (or `none`, or `minimal`) in the environment the hooks run in replaces the saved list there: for a container, a CI box or a shared machine. It can turn `folder` off but never on. Names this agent doesn't know are ignored, and `status` lists them.
+- **Team policy.** The server's admin can turn fields off for every machine (settings page, Privacy, *What agents may send*). The agent gets the policy with the repo list, saves it as `policy_off`, and treats those fields as off whatever you chose; `privacy` shows them as `off  team policy`. You can turn more off, never less. When the policy changes back, your own choice applies again.
+- **Older servers and `os`.** Servers from before this setting require `os` and would answer 400 (and the batch would be lost). The agent learns from the repo list whether the server takes events without it; if not, it sends nothing to that server while `os` is off, and `privacy` and `status` say so. Every other field was always optional, so older servers take those events as they are.
 
 ## How it stays out of the way
 
@@ -202,7 +256,7 @@ Git details are read straight from the files under `.git` (worktrees and submodu
   - `Sharing: paused`: run `resume`.
   - `STOPPED, the server rejected the token`: the token was revoked. Get a new one and `join` again. Until then the agent sends nothing and queues nothing.
   - `Last send: … offline` with a growing queue: the server is unreachable from this machine. Check the URL, VPN or Tailscale. The queue is sent when the server is back.
-- **My repo shows as an odd job with the folder name.** The repo is not on the server's list, or its `origin` is not a plain `host/owner/name` URL. The list refreshes about once an hour; running `join` again refreshes it at once.
+- **My repo shows as an odd job ("elsewhere", or the folder name).** The repo is not on the server's list, or its `origin` is not a plain `host/owner/name` URL. The list refreshes about once an hour; running `join` again refreshes it at once.
 - **To see what the agent does,** run a hook by hand with debug output:
   ```
   echo '{"session_id":"test","cwd":"'"$PWD"'"}' | BRANCHWALL_DEBUG=1 BRANCHWALL_NO_DETACH=1 branchwall-agent hook Stop

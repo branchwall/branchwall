@@ -645,11 +645,12 @@ type workspacePrivacy struct {
 	DefaultMode    string   `json:"default_mode,omitempty"`
 	HiddenRepos    []string `json:"hidden_repos"`
 	HiddenBranches []string `json:"hidden_branches"`
+	CollectOff     []string `json:"collect_off,omitempty"`
 }
 
 // Privacy returns the privacy settings; the zero value when none were saved.
 func (s *Store) Privacy(ctx context.Context) (server.Privacy, error) {
-	p := server.Privacy{HiddenRepos: []string{}, HiddenBranches: []string{}, People: map[string]server.PersonPrivacy{}}
+	p := server.Privacy{HiddenRepos: []string{}, HiddenBranches: []string{}, People: map[string]server.PersonPrivacy{}, CollectOff: []string{}}
 	v, ok, err := s.getMeta(ctx, "privacy")
 	if err != nil {
 		return p, err
@@ -663,6 +664,9 @@ func (s *Store) Privacy(ctx context.Context) (server.Privacy, error) {
 			}
 			if w.HiddenBranches != nil {
 				p.HiddenBranches = w.HiddenBranches
+			}
+			if w.CollectOff != nil {
+				p.CollectOff = w.CollectOff
 			}
 		}
 	}
@@ -685,7 +689,7 @@ func (s *Store) Privacy(ctx context.Context) (server.Privacy, error) {
 // SetPrivacy replaces the privacy settings. Entries for people who do not
 // exist are skipped; deleting a person deletes their entry.
 func (s *Store) SetPrivacy(ctx context.Context, p server.Privacy) error {
-	b, err := json.Marshal(workspacePrivacy{DefaultMode: p.DefaultMode, HiddenRepos: p.HiddenRepos, HiddenBranches: p.HiddenBranches})
+	b, err := json.Marshal(workspacePrivacy{DefaultMode: p.DefaultMode, HiddenRepos: p.HiddenRepos, HiddenBranches: p.HiddenBranches, CollectOff: p.CollectOff})
 	if err != nil {
 		return err
 	}

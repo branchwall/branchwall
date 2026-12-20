@@ -175,7 +175,7 @@ func TestPagination(t *testing.T) {
 	f := newFake(t)
 	s := newTestSource(t, f, &clock{t: testNow})
 	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path != "/repos/acme/widgets/items" {
+		if r.URL.Path != "/repos/acme/widgets/tags" {
 			return false
 		}
 		var page int
@@ -184,21 +184,21 @@ func TestPagination(t *testing.T) {
 			page = 1
 		}
 		if page < 5 {
-			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/acme/widgets/items?per_page=2&page=%d>; rel="next", <%s/repos/acme/widgets/items?per_page=2&page=5>; rel="last"`, f.srv.URL, page+1, f.srv.URL))
+			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/acme/widgets/tags?per_page=2&page=%d>; rel="next", <%s/repos/acme/widgets/tags?per_page=2&page=5>; rel="last"`, f.srv.URL, page+1, f.srv.URL))
 		}
 		fmt.Fprintf(w, `[{"n":%d},{"n":%d}]`, page*2-1, page*2)
 		return true
 	}
 	type item struct{ N int }
 	var all []item
-	if err := getList(context.Background(), s.c, 4242, "/repos/acme/widgets/items?per_page=2", 10, true, nil, &all); err != nil {
+	if err := getList(context.Background(), s.c, 4242, "/repos/acme/widgets/tags?per_page=2", 10, true, nil, &all); err != nil {
 		t.Fatal(err)
 	}
 	if len(all) != 10 || all[9].N != 10 {
 		t.Fatalf("got %v", all)
 	}
 	var capped []item
-	getList(context.Background(), s.c, 4242, "/repos/acme/widgets/items?per_page=2", 3, true, nil, &capped)
+	getList(context.Background(), s.c, 4242, "/repos/acme/widgets/tags?per_page=2", 3, true, nil, &capped)
 	if len(capped) != 6 {
 		t.Fatalf("page cap ignored: %d items", len(capped))
 	}
@@ -209,7 +209,7 @@ func TestRateLimitBackoff(t *testing.T) {
 	clk := &clock{t: testNow}
 	s := newTestSource(t, f, clk)
 	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path != "/repos/acme/widgets/limited" {
+		if r.URL.Path != "/repos/acme/widgets/releases" {
 			return false
 		}
 		w.Header().Set("Retry-After", "30")
@@ -218,7 +218,7 @@ func TestRateLimitBackoff(t *testing.T) {
 		return true
 	}
 	var v any
-	err := s.c.getJSON(context.Background(), 4242, "/repos/acme/widgets/limited", &v)
+	err := s.c.getJSON(context.Background(), 4242, "/repos/acme/widgets/releases", &v)
 	var rl *rateLimitError
 	if !errors.As(err, &rl) || !rl.Until.Equal(testNow.Add(30*time.Second)) {
 		t.Fatalf("err = %v", err)
@@ -324,12 +324,12 @@ func TestFullSync(t *testing.T) {
 	// immutable things, and nothing new for subscribers.
 	calls := 0
 	s.Subscribe(func(string, *protocol.TickerEvent) { calls++ })
-	before := f.hit("GET /repos/acme/widgets/compare/" + cmpPath("c000007", "a140002"))
+	before := f.hit(gqlCompareKey("acme", "widgets", "main", "a140002"))
 	notModBefore := f.notMod
 	if err := s.syncRepo(context.Background(), "github.com/acme/widgets"); err != nil {
 		t.Fatal(err)
 	}
-	if f.hit("GET /repos/acme/widgets/compare/"+cmpPath("c000007", "a140002")) != before {
+	if f.hit(gqlCompareKey("acme", "widgets", "main", "a140002")) != before {
 		t.Error("compare of two SHAs fetched twice")
 	}
 	if f.notMod-notModBefore < 10 {

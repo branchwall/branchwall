@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -460,7 +461,7 @@ func (r *repoSync) run() (protocol.RepoGit, map[string]string, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			cmp, err := r.compare(trunkHead, developHead)
+			cmp, err := r.compare(trunk, trunkHead, developHead)
 			if err != nil {
 				devErr = err
 				return
@@ -619,14 +620,14 @@ func (r *repoSync) openBranch(b ghBranch, pr *ghPR, trunk, trunkHead, developHea
 	var cmp compareResult
 	switch {
 	case developHead == "" || (pr != nil && pr.Base.Ref == trunk):
-		cmp, err = r.compare(trunkHead, b.Commit.SHA)
+		cmp, err = r.compare(trunk, trunkHead, b.Commit.SHA)
 	case pr != nil && pr.Base.Ref == developName:
 		base = developName
-		cmp, err = r.compare(developHead, b.Commit.SHA)
+		cmp, err = r.compare(developName, developHead, b.Commit.SHA)
 	default:
 		var dcmp compareResult
-		if cmp, err = r.compare(trunkHead, b.Commit.SHA); err == nil {
-			if dcmp, err = r.compare(developHead, b.Commit.SHA); err == nil && forkedFromDevelop(cmp.MergeBase, dcmp.MergeBase) {
+		if cmp, err = r.compare(trunk, trunkHead, b.Commit.SHA); err == nil {
+			if dcmp, err = r.compare(developName, developHead, b.Commit.SHA); err == nil && forkedFromDevelop(cmp.MergeBase, dcmp.MergeBase) {
 				base, cmp = developName, dcmp
 			}
 		}
@@ -785,41 +786,47 @@ func isSHA(s string) bool {
 	return true
 }
 
+// commit returns one commit's parents, dates and message summary. It asks
+// for the list of commits starting at sha, one per page, rather than
+// GET /commits/{sha}, whose answer also lists the changed files with
+// their patches.
 func (r *repoSync) commit(sha string) (commitInfo, error) {
 	if c, ok := r.s.memo.commit(sha); ok {
 		return c, nil
 	}
-	var g ghCommit
-	if err := r.s.c.getJSON(r.ctx, r.inst, r.prefix+"/commits/"+sha, &g); err != nil {
+	var page []ghCommit
+	if err := r.s.c.getJSON(r.ctx, r.inst, r.prefix+"/commits?sha="+url.QueryEscape(sha)+"&per_page=1", &page); err != nil {
 		return commitInfo{}, err
 	}
-	c := g.info()
+	if len(page) == 0 || !strings.EqualFold(page[0].SHA, sha) {
+		return commitInfo{}, &apiError{Status: http.StatusNotFound, Method: http.MethodGet, Path: r.prefix + "/commits", Msg: "commit " + short(sha) + " not found"}
+	}
+	c := page[0].info()
 	r.s.memo.addCommits(c)
 	return c, nil
 }
 
-// compare compares two SHAs. The answer is immutable, so it is memoised.
-func (r *repoSync) compare(base, head string) (compareResult, error) {
-	key := r.owner + "/" + r.name + ":" + base + "..." + head
+// compare compares head (a SHA) with the branch baseRef, whose head was
+// baseSHA when the sync read it, through GraphQL: counts and commit ids
+// only (compareCounts). Two SHAs always compare the same, so the answer
+// is memoised by the SHAs; if the branch moved in between, it is
+// memoised under the SHA GitHub compared with.
+func (r *repoSync) compare(baseRef, baseSHA, head string) (compareResult, error) {
+	keyOf := func(b string) string { return r.owner + "/" + r.name + ":" + b + "..." + head }
 	m := r.s.memo
 	m.mu.Lock()
-	res, ok := m.compares.Get(key)
+	res, ok := m.compares.Get(keyOf(baseSHA))
 	m.mu.Unlock()
 	if ok {
 		return res, nil
 	}
-	var g struct {
-		AheadBy         int      `json:"ahead_by"`
-		BehindBy        int      `json:"behind_by"`
-		MergeBaseCommit ghCommit `json:"merge_base_commit"`
-	}
-	if err := r.s.c.getJSON(r.ctx, r.inst, r.prefix+"/compare/"+base+"..."+head+"?per_page=1", &g); err != nil {
+	ahead, behind, base, fork, err := r.s.c.compareCounts(r.ctx, r.inst, r.owner, r.name, "refs/heads/"+baseRef, head)
+	if err != nil {
 		return compareResult{}, err
 	}
-	res = compareResult{Ahead: g.AheadBy, Behind: g.BehindBy, MergeBase: g.MergeBaseCommit.info()}
-	m.addCommits(res.MergeBase)
+	res = compareResult{Ahead: ahead, Behind: behind, MergeBase: commitInfo{SHA: fork.OID, CommitterDate: fork.CommittedDate}}
 	m.mu.Lock()
-	m.compares.Add(key, res)
+	m.compares.Add(keyOf(strings.ToLower(base.OID)), res)
 	m.mu.Unlock()
 	return res, nil
 }

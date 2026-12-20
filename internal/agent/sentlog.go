@@ -162,6 +162,6 @@ func cmdLog(args []string, stdout, stderr io.Writer) int {
 	if q := QueueLen(dir); q > 0 {
 		fmt.Fprintf(stdout, "\n%d events are waiting in the queue (branchwall-agent log --queue shows them).\n", q)
 	}
-	fmt.Fprintln(stdout, "\nEvery request also carries the headers Authorization (your token), User-Agent, X-Branchwall-Agent (version and platform) and X-Branchwall-Agent-Build (official or self-built, and the commit).")
+	fmt.Fprintln(stdout, "\nEvery request also carries the headers Authorization (your token), User-Agent, X-Branchwall-Agent (version, and platform unless os is off) and X-Branchwall-Agent-Build (official or self-built, and the commit).")
 	return 0
 }

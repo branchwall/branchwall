@@ -34,6 +34,8 @@ func TestStatusWarnsWhenOutdated(t *testing.T) {
 }
 
 func TestRequestsCarryAgentHeader(t *testing.T) {
+	isolate(t) // no saved config: the platform is sent
+	t.Setenv(PrivacyEnv, "")
 	var got []string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = append(got, r.Header.Get(protocol.AgentHeader)+"|"+r.Header.Get("Authorization"))
