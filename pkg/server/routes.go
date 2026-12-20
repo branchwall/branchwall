@@ -82,7 +82,8 @@ func (s *Server) agentRoutes(mux *http.ServeMux) {
 	})
 }
 
-// staticRoutes registers the TV and settings pages and the / redirect.
+// staticRoutes registers the TV and settings pages, the shared /ui/ files
+// and the / redirect.
 func (s *Server) staticRoutes(mux *http.ServeMux) {
 	if s.static != nil {
 		st := newStatic(s.static, s.log)
@@ -97,6 +98,8 @@ func (s *Server) staticRoutes(mux *http.ServeMux) {
 			guarded.ServeHTTP(w, r)
 		}))
 		mux.Handle("GET /settings/", st)
+		// The shared style sheet and mark of every Branchwall page.
+		mux.Handle("GET /ui/", st)
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		target := "/tv/"

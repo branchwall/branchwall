@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>Branchwall settings</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -0.5 7 7' shape-rendering='crispEdges'%3E%3Crect x='2' y='0' width='3' height='1' fill='%23ffd84a'/%3E%3Crect x='1' y='1' width='5' height='1' fill='%23ffd84a'/%3E%3Crect x='0' y='2' width='7' height='1' fill='%23c7a83a'/%3E%3Crect x='1' y='3' width='5' height='1' fill='%232e2739'/%3E%3Crect x='2' y='3' width='1' height='1' fill='%23fff3cf'/%3E%3Crect x='4' y='3' width='1' height='1' fill='%23fff3cf'/%3E%3Crect x='1' y='4' width='5' height='2' fill='%2397a4bb'/%3E%3Crect x='1' y='5' width='5' height='1' fill='%23f4f8e0'/%3E%3C/svg%3E">
+<link rel="icon" href="../ui/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ui/branchwall.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="top">
+<header class="top" data-theme="dark">
   <div class="brand">
     <svg class="logo" viewBox="0 -0.5 7 7" aria-hidden="true" shape-rendering="crispEdges">
       <rect x="2" y="0" width="3" height="1" fill="#ffd84a"/><rect x="1" y="1" width="5" height="1" fill="#ffd84a"/><rect x="0" y="2" width="7" height="1" fill="#c7a83a"/>
@@ -659,6 +660,17 @@
 
   <p class="loading" id="loading" role="status" hidden>Loading…</p>
 </main>
+
+<footer class="site-foot">
+  <nav aria-label="About Branchwall">
+    <span class="mark">BRANCHWALL</span>
+    <a href="https://branchwall.dev/what-branchwall-sees/">What Branchwall sees</a>
+    <a href="https://branchwall.dev/privacy/">Privacy</a>
+    <a href="https://branchwall.dev/terms/">Terms</a>
+    <a href="https://github.com/branchwall/branchwall">Source code</a>
+  </nav>
+</footer>
+
 
 <!-- confirm dialog -->
 <dialog id="confirm" aria-labelledby="confirm-h" aria-describedby="confirm-msg">
