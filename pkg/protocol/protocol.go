@@ -117,12 +117,12 @@ type Event struct {
 	Session string    `json:"session"`          // hex sha256(session_id + machine salt), 64 chars
 	Kind    Kind      `json:"kind"`             //
 	Repo    string    `json:"repo,omitempty"`   // "github.com/<owner>/<name>", lowercase, only if on the server's list
-	Folder  string    `json:"folder,omitempty"` // last path element of cwd, only when Repo is empty
-	Branch  string    `json:"branch,omitempty"` // current git branch, empty if detached or not a repo
+	Folder  string    `json:"folder,omitempty"` // last path element of cwd, only when Repo is empty and the machine opted in (share_folders); empty = a session "elsewhere"
+	Branch  string    `json:"branch,omitempty"` // current git branch, with Repo (or with Folder when opted in); empty if detached, not a repo, or turned off (privacy off branch)
 	Agent   Agent     `json:"agent,omitempty"`  // empty means claude-code
-	OS      OS        `json:"os"`
-	Remote  bool      `json:"remote"` // SSH_CONNECTION was set
-	At      time.Time `json:"at"`     // when the hook fired (agent clock, RFC 3339)
+	OS      OS        `json:"os,omitempty"`     // empty when turned off (privacy off os); only sent empty to servers listing AcceptNoOS
+	Remote  bool      `json:"remote"`           // SSH_CONNECTION was set; false when turned off (privacy off remote)
+	At      time.Time `json:"at"`               // when the hook fired (agent clock, RFC 3339)
 	// Name is the worker's own name, e.g. "Bret": from the chat title's
 	// "[...]" (when the admin enabled display.chat_names) or else the
 	// machine's default from `branchwall-agent name`. Must already be in
@@ -288,7 +288,7 @@ func (e *Event) Validate() error {
 		return errors.New("bad branch")
 	case e.Agent != "" && !ValidAgent(e.Agent):
 		return errors.New("bad agent")
-	case e.OS != OSLinux && e.OS != OSWindows && e.OS != OSMacOS:
+	case e.OS != "" && e.OS != OSLinux && e.OS != OSWindows && e.OS != OSMacOS:
 		return errors.New("bad os")
 	case e.At.IsZero():
 		return errors.New("missing at")
@@ -311,6 +311,93 @@ type RepoList struct {
 	// AgentMin is the oldest agent version the server accepts without a
 	// warning (see MinAgentVersion). Left out by older servers.
 	AgentMin string `json:"agent_min,omitempty"`
+	// Accepts lists what this server's event decoder takes beyond the
+	// original protocol, so a newer agent knows what it may leave out.
+	// Left out by older servers. See AcceptNoOS.
+	Accepts []string `json:"accepts,omitempty"`
+	// CollectOff is the team policy: optional fields (OptionalFields) no
+	// agent of this workspace may send. Agents add them to what their
+	// person turned off; a policy can only turn fields off. Left out when
+	// empty and by older servers.
+	CollectOff []string `json:"collect_off,omitempty"`
+}
+
+// AcceptNoOS in RepoList.Accepts: events may leave Event.OS out. Older
+// servers answer 400 to such an event, so the agent of a person who
+// turned the OS off sends nothing to them instead.
+const AcceptNoOS = "no_os"
+
+// The optional event fields a person (`branchwall-agent privacy`) or a
+// team policy (RepoList.CollectOff) can turn off.
+const (
+	FieldRemote   = "remote"   // Event.Remote is false
+	FieldOS       = "os"       // Event.OS is left out (servers listing AcceptNoOS)
+	FieldBranch   = "branch"   // no Event.Branch, and so no Event.Unpushed
+	FieldUnpushed = "unpushed" // no Event.Unpushed
+	FieldWorker   = "worker"   // no Event.Name
+	FieldDetail   = "detail"   // BasicKind: prompt sent as tool, no helper kinds
+	FieldFolder   = "folder"   // no Event.Folder (nor branch) for work outside the listed repos
+)
+
+// OptionalFields lists them in the order the agent and the settings page
+// show them.
+var OptionalFields = []string{FieldRemote, FieldOS, FieldBranch, FieldUnpushed, FieldWorker, FieldDetail, FieldFolder}
+
+// ValidOptionalField reports whether s is one of OptionalFields.
+func ValidOptionalField(s string) bool {
+	for _, f := range OptionalFields {
+		if f == s {
+			return true
+		}
+	}
+	return false
+}
+
+// BasicKind maps a kind for FieldDetail off: prompt and tool are both
+// tool, helper kinds are dropped (ok false), the rest are kept (permission
+// included: waiting for approval is the board's main signal).
+func BasicKind(k Kind) (Kind, bool) {
+	switch k {
+	case KindPrompt:
+		return KindTool, true
+	case KindSubagentStart, KindSubagentStop:
+		return "", false
+	}
+	return k, true
+}
+
+// StripFields clears from e every optional field for which off reports
+// true. keep is false when the event must not be sent or applied at all
+// (a helper event with FieldDetail off). The agent uses it for its
+// person's settings and the team policy; the server uses it to apply the
+// team policy to events from agents too old to know it.
+func (e *Event) StripFields(off func(field string) bool) (keep bool) {
+	if off(FieldRemote) {
+		e.Remote = false
+	}
+	if off(FieldOS) {
+		e.OS = ""
+	}
+	if off(FieldBranch) {
+		e.Branch, e.Unpushed = "", 0
+	}
+	if off(FieldUnpushed) {
+		e.Unpushed = 0
+	}
+	if off(FieldFolder) && e.Repo == "" {
+		e.Folder, e.Branch, e.Unpushed = "", "", 0
+	}
+	if off(FieldWorker) {
+		e.Name = ""
+	}
+	if off(FieldDetail) {
+		k, ok := BasicKind(e.Kind)
+		if !ok {
+			return false
+		}
+		e.Kind = k
+	}
+	return true
 }
 
 // GET /api/v1/whoami (Bearer token) -> WhoAmI. Used by `join` to check the token.
@@ -384,7 +471,10 @@ type PackRef struct {
 	Name    string   `json:"name"`
 	Hash    string   `json:"hash"`    // content hash, 16 hex chars
 	Workers bool     `json:"workers"` // the pack has a worker design, usable as Session.Worker
-	Scene   []string `json:"scene"`   // styles the pack has scenery for: "pipes", "rail"
+	Scene   []string `json:"scene"`   // styles the pack has scenery for: "pipes", "rail", "lines" (its own lines)
+	// Directions the pack's scene can be drawn in ("right", "up", "down",
+	// "left"), the first being its default; empty means right only.
+	Directions []string `json:"directions,omitempty"`
 }
 
 type Display struct {
@@ -401,6 +491,11 @@ type Display struct {
 	// Scene is the id of an installed pack whose scenery replaces the
 	// built-in drawing; empty means built-in.
 	Scene string `json:"scene,omitempty"`
+	// Direction is the way the scene pack's lines run: "right", "up",
+	// "down" or "left". Only a pack with its own lines can turn; the TV
+	// draws a pack only in a direction it declares and otherwise uses the
+	// pack's first. Empty means the pack's first direction.
+	Direction string `json:"direction,omitempty"`
 	// ChatNames lets agents name a worker from its chat title: a chat
 	// titled "Fix login [Bret]" sends Event.Name "Bret". Off by default.
 	ChatNames bool `json:"chat_names,omitempty"`
@@ -474,6 +569,10 @@ type Display struct {
 	// read as a comparison between people; "none" neither. The state chips
 	// (working, waiting, ...) show either way.
 	HeaderPeople string `json:"header_people,omitempty"`
+	// Markers is which project markers the TV draws (milestones, labels,
+	// releases, review states and so on; markers.go) and how. nil means
+	// every kind the server allows, with the defaults.
+	Markers *MarkerDisplay `json:"markers,omitempty"`
 }
 
 // DefaultOfflineAfter, MinOfflineAfter and MaxOfflineAfter bound
@@ -576,16 +675,19 @@ type TickerEvent struct {
 // one from agent updates (trunk "main", one branch per live session).
 
 type RepoGit struct {
-	ID       string    `json:"id"`    // "github.com/<owner>/<name>", lowercase
-	Name     string    `json:"name"`  // "<name>"
-	Trunk    string    `json:"trunk"` // default branch, e.g. "main"
-	TrunkCI  CI        `json:"trunk_ci"`
-	Develop  *Develop  `json:"develop,omitempty"` // present if the repo has a develop branch
-	Commits  []Commit  `json:"commits"`           // recent trunk commits, oldest first, at most 60
-	Branches []Branch  `json:"branches"`          // open branches plus branches merged in the last 7 days
-	Tags     []Tag     `json:"tags"`              // tags pointing at commits in Commits
-	Release  *Release  `json:"release,omitempty"` // most recent release, if in the last 24 h (the train)
-	Updated  time.Time `json:"updated"`
+	ID       string   `json:"id"`    // "github.com/<owner>/<name>", lowercase
+	Name     string   `json:"name"`  // "<name>"
+	Trunk    string   `json:"trunk"` // default branch, e.g. "main"
+	TrunkCI  CI       `json:"trunk_ci"`
+	Develop  *Develop `json:"develop,omitempty"` // present if the repo has a develop branch
+	Commits  []Commit `json:"commits"`           // recent trunk commits, oldest first, at most 60
+	Branches []Branch `json:"branches"`          // open branches plus branches merged in the last 7 days
+	Tags     []Tag    `json:"tags"`              // tags pointing at commits in Commits
+	Release  *Release `json:"release,omitempty"` // most recent release, if in the last 24 h (the train)
+	// Milestones are the milestones the open PRs in Branches belong to
+	// (PR.Milestone), soonest due first; left out when none.
+	Milestones []Milestone `json:"milestones,omitempty"`
+	Updated    time.Time   `json:"updated"`
 }
 
 type Develop struct {
@@ -617,6 +719,31 @@ type Branch struct {
 type PR struct {
 	Number int  `json:"number"`
 	Draft  bool `json:"draft"`
+	// The fields below are for the TV's markers (markers.go); all are left
+	// out when empty, and only open PRs carry them.
+	//
+	// Labels are the PR's labels, in GitHub's order; the server keeps the
+	// ones Display.Markers lets through.
+	Labels []Label `json:"labels,omitempty"`
+	// Milestone is the number of the PR's milestone in
+	// RepoGit.Milestones, 0 for none.
+	Milestone int `json:"milestone,omitempty"`
+	// Review is where the PR's review stands; "" when unknown.
+	Review Review `json:"review,omitempty"`
+	// Conflict: GitHub says the PR cannot be merged as it is (merge
+	// conflicts with its base).
+	Conflict bool `json:"conflict,omitempty"`
+	// Blocked: the PR has a label the display calls blocking
+	// (MarkerDisplay.BlockedLabels). Set by the server.
+	Blocked bool `json:"blocked,omitempty"`
+	// Opened is when the PR was opened; Updated when anything on it last
+	// changed (a push, a comment, a label).
+	Opened  time.Time `json:"opened,omitzero"`
+	Updated time.Time `json:"updated,omitzero"`
+	// WaitingSince is when the PR started waiting for its next review: the
+	// newest of its opening, its last review and its head commit. Zero
+	// when it is a draft or already approved.
+	WaitingSince time.Time `json:"waiting_since,omitzero"`
 }
 
 type Merged struct {
@@ -629,6 +756,10 @@ type Tag struct {
 	Name string    `json:"name"`
 	SHA  string    `json:"sha"`
 	At   time.Time `json:"at"`
+	// Release: a published GitHub release is made from this tag;
+	// Prerelease: that release is marked as a pre-release.
+	Release    bool `json:"release,omitempty"`
+	Prerelease bool `json:"prerelease,omitempty"`
 }
 
 type Release struct {

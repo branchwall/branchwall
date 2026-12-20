@@ -251,6 +251,7 @@
   // Identity); the default password sign-in says nothing. Also the header links.
   function showIdentity(me) {
     showLinks(me);
+    showMarkerKinds(me);
     const el = $("#whoami");
     const who = me && (me.name || me.login);
     el.hidden = !who;
@@ -978,6 +979,14 @@
     const run = plainHttp
       ? `     macOS/Linux: sh install-agent.sh${fromSh}${verSh}\n     Windows:     powershell -ExecutionPolicy Bypass -File install-agent.ps1${fromPs}${verPs}`
       : `     macOS/Linux: sh install-agent.sh${verSh}\n     Windows:     powershell -ExecutionPolicy Bypass -File install-agent.ps1${verPs}`;
+    // Where the agent comes from, as the script does it: --from is the only
+    // source; a script served by this server tries GitHub first and falls
+    // back to this server's releases (if it has any).
+    const where = plainHttp
+      ? "It downloads the agent from this server (--from) and checks its SHA-256 and the release signature."
+      : info.install
+        ? "It downloads the agent from GitHub Releases (if GitHub cannot be reached, from this server instead, and it says so) and checks its SHA-256 and the release signature."
+        : "It downloads the agent from GitHub Releases and checks its SHA-256 and the release signature.";
     const head = `Please install the Branchwall agent on this machine and connect it to my team's board.
 Show me each command before you run it, and ask me before anything changes on my system.
 
@@ -1000,7 +1009,7 @@ Steps:
 1. Show me the OS and CPU, and whether branchwall-agent is already installed (if it is, run: branchwall-agent status).
 2. Download the install script into a new temporary folder. Do not run it yet:
 ${dl}
-   Tell me in a few lines what it does. It downloads the agent from GitHub Releases and checks its SHA-256. If it needs GitHub access (GH_TOKEN or gh auth login), ask me; never make up a token.
+   Tell me in a few lines what it does. ${where} If it needs GitHub access (GH_TOKEN or gh auth login), ask me; never make up a token.
 3. Ask me "Run the installer?" and wait for my yes. Then run:
 ${run}
    Show me the output, including "checksum ok". The agent goes into ~/.local/bin (Windows: %LOCALAPPDATA%\\Programs\\branchwall); use that full path if it is not on PATH.
@@ -1354,15 +1363,29 @@ ${run}
   }
 
   // fillSceneOptions lists the scene packs in the Display → Scene select.
-  function fillSceneOptions(value) {
+  function fillSceneOptions(value, direction) {
     const sel = $("#scene");
     const cur = value ?? sel.value ?? "";
-    const styleName = { pipes: "Pipeworks", rail: "Branch Line" };
+    const styleName = { pipes: "Pipeworks", rail: "Branch Line", lines: "its own lines" };
     const scenes = validPacks().filter(p => Array.isArray(p.scene) && p.scene.length);
     sel.replaceChildren(h("option", { value: "", text: "Built-in" }),
       ...scenes.map(p => h("option", { value: p.id, text: `${p.name} (${p.scene.map(s => styleName[s] || s).join(", ")})` })));
     sel.value = scenes.some(p => p.id === cur) ? cur : "";
+    fillDirections(direction);
   }
+  // Display → Scene → Direction: only for a pack with its own lines, and only the
+  // directions it declares (pack.json "directions"; the first is its default).
+  const DIRECTION_NAMES = { right: "Left to right", left: "Right to left", up: "Upwards", down: "Downwards" };
+  const packDirections = id => { const p = validPacks().find(p => p.id === id); return p && p.scene?.includes("lines") ? (p.directions?.length ? p.directions : ["right"]) : []; };
+  function fillDirections(value) {
+    const sel = $("#direction"), dirs = packDirections($("#scene").value), cur = value ?? sel.value ?? "";
+    sel.replaceChildren(...dirs.map((d, k) => h("option", { value: k ? d : "", text: DIRECTION_NAMES[d] + (k ? "" : " (the pack's default)") })));
+    sel.value = dirs.indexOf(cur) > 0 ? cur : "";
+    $("#direction-field").hidden = dirs.length < 2;
+  }
+  // The saved direction, as the select holds it: "" for the pack's first (or no choice).
+  const normDirection = (d, scene) => { const dirs = packDirections(scene); return dirs.indexOf(d) > 0 ? d : ""; };
+  $("#scene").addEventListener("change", () => fillDirections(""));
 
   function fillWorkers(w) {
     if (!designs) return;
@@ -1443,6 +1466,64 @@ ${run}
   $("#zoom-auto").addEventListener("change", showZoom);
   $("#zoom").addEventListener("input", showZoom);
   const normZoom = v => { const x = Math.round(Number(v) * 4) / 4; return x >= 0.25 && x <= 8 ? x : 0; };
+  // ---- display.markers (protocol.MarkerDisplay): kinds turned off, label patterns, numbers.
+  // A default value is left out, and markers itself when everything is default, so a board
+  // that never touched this section saves what it saved before. Keys in the server's order
+  // (protocol.MarkerDisplay), as the unsaved-changes check compares JSON text.
+  const MARKER_KINDS = ["milestone", "release", "labels", "review", "draft", "conflict", "blocked", "stale", "wip"];
+  const lines = v => String(v || "").split("\n").map(x => x.trim()).filter(Boolean);
+  const strList = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x.trim()).map(x => x.trim()) : []);
+  // Only values the menus offer (or that were saved through the API, see addOption).
+  const normMarkers = m => {
+    if (!m || typeof m !== "object") return undefined;
+    const out = {};
+    const off = strList(m.off).filter(k => MARKER_KINDS.includes(k));
+    if (off.length) out.off = MARKER_KINDS.filter(k => off.includes(k));
+    const n = (v, max) => { const x = Math.round(Number(v)); return x > 0 && x <= max ? x : 0; };
+    for (const k of ["labels", "hide_labels"]) { const l = strList(m[k]); if (l.length) out[k] = l; }
+    if (n(m.max_labels, 4) && n(m.max_labels, 4) !== 2) out.max_labels = n(m.max_labels, 4);
+    { const l = strList(m.blocked_labels); if (l.length) out.blocked_labels = l; }
+    if (m.milestone === "next") out.milestone = "next";
+    if (n(m.stale_days, 365) && n(m.stale_days, 365) !== 14) out.stale_days = n(m.stale_days, 365);
+    if (n(m.wip_limit, 99)) out.wip_limit = n(m.wip_limit, 99);
+    return Object.keys(out).length ? out : undefined;
+  };
+  function addOption(sel, v, text) {
+    if (![...sel.options].some(o => o.value === v)) sel.add(new Option(text, v));
+    sel.value = v;
+  }
+  function readMarkers() {
+    return normMarkers({
+      off: MARKER_KINDS.filter(k => !form.elements["mk_" + k].checked),
+      labels: lines($("#mk-show").value), hide_labels: lines($("#mk-hide").value), blocked_labels: lines($("#mk-blocking").value),
+      max_labels: Number($("#mk-max").value), milestone: $("#mk-milestone").value,
+      stale_days: Number($("#mk-stale").value), wip_limit: Number($("#mk-wip").value),
+    });
+  }
+  function fillMarkers(m) {
+    m = m || {};
+    for (const k of MARKER_KINDS) form.elements["mk_" + k].checked = !(m.off || []).includes(k);
+    $("#mk-show").value = (m.labels || []).join("\n");
+    $("#mk-hide").value = (m.hide_labels || []).join("\n");
+    $("#mk-blocking").value = (m.blocked_labels || []).join("\n");
+    addOption($("#mk-max"), String(m.max_labels && m.max_labels !== 2 ? m.max_labels : 0), String(m.max_labels));
+    $("#mk-milestone").value = m.milestone === "next" ? "next" : "";
+    addOption($("#mk-stale"), String(m.stale_days && m.stale_days !== 14 ? m.stale_days : 0), `${m.stale_days} days`);
+    addOption($("#mk-wip"), String(m.wip_limit || 0), String(m.wip_limit));
+  }
+  // GET me lists the marker kinds this server offers when it offers fewer than all of
+  // them (server.Limits.Markers): the others are greyed out, and not saved as turned off.
+  function showMarkerKinds(me) {
+    const allowed = me && Array.isArray(me.markers) ? me.markers : null;
+    $("#markers-limited").hidden = !allowed;
+    for (const el of document.querySelectorAll("#marker-kinds [data-kind]")) {
+      const off = !!allowed && !allowed.includes(el.dataset.kind);
+      el.querySelector("input").disabled = off;
+      el.classList.toggle("unavailable", off);
+      el.title = off ? "Not offered by this server" : "";
+    }
+  }
+
   function readDisplay() {
     const dimOn = $("#dim-on").checked;
     return {
@@ -1471,6 +1552,8 @@ ${run}
       dim_until: dimOn ? $("#dim-until").value : "",
       workers: readWorkers(),
       scene: $("#scene").value,
+      direction: $("#direction").value,
+      markers: readMarkers(),
     };
   }
   const displayDirty = () => displaySaved != null && JSON.stringify(readDisplay()) !== JSON.stringify(displaySaved);
@@ -1542,7 +1625,8 @@ ${run}
     $("#dim-from").value = d.dim_from || "18:00";
     $("#dim-until").value = d.dim_until || "08:00";
     fillWorkers(d.workers);
-    fillSceneOptions(d.scene || "");
+    fillMarkers(d.markers);
+    fillSceneOptions(d.scene || "", d.direction || "");
     showError($("#display-error"), "");
     updateDisplayBar();
   }
@@ -1563,7 +1647,8 @@ ${run}
       merge_anim: oneOf(d.merge_anim, ["confetti", "none"]), delete_anim: oneOf(d.delete_anim, ["fade", "none"]),
       timezone: d.timezone || "", dim_from: d.dim_from || "", dim_until: d.dim_until || "",
       workers: normWorkers(d.workers),
-      scene,
+      scene, direction: normDirection(d.direction, scene),
+      markers: normMarkers(d.markers),
     };
     fillDisplay(displaySaved);
   };
@@ -1611,7 +1696,7 @@ ${run}
       const badges = [];
       if (p.error) badges.push(h("span.badge.broken", { text: "not usable" }));
       if (p.workers) badges.push(h("span.badge.worker", { text: "worker" }));
-      for (const s of p.scene || []) badges.push(h("span.badge.scene", { text: "scene: " + (styleName[s] || s) }));
+      for (const s of p.scene || []) badges.push(h("span.badge.scene", { text: s === "lines" ? "scene: own lines, " + (p.directions?.length ? p.directions : ["right"]).join(", ") : "scene: " + (styleName[s] || s) }));
       const meta = [];
       if (p.author) meta.push("by " + p.author);
       if (!p.error) meta.push(fmtBytes(p.bytes || 0), `${(p.files || []).length} files`);
@@ -1644,11 +1729,15 @@ ${run}
   // example state with this pack: its scene (or the built-in one) and, for a worker
   // pack, every worker in its design. One style at a time, switchable.
   function packPreview(p) {
-    const styles = (p.scene && p.scene.length ? p.scene : ["pipes", "rail"]).filter(s => s === "pipes" || s === "rail");
+    // A pack with its own lines is previewed in each direction it declares instead of per style.
+    const dirs = p.scene && p.scene.includes("lines") ? (p.directions?.length ? p.directions : ["right"]) : [];
+    const styles = dirs.length ? dirs.map(d => "lines:" + d) : (p.scene && p.scene.length ? p.scene : ["pipes", "rail"]).filter(s => s === "pipes" || s === "rail");
     const names = { pipes: "Pipeworks", rail: "Branch Line" };
+    for (const d of dirs) names["lines:" + d] = DIRECTION_NAMES[d];
     const box = h("div.pack-preview", { hidden: true });
-    const src = st => "../tv/?state=sample-state.json&now=state&fps=12&style=" + st +
-      "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "") +
+    const src = st => "../tv/?state=sample-state.json&now=state&fps=12" +
+      (st.startsWith("lines:") ? "&scene=" + encodeURIComponent(p.id) + "&direction=" + st.slice(6)
+        : "&style=" + st + "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "")) +
       (p.workers ? "&workers=" + encodeURIComponent(p.id) : "");
     const show = st => {
       const tabs = styles.length > 1 ? h("div.pack-preview-styles", { role: "group", "aria-label": "Style" },
@@ -1727,10 +1816,22 @@ ${run}
   });
 
   // ================================================================== privacy
-  // GET/PUT privacy: { default_mode, hidden_repos, hidden_branches, people: { id: { mode, alias, hidden } } }.
+  // GET/PUT privacy: { default_mode, hidden_repos, hidden_branches, people: { id: { mode, alias, hidden } }, collect_off: [field] }.
   // The server applies it to everything the TV gets; this page shows real names.
   const MODE_LABEL = { "": "Default", name: "Name", initials: "Initials", alias: "Pseudonym", anonymous: "Anonymous" };
   let privacySaved = null, privacyPeople = [], privacyRepos = [];
+  // The team policy's fields (protocol.OptionalFields), in order: the
+  // label, and what the TV shows when it is off. Ticked = agents may send
+  // it; unticked = in collect_off.
+  const COLLECT_FIELDS = [
+    ["remote", "Whether a session runs over SSH", "no cloud over the worker"],
+    ["os", "Operating system", "no OS chip"],
+    ["branch", "Branch names, and with them unpushed counts", "sessions on the trunk"],
+    ["unpushed", "Unpushed commit counts", "no \u21913 tags or pale local commits"],
+    ["worker", "Worker names, from the machine or a chat title", "the token's name, or the person's"],
+    ["detail", "Detailed activity: thinking or working, helpers", "busy, without helpers"],
+    ["folder", "Folder names of odd jobs, from machines that opted in", "\u201celsewhere\u201d"],
+  ];
 
   // Same rule as the server's Initials: the first letter or digit of up to three words.
   function initialsOf(name) {
@@ -1755,6 +1856,7 @@ ${run}
       hidden_repos: [...new Set((p.hidden_repos || []).map(r => String(r).toLowerCase()))].sort(),
       hidden_branches: (p.hidden_branches || []).map(b => String(b).trim()).filter(Boolean),
       people,
+      collect_off: COLLECT_FIELDS.map(f => f[0]).filter(f => (p.collect_off || []).includes(f)),
     };
   }
   const privacyKey = p => JSON.stringify(p, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
@@ -1769,6 +1871,7 @@ ${run}
       hidden_repos: $$("#privacy-repos input:checked").map(i => i.value),
       hidden_branches: $("#privacy-branches").value.split("\n"),
       people,
+      collect_off: $$("#privacy-collect input:not(:checked)").map(i => i.value),
     });
   }
   const privacyDirty = () => !!privacySaved && privacyKey(readPrivacy()) !== privacyKey(privacySaved);
@@ -1828,6 +1931,10 @@ ${run}
       h("input", { type: "checkbox", value: id, checked: p.hidden_repos.includes(id) }),
       h("span", { text: id.replace(/^github\.com\//, "") + (nick[id] ? ` (${nick[id]})` : "") + (privacyRepos.some(r => r.id === id) ? "" : " (not on the Repos page)") })))));
     $("#privacy-repos-empty").hidden = ids.length > 0;
+    $("#privacy-collect").replaceChildren(...COLLECT_FIELDS.map(([f, label, tv]) => h("li", null, h("label.check", null,
+      h("input", { type: "checkbox", value: f, id: "pc-" + f, checked: !p.collect_off.includes(f) }),
+      h("span", { text: label }), h("span.hint", { text: `off: ${tv}` })))));
+    showCollectLine(p.collect_off);
     showError($("#privacy-error"), "");
     updatePrivacyBar();
   }
@@ -1858,6 +1965,14 @@ ${run}
     if (s > 0) li.textContent = `History limit on this server: ${retentionText(st.retention).toLowerCase()}. ` + (st.retention.store === false
       ? "Older ticker lines leave the TV, but this server's data store does not delete old records."
       : "Ticker lines, agents' last-seen times and tokens' last use (with the agent version and build they reported) are deleted once older than that.");
+  }
+
+  // The statement below the form says what the saved policy turns off.
+  function showCollectLine(off) {
+    const li = $("#privacy-collect-line");
+    li.hidden = !off.length;
+    li.textContent = off.length ? "Turned off for every agent by this server's policy (never sent by up-to-date agents, dropped on arrival from older ones): " +
+      COLLECT_FIELDS.filter(f => off.includes(f[0])).map(f => f[1].split(",")[0].toLowerCase()).join("; ") + "." : "";
   }
 
   loaders.privacy = async () => {

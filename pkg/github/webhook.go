@@ -156,11 +156,11 @@ type hookPayload struct {
 	} `json:"workflow_run"`
 }
 
-// pull_request actions that cannot change what the TV shows.
+// pull_request actions that cannot change what the TV shows. Labels,
+// milestones and review requests can (the markers).
 var ignoredPRActions = map[string]bool{
-	"labeled": true, "unlabeled": true, "assigned": true, "unassigned": true,
-	"review_requested": true, "review_request_removed": true, "locked": true, "unlocked": true,
-	"milestoned": true, "demilestoned": true, "auto_merge_enabled": true, "auto_merge_disabled": true,
+	"assigned": true, "unassigned": true, "locked": true, "unlocked": true,
+	"auto_merge_enabled": true, "auto_merge_disabled": true,
 	"enqueued": true, "dequeued": true,
 }
 
@@ -198,6 +198,11 @@ func ParseEvent(name string, body []byte) (Event, error) {
 	sha := ""
 	switch name {
 	case "push", "create", "delete", "release":
+		ev.Kind = EventRepo
+	case "pull_request_review", "milestone", "label":
+		// Markers: a review submitted or dismissed, a milestone's due date
+		// or counts, a label's name or colour. Delivered only to Apps
+		// subscribed to these events; polling catches them otherwise.
 		ev.Kind = EventRepo
 	case "pull_request":
 		if !ignoredPRActions[p.Action] {

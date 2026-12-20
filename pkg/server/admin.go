@@ -181,6 +181,16 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 	var reply struct {
 		*Identity
 		Links []SettingsLink `json:"links,omitempty"`
+		// Markers, only when the server allows fewer than every kind
+		// (Limits.Markers), are the marker kinds the TV may draw: the
+		// settings page shows the rest as not included.
+		Markers *[]protocol.MarkerKind `json:"markers,omitempty"`
+	}
+	if mk := s.MarkerKinds(); len(mk) < len(protocol.MarkerKinds) {
+		if mk == nil {
+			mk = []protocol.MarkerKind{}
+		}
+		reply.Markers = &mk
 	}
 	if idf, ok := s.auth.(Identifier); ok {
 		if id, ok := idf.Identity(r); ok {
@@ -321,8 +331,16 @@ func validateDisplay(d protocol.Display, ps packSet) error {
 	if d.Layout != "" && d.Layout != protocol.LayoutPages && d.Layout != protocol.LayoutScroll {
 		return errors.New(`layout must be "pages", "scroll" or empty`)
 	}
+	if err := d.Markers.Validate(); err != nil {
+		return err
+	}
 	if d.Scene != "" && !ps.validScene(d.Scene) {
 		return fmt.Errorf("scene %q is not an installed pack with scenery", d.Scene)
+	}
+	switch d.Direction {
+	case "", "right", "up", "down", "left":
+	default:
+		return errors.New(`direction must be "right", "up", "down", "left" or empty (the scene pack's first)`)
 	}
 	return nil
 }
@@ -790,6 +808,10 @@ func (s *Server) putPrivacy(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.reload(); err != nil {
 		s.log.Error("reload settings", "err", err)
+	}
+	if pol := s.snap.Load().privacy.collectOff; len(pol) > 0 {
+		// The team policy applies to sessions already on the TV too.
+		s.engine.StripFields(func(f string) bool { return pol[f] })
 	}
 	if s.source != nil && s.stateFile == nil {
 		s.syncSourceRepos() // hidden repos are not fetched

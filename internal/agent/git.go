@@ -61,10 +61,24 @@ func readSmall(path string) ([]byte, error) {
 	return buf.Bytes(), err
 }
 
+// GitWant says what to read beyond the origin URL. A field the person
+// turned off (privacy off branch / unpushed) is not read at all.
+type GitWant struct {
+	Branch   bool // read HEAD
+	Unpushed bool // count unpushed commits (needs Branch)
+}
+
+// gitWantAll reads everything.
+var gitWantAll = GitWant{Branch: true, Unpushed: true}
+
 // ReadGit walks up from dir to the first .git (directory, or file holding
 // "gitdir: …" for worktrees and submodules) and reads HEAD and the origin URL.
 // ok is false when dir is not inside a repository.
-func ReadGit(dir string) (info GitInfo, ok bool) {
+func ReadGit(dir string) (info GitInfo, ok bool) { return ReadGitWant(dir, gitWantAll) }
+
+// ReadGitWant is ReadGit reading only what want asks for besides the
+// origin URL.
+func ReadGitWant(dir string, want GitWant) (info GitInfo, ok bool) {
 	dir = filepath.Clean(dir)
 	for i := 0; i < 64; i++ {
 		dotgit := filepath.Join(dir, ".git")
@@ -76,7 +90,7 @@ func ReadGit(dir string) (info GitInfo, ok bool) {
 				gitDir = readGitdirFile(dotgit)
 			}
 			if gitDir != "" {
-				return readGitDir(gitDir), true
+				return readGitDir(gitDir, want), true
 			}
 		}
 		parent := filepath.Dir(dir)
@@ -110,10 +124,12 @@ func readGitdirFile(path string) string {
 	return filepath.Clean(p)
 }
 
-func readGitDir(gitDir string) GitInfo {
+func readGitDir(gitDir string, want GitWant) GitInfo {
 	var info GitInfo
-	if b, err := readSmall(filepath.Join(gitDir, "HEAD")); err == nil {
-		info.Branch = parseHEAD(b)
+	if want.Branch {
+		if b, err := readSmall(filepath.Join(gitDir, "HEAD")); err == nil {
+			info.Branch = parseHEAD(b)
+		}
 	}
 	// A linked worktree's gitdir has a "commondir" file pointing at the main
 	// repository's .git, which holds the shared config.
@@ -130,7 +146,7 @@ func readGitDir(gitDir string) GitInfo {
 	if b, err := readSmall(filepath.Join(common, "config")); err == nil {
 		info.Origin = parseOriginURL(b)
 	}
-	if info.Branch != "" && info.Origin != "" {
+	if want.Unpushed && info.Branch != "" && info.Origin != "" {
 		info.Unpushed = countUnpushed(common, info.Branch)
 	}
 	return info

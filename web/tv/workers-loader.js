@@ -86,8 +86,26 @@ window.BWWorkers = (() => {
   const PROPS = ["station", "snowman", "birdhouse", "rocket", "ground", "edge"];
   const WEATHERS = ["snow"]; // scene.<style>.weather
   const STYLES = ["pipes", "rail"];
-  const packs = {}; // id -> { id, name, hash, description, json, imgs, recolor, workers, scene, chip }
+  const LINE_DIRS = ["right", "up", "down", "left"]; // scene.lines.tiles.<direction>, pack.json directions
+  const packs = {}; // id -> { id, name, hash, description, json, imgs, recolor, workers, scene, chip, level, levels }
   let loading = Promise.resolve();
+
+  // Detail levels (docs/packs.md, "Detail levels"): a lines pack may add sheets drawn at 2,
+  // 3 or 4 image pixels per scene pixel (scene.lines.detail). The TV fetches only the level
+  // it will draw: the highest that the screen shows at least 1:1, preferring one it shows at
+  // a whole number of device pixels per image pixel. setDetail(k): the screen's device pixels
+  // per scene pixel (app.js; it reloads the packs when the level that gives changes).
+  let detailWant = 1;
+  const LEVELS = [2, 3, 4];
+  function levelsOf(json) {
+    const d = json && json.scene && json.scene.lines && json.scene.lines.detail;
+    return d && typeof d === "object" ? Object.keys(d).map(Number).filter(n => LEVELS.includes(n)).sort((a, b) => a - b) : [];
+  }
+  function pickLevel(levels, k) {
+    const ok = [1].concat(levels || []).filter(L => L <= k + 1e-6);
+    const whole = ok.filter(L => Math.abs(k / L - Math.round(k / L)) < 1e-6);
+    return Math.max(...(whole.length ? whole : ok));
+  }
 
   const warn = (id, msg) => console.warn("branchwall: art pack " + JSON.stringify(id) + ": " + msg);
 
@@ -109,18 +127,21 @@ window.BWWorkers = (() => {
   const pair = (v, def) => (v == null ? def : Array.isArray(v) && v.length === 2 ? [int(v[0]), int(v[1])] : [NaN, NaN]);
 
   // An animation from pack.json, checked against its sheet. Returns null (with a warning) if broken.
+  // A sheet loaded at a detail level has k image pixels per scene pixel (img.bwK); at, cell
+  // and origin stay in scene pixels, and drawing takes the source rectangle k times larger.
   function anim(id, where, a, imgs) {
     if (!a || typeof a !== "object") { warn(id, where + " is not an object"); return null; }
     const img = imgs[a.sheet];
     if (!img) { warn(id, where + ": no sheet " + JSON.stringify(a.sheet)); return null; }
+    const k = img.bwK || 1, iw = img.width / k, ih = img.height / k;
     const [sx, sy] = pair(a.at, [0, 0]), [w, h] = pair(a.cell, null) || [NaN, NaN], [ox, oy] = pair(a.origin, [0, 0]);
     const frames = a.frames == null ? 1 : int(a.frames), fps = a.fps == null ? 6 : Number(a.fps);
     if (![sx, sy, w, h, ox, oy, frames].every(Number.isFinite) || w < 1 || h < 1 || frames < 1 || !(fps > 0 && fps <= 60)) { warn(id, where + ": bad at/cell/frames/fps/origin"); return null; }
-    if (sx < 0 || sy < 0 || sx + w * frames > img.width || sy + h > img.height) { warn(id, where + ": frames fall outside " + a.sheet); return null; }
+    if (sx < 0 || sy < 0 || sx + w * frames > iw || sy + h > ih) { warn(id, where + ": frames fall outside " + a.sheet); return null; }
     // A scene station's door ([x, y] from the origin): where workers walk out. Bad: the built-in spot.
     let door = a.door == null ? null : pair(a.door, null);
     if (door && !door.every(Number.isFinite)) { warn(id, where + ": bad door, using the built-in one"); door = null; }
-    return { sheet: a.sheet, img, sx, sy, w, h, ox, oy, frames, fps, door };
+    return { sheet: a.sheet, img, k, sx, sy, w, h, ox, oy, frames, fps, door };
   }
   function animTable(id, where, obj, imgs) {
     if (!obj || typeof obj !== "object") return null;
@@ -142,17 +163,27 @@ window.BWWorkers = (() => {
     const collect = o => { if (o && typeof o === "object") for (const v of Object.values(o)) { if (v && typeof v.sheet === "string") names.add(v.sheet); else collect(v); } };
     collect(json.workers); collect(json.scene);
     const imgs = {};
+    // A detail level: the sheets it lists are fetched in place of the base ones they stand for.
+    const levels = levelsOf(json), level = pickLevel(levels, detailWant);
+    const swap = level > 1 ? json.scene.lines.detail[String(level)] || {} : {};
     await Promise.all([...names].map(async n => {
       if (!SHEET_RE.test(n)) { warn(p.id, "bad sheet name " + JSON.stringify(n)); return; }
-      try { imgs[n] = await fetchImage(dir + encodeURIComponent(n) + q); }
-      catch (e) { warn(p.id, e.message); }
+      const hi = typeof swap[n] === "string" && SHEET_RE.test(swap[n]) ? swap[n] : null;
+      try {
+        if (hi) {
+          const img = await fetchImage(dir + encodeURIComponent(hi) + q);
+          if (img.width % level || img.height % level) throw new Error(hi + " is not " + level + " times a sheet's size");
+          img.bwK = level; imgs[n] = img; return;
+        }
+        imgs[n] = await fetchImage(dir + encodeURIComponent(n) + q);
+      } catch (e) { warn(p.id, e.message); if (hi) try { imgs[n] = await fetchImage(dir + encodeURIComponent(n) + q); } catch (e2) { /* warned */ } }
     }));
     const recolor = [];
     for (const k of Array.isArray(json.recolor) ? json.recolor.slice(0, 8) : []) {
       if (k && /^#[0-9a-fA-F]{6}$/.test(k.key) && typeof k.shade === "number" && k.shade >= -1 && k.shade <= 1) recolor.push({ rgb: parseInt(k.key.slice(1), 16), shade: k.shade });
       else warn(p.id, "skipping bad recolor key " + JSON.stringify(k));
     }
-    const pk = { id: p.id, name: String(json.name || p.name || p.id), hash: p.hash || "", description: typeof json.description === "string" ? json.description : "", json, imgs, recolor, workers: null, scene: null, chip: null };
+    const pk = { id: p.id, name: String(json.name || p.name || p.id), hash: p.hash || "", description: typeof json.description === "string" ? json.description : "", json, imgs, recolor, workers: null, scene: null, chip: null, level, levels };
     const w = json.workers;
     if (w && typeof w === "object") {
       const pipes = animTable(p.id, "workers.pipes", w.pipes, imgs), rail = animTable(p.id, "workers.rail", w.rail, imgs);
@@ -179,6 +210,34 @@ window.BWWorkers = (() => {
         if (Object.keys(t).length || weather[st]) out[st] = t;
       }
       if (Object.keys(out).length) { pk.scene = out; pk.weather = weather; }
+      // scene.lines (docs/packs.md, "Lines"): the pack draws the lines too, with tiles per
+      // direction, drawn by the scene engine (lines.js, engine.js) in any direction it declares.
+      const L = sc.lines;
+      if (L && typeof L === "object") {
+        const tiles = {};
+        for (const d of LINE_DIRS) {
+          const t = L.tiles && animTable(p.id, "scene.lines.tiles." + d, L.tiles[d], imgs);
+          if (t && t.straight) tiles[d] = t; else if (t) warn(p.id, "scene.lines.tiles." + d + " has no straight tile, skipped");
+        }
+        let lw = "";
+        let src = L.props;
+        if (L.weather != null) { if (WEATHERS.includes(L.weather)) lw = L.weather; else warn(p.id, "unknown scene.lines.weather " + JSON.stringify(L.weather)); }
+        const props = animTable(p.id, "scene.lines.props", src, imgs) || {};
+        for (const k of Object.keys(props)) if (!PROPS.includes(k)) { warn(p.id, "unknown prop scene.lines.props." + k); delete props[k]; }
+        const dirs = (Array.isArray(json.directions) ? json.directions : []).filter(d => LINE_DIRS.includes(d));
+        if (Object.keys(tiles).length) {
+          const step = Number.isInteger(L.step) && L.step >= 6 && L.step <= 32 ? L.step : 12;
+          // scene.lines.lamp: shift the CI lamp (along: + towards the tip; across: + away from the line).
+          const shift = k => { const v = L.lamp && L.lamp[k]; if (v == null) return 0; if (Number.isInteger(v) && Math.abs(v) <= 64) return v; warn(p.id, "scene.lines.lamp." + k + " must be a whole number from -64 to 64"); return 0; };
+          // scene.lines.merge.sweep: ms per commit between the .merging tiles starting, fork to join.
+          let sweep = 0;
+          if (L.merge && L.merge.sweep != null) { if (Number.isInteger(L.merge.sweep) && L.merge.sweep >= 0 && L.merge.sweep <= 1000) sweep = L.merge.sweep; else warn(p.id, "scene.lines.merge.sweep must be a whole number of ms from 0 to 1000"); }
+          pk.lines = { tiles, props, step, after: ["keep", "fade", "fill"].includes(L.after_merge) ? L.after_merge : "keep",
+            slant: L.slant === true, directions: dirs.length ? dirs : ["right"], lamp: { along: shift("along"), across: shift("across") }, merge: { sweep },
+            detail: level, levels };
+          pk.scene = pk.scene || {}; pk.scene.lines = props; pk.weather = Object.assign(pk.weather || {}, lw ? { lines: lw } : {});
+        } else warn(p.id, "scene.lines has no usable tiles");
+      }
     }
     if (!pk.workers && !pk.scene) throw new Error("no usable workers or scene");
     if (pk.workers && !(pk.workers.pipes && pk.workers.pipes.hammer) && !(pk.workers.rail && pk.workers.rail.hammer)) warn(p.id, "no hammer pose; poses without their own frames are not drawn");
@@ -228,14 +287,14 @@ window.BWWorkers = (() => {
     return f < 0 ? f + a.frames : f;
   }
   function drawFrame(src, a, f, x, y, flipW, alpha) {
-    const sx = a.sx + f * a.w;
+    const k = a.k || 1, sx = (a.sx + f * a.w) * k, sy = a.sy * k, sw = a.w * k, sh = a.h * k;
     x = Math.round(x); y = Math.round(y);
     g.imageSmoothingEnabled = false;
-    if (!flipW && alpha == null) { g.drawImage(src, sx, a.sy, a.w, a.h, x - a.ox, y - a.oy, a.w, a.h); return; }
+    if (!flipW && alpha == null) { g.drawImage(src, sx, sy, sw, sh, x - a.ox, y - a.oy, a.w, a.h); return; }
     g.save();
     if (alpha != null) g.globalAlpha *= alpha;
-    if (flipW) { g.translate(x + flipW, 0); g.scale(-1, 1); g.drawImage(src, sx, a.sy, a.w, a.h, -a.ox, y - a.oy, a.w, a.h); }
-    else g.drawImage(src, sx, a.sy, a.w, a.h, x - a.ox, y - a.oy, a.w, a.h);
+    if (flipW) { g.translate(x + flipW, 0); g.scale(-1, 1); g.drawImage(src, sx, sy, sw, sh, -a.ox, y - a.oy, a.w, a.h); }
+    else g.drawImage(src, sx, sy, sw, sh, x - a.ox, y - a.oy, a.w, a.h);
     g.restore();
   }
 
@@ -317,7 +376,7 @@ window.BWWorkers = (() => {
     for (const id of Object.keys(packs)) if (!want.has(id)) drop(id);
     await Promise.all([...want.values()].map(async p => {
       const old = packs[p.id];
-      if (old && old.hash === (p.hash || "") && old.hash) return;
+      if (old && old.hash === (p.hash || "") && old.hash && pickLevel(old.levels, detailWant) === old.level) return;
       try {
         const pk = await fetchPack(p, base);
         drop(p.id);
@@ -341,7 +400,8 @@ window.BWWorkers = (() => {
 
   return {
     DESIGNS, DEFAULT, AGENT_DEFAULTS, load, use, configure, designFor, forSession, forAgent, fromQuery, has: n => !!sets[n],
-    loadPacks, designs,
+    loadPacks, designs, pickLevel,
+    setDetail(k) { detailWant = k > 0 ? k : 1; },
     // For scene-packs.js: a loaded pack record, the shared frame helpers.
     pack: id => packs[id] || null,
     frameOf, drawFrame,

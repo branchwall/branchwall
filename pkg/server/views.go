@@ -181,6 +181,8 @@ func (s *Server) unknownViewState(view string) protocol.State {
 		Packs: sn.packRefs, Health: s.health(now),
 		Notices: append([]protocol.Notice{n}, s.activeNotices(now)...),
 	}
+	// Kinds the server does not offer are off in every state (markers.go).
+	st.Display.Markers, _ = effectiveMarkers(st.Display.Markers, *s.markers.Load())
 	if view != "!" {
 		st.View = view
 	}

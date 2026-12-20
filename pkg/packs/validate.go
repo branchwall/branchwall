@@ -54,6 +54,39 @@ var Weathers = []string{"snow"}
 // Props are the scene prop names.
 var Props = []string{"station", "snowman", "birdhouse", "rocket", "ground", "edge"}
 
+// Directions are the ways a scene's lines can run on the screen (pack.json
+// "directions"): right is the built-in scenes' own. A pack with lines of its
+// own (scene.lines) may declare any of them; the TV falls back to the first.
+var Directions = []string{"right", "up", "down", "left"}
+
+// LineTiles are the tile kinds a pack's lines are drawn with (scene.lines.tiles),
+// and LineVariants the states a kind may have its own tile for ("end.working"),
+// then the lines ("straight.trunk"; "develop" also draws releases). "merging"
+// tiles play once as a branch merges, then its .merged tiles take over.
+var (
+	LineTiles    = []string{"straight", "riser", "fork", "bend", "rejoin", "join", "end", "joint", "fill"}
+	LineVariants = []string{"merging", "stale", "working", "merged", "local", "trunk", "develop"}
+	AfterMerge   = []string{"keep", "fade", "fill"}
+)
+
+// Step limits for scene.lines.step: pixels along a line per commit.
+const (
+	MinLineStep, MaxLineStep = 6, 32
+	DefaultLineStep          = 12
+)
+
+// DetailLevels are the levels a lines pack may add sheets for (scene.lines.detail):
+// image pixels per scene pixel. Level 1 is the pack's own sheets.
+var DetailLevels = []int{2, 3, 4}
+
+// MaxMergeSweep limits scene.lines.merge.sweep: milliseconds per commit between
+// one .merging tile starting and the next, from the fork towards the join.
+const MaxMergeSweep = 1000
+
+// MaxLampShift limits scene.lines.lamp.along and .across: how far, in scene
+// pixels, a pack may move a branch's CI lamp from where the engine puts it.
+const MaxLampShift = 64
+
 // Error is a validation problem, written for the person who made the pack.
 type Error struct{ Msg string }
 
@@ -286,7 +319,10 @@ type Manifest struct {
 	Author      string
 	Description string
 	Workers     bool
-	Scene       []string // "pipes" and/or "rail", in that order
+	Scene       []string // "pipes", "rail" and/or "lines", in that order
+	// Directions the pack's scene can be drawn in, from pack.json; nil when the
+	// pack declares none (it is then drawn as the built-in scenes are: right).
+	Directions []string
 }
 
 type size struct{ w, h int }
@@ -438,7 +474,7 @@ func parseManifest(b []byte, sheets map[string]size) (*Manifest, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return nil, errf("pack.json has extra data after the closing }")
 	}
-	if err := onlyKeys("pack.json", top, "key", []string{"format", "id", "name", "author", "description", "recolor", "workers", "scene"}); err != nil {
+	if err := onlyKeys("pack.json", top, "key", []string{"format", "id", "name", "author", "description", "recolor", "workers", "scene", "directions"}); err != nil {
 		return nil, err
 	}
 	m := &Manifest{}
@@ -514,15 +550,46 @@ func parseManifest(b []byte, sheets map[string]size) (*Manifest, error) {
 		}
 		m.Workers = true
 	}
+	if raw, ok := top["directions"]; ok {
+		if m.Directions, err = checkDirections(raw); err != nil {
+			return nil, err
+		}
+	}
 	if hasS {
-		if m.Scene, err = checkScene(rawS, sheets); err != nil {
+		if m.Scene, err = checkScene(rawS, sheets, m.Directions); err != nil {
 			return nil, err
 		}
 	}
 	if m.Scene == nil {
 		m.Scene = []string{}
 	}
+	if m.Directions != nil && !contains(m.Scene, "lines") {
+		for _, d := range m.Directions {
+			if d != "right" {
+				return nil, errf(`directions: %q needs the pack's own lines (scene.lines); without them a scene is drawn left to right only`, d)
+			}
+		}
+	}
 	return m, nil
+}
+
+// checkDirections validates pack.json "directions": one to four of Directions, each once.
+func checkDirections(raw json.RawMessage) ([]string, error) {
+	var arr []string
+	if err := json.Unmarshal(raw, &arr); err != nil || len(arr) == 0 {
+		return nil, errf("directions: must be a list of one or more of %s, e.g. [\"up\"]", strings.Join(Directions, ", "))
+	}
+	seen := map[string]bool{}
+	for _, d := range arr {
+		if !contains(Directions, d) {
+			return nil, errf("directions: unknown direction %q (allowed: %s)", d, strings.Join(Directions, ", "))
+		}
+		if seen[d] {
+			return nil, errf("directions: %q is listed twice", d)
+		}
+		seen[d] = true
+	}
+	return arr, nil
 }
 
 func checkRecolor(raw json.RawMessage) error {
@@ -606,12 +673,12 @@ func checkWorkers(raw json.RawMessage, sheets map[string]size) error {
 	return nil
 }
 
-func checkScene(raw json.RawMessage, sheets map[string]size) ([]string, error) {
+func checkScene(raw json.RawMessage, sheets map[string]size, dirs []string) ([]string, error) {
 	o, err := decodeObj("scene", raw)
 	if err != nil {
 		return nil, err
 	}
-	if err := onlyKeys("scene", o, "key", []string{"pipes", "rail"}); err != nil {
+	if err := onlyKeys("scene", o, "key", []string{"pipes", "rail", "lines"}); err != nil {
 		return nil, err
 	}
 	out := []string{}
@@ -642,10 +709,286 @@ func checkScene(raw json.RawMessage, sheets map[string]size) ([]string, error) {
 		}
 		out = append(out, style)
 	}
+	if r, ok := o["lines"]; ok {
+		if err := checkLines(r, sheets, dirs); err != nil {
+			return nil, err
+		}
+		out = append(out, "lines")
+	}
 	if len(out) == 0 {
-		return nil, errf("scene: needs pipes, rail or both")
+		return nil, errf("scene: needs pipes, rail or lines")
 	}
 	return out, nil
+}
+
+// lineTileNames is every allowed key of a tile set: each kind, and each kind.variant.
+func lineTileNames() []string {
+	out := append([]string{}, LineTiles...)
+	for _, k := range LineTiles {
+		for _, v := range LineVariants {
+			out = append(out, k+"."+v)
+		}
+	}
+	return out
+}
+
+// checkLines validates scene.lines: the pack's own lines, drawn by the scene engine
+// (docs/packs.md, "Lines"). Tile sets are per direction, and only for directions the
+// pack declares (right when it declares none); each needs a straight tile.
+func checkLines(raw json.RawMessage, sheets map[string]size, dirs []string) error {
+	o, err := decodeObj("scene.lines", raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines", o, "key", []string{"tiles", "props", "after_merge", "step", "slant", "weather", "lamp", "merge", "detail"}); err != nil {
+		return err
+	}
+	if dirs == nil {
+		dirs = []string{"right"}
+	}
+	after := "keep"
+	if r, ok := o["after_merge"]; ok {
+		if json.Unmarshal(r, &after) != nil || !contains(AfterMerge, after) {
+			return errf("scene.lines.after_merge: must be one of %s", strings.Join(AfterMerge, ", "))
+		}
+	}
+	if r, ok := o["step"]; ok {
+		n, err := decodeInt("scene.lines.step", r)
+		if err != nil {
+			return err
+		}
+		if n < MinLineStep || n > MaxLineStep {
+			return errf("scene.lines.step: must be %d to %d pixels", MinLineStep, MaxLineStep)
+		}
+	}
+	if r, ok := o["slant"]; ok {
+		var b bool
+		if json.Unmarshal(r, &b) != nil {
+			return errf("scene.lines.slant: must be true or false")
+		}
+	}
+	if r, ok := o["weather"]; ok {
+		var s string
+		if json.Unmarshal(r, &s) != nil || !contains(Weathers, s) {
+			return errf("scene.lines.weather: must be one of %s", strings.Join(Weathers, ", "))
+		}
+	}
+	if r, ok := o["lamp"]; ok {
+		if err := checkLamp(r); err != nil {
+			return err
+		}
+	}
+	if r, ok := o["props"]; ok {
+		if _, err := checkAnimMap("scene.lines.props", r, "prop", Props, "station", sheets); err != nil {
+			return err
+		}
+	}
+	r, ok := o["tiles"]
+	if !ok {
+		return errf(`scene.lines.tiles: missing; add a tile set for a direction, e.g. "tiles": { %q: { "straight": { … } } }`, dirs[0])
+	}
+	sets, err := decodeObj("scene.lines.tiles", r)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines.tiles", sets, "direction", Directions); err != nil {
+		return err
+	}
+	if len(sets) == 0 {
+		return errf("scene.lines.tiles: add a tile set for at least one direction")
+	}
+	fill, merging := false, false
+	for _, d := range Directions { // fixed order, so the first error is stable
+		r, ok := sets[d]
+		if !ok {
+			continue
+		}
+		path := "scene.lines.tiles." + d
+		if !contains(dirs, d) {
+			return errf("%s: the pack's directions (%s) don't include %s", path, strings.Join(dirs, ", "), d)
+		}
+		got, err := checkAnimMap(path, r, "tile", lineTileNames(), "", sheets)
+		if err != nil {
+			return err
+		}
+		if !got["straight"] {
+			return errf("%s.straight: missing; every tile set needs a straight tile", path)
+		}
+		if got["fill"] {
+			fill = true
+		}
+		for name := range got {
+			if strings.HasSuffix(name, ".merging") {
+				merging = true
+			}
+		}
+	}
+	if after == "fill" && !fill {
+		return errf(`scene.lines.after_merge: "fill" needs a fill tile`)
+	}
+	if r, ok := o["merge"]; ok {
+		if err := checkMerge(r, merging); err != nil {
+			return err
+		}
+	}
+	if r, ok := o["detail"]; ok {
+		used := map[string]bool{}
+		sheetsIn(o["tiles"], used)
+		sheetsIn(o["props"], used)
+		if err := checkDetail(r, sheets, used); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sheetsIn adds every "sheet" named in raw (animations, nested at any depth) to out.
+func sheetsIn(raw json.RawMessage, out map[string]bool) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			if s, ok := t["sheet"].(string); ok {
+				out[s] = true
+			}
+			for _, x := range t {
+				walk(x)
+			}
+		case []any:
+			for _, x := range t {
+				walk(x)
+			}
+		}
+	}
+	walk(v)
+}
+
+// checkDetail validates scene.lines.detail: sheets drawn at more image pixels per
+// scene pixel, for screens that show the scene larger (docs/packs.md, "Detail
+// levels"). Each level ("2", "3", "4") maps sheets the lines use to a PNG exactly
+// that many times their size, drawn in their place, so every tile, frame and origin
+// stays as pack.json gives it. A level may leave sheets out (they are scaled up).
+func checkDetail(raw json.RawMessage, sheets map[string]size, used map[string]bool) error {
+	o, err := decodeObj("scene.lines.detail", raw)
+	if err != nil {
+		return err
+	}
+	keys := make([]string, len(DetailLevels))
+	for i, l := range DetailLevels {
+		keys[i] = fmt.Sprint(l)
+	}
+	if err := onlyKeys("scene.lines.detail", o, "level", keys); err != nil {
+		return err
+	}
+	if len(o) == 0 {
+		return errf(`scene.lines.detail: add a level, e.g. "2": { "lines.png": "lines-2x.png" }`)
+	}
+	hi := map[string]string{} // level sheet -> where it is listed
+	for _, l := range DetailLevels {
+		r, ok := o[fmt.Sprint(l)]
+		if !ok {
+			continue
+		}
+		path := fmt.Sprintf("scene.lines.detail.%d", l)
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(r, &m); err != nil || m == nil {
+			return errf(`%s: must be an object of sheet names, e.g. { "lines.png": "lines-%dx.png" }`, path, l)
+		}
+		if len(m) == 0 {
+			return errf("%s: list at least one sheet", path)
+		}
+		names := make([]string, 0, len(m))
+		for k := range m {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		for _, base := range names {
+			p := path + "." + base
+			to, err := decodeString(p, m[base])
+			if err != nil {
+				return err
+			}
+			bs, ok := sheets[base]
+			if !ok {
+				return errf("%s: %q is not a PNG in the pack", path, base)
+			}
+			if !used[base] {
+				return errf("%s: %s is not used by the lines' tiles or props", path, base)
+			}
+			ts, ok := sheets[to]
+			if !ok {
+				return errf("%s: %q is not a PNG in the pack", p, to)
+			}
+			if used[to] {
+				return errf("%s: %s is one of the lines' own sheets; a level needs a sheet of its own", p, to)
+			}
+			if prev, ok := hi[to]; ok {
+				return errf("%s: %s is already listed for %s", p, to, prev)
+			}
+			hi[to] = p
+			if ts.w != bs.w*l || ts.h != bs.h*l {
+				return errf("%s: %s is %d×%d; at level %d it must be %d×%d (%d times %s's %d×%d)", p, to, ts.w, ts.h, l, bs.w*l, bs.h*l, l, base, bs.w, bs.h)
+			}
+		}
+	}
+	return nil
+}
+
+// checkMerge validates scene.lines.merge: how a pack's .merging tiles play when a
+// branch merges. sweep: ms per commit between one tile starting and the next, from
+// the fork towards the join (0: all at once).
+func checkMerge(raw json.RawMessage, merging bool) error {
+	o, err := decodeObj("scene.lines.merge", raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines.merge", o, "key", []string{"sweep"}); err != nil {
+		return err
+	}
+	if !merging {
+		return errf(`scene.lines.merge: there is nothing to play; add ".merging" tiles (e.g. "straight.merging")`)
+	}
+	if r, ok := o["sweep"]; ok {
+		n, err := decodeInt("scene.lines.merge.sweep", r)
+		if err != nil {
+			return err
+		}
+		if n < 0 || n > MaxMergeSweep {
+			return errf("scene.lines.merge.sweep: must be 0 to %d ms", MaxMergeSweep)
+		}
+	}
+	return nil
+}
+
+// checkLamp validates scene.lines.lamp: where a branch's CI lamp goes, as a shift
+// from the engine's spot (a little before the tip, beside the line), so a pack can
+// keep it off its own tip art. along: + towards the tip; across: + further from the line.
+func checkLamp(raw json.RawMessage) error {
+	o, err := decodeObj("scene.lines.lamp", raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyKeys("scene.lines.lamp", o, "key", []string{"along", "across"}); err != nil {
+		return err
+	}
+	for _, k := range []string{"along", "across"} {
+		r, ok := o[k]
+		if !ok {
+			continue
+		}
+		n, err := decodeInt("scene.lines.lamp."+k, r)
+		if err != nil {
+			return err
+		}
+		if n < -MaxLampShift || n > MaxLampShift {
+			return errf("scene.lines.lamp.%s: must be %d to %d pixels", k, -MaxLampShift, MaxLampShift)
+		}
+	}
+	return nil
 }
 
 // checkAnimMap validates an object of name → animation and returns the names.

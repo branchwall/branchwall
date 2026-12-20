@@ -175,7 +175,7 @@ func TestPagination(t *testing.T) {
 	f := newFake(t)
 	s := newTestSource(t, f, &clock{t: testNow})
 	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path != "/repos/acme/widgets/items" {
+		if r.URL.Path != "/repos/acme/widgets/tags" {
 			return false
 		}
 		var page int
@@ -184,21 +184,21 @@ func TestPagination(t *testing.T) {
 			page = 1
 		}
 		if page < 5 {
-			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/acme/widgets/items?per_page=2&page=%d>; rel="next", <%s/repos/acme/widgets/items?per_page=2&page=5>; rel="last"`, f.srv.URL, page+1, f.srv.URL))
+			w.Header().Set("Link", fmt.Sprintf(`<%s/repos/acme/widgets/tags?per_page=2&page=%d>; rel="next", <%s/repos/acme/widgets/tags?per_page=2&page=5>; rel="last"`, f.srv.URL, page+1, f.srv.URL))
 		}
 		fmt.Fprintf(w, `[{"n":%d},{"n":%d}]`, page*2-1, page*2)
 		return true
 	}
 	type item struct{ N int }
 	var all []item
-	if err := getList(context.Background(), s.c, 4242, "/repos/acme/widgets/items?per_page=2", 10, true, nil, &all); err != nil {
+	if err := getList(context.Background(), s.c, 4242, "/repos/acme/widgets/tags?per_page=2", 10, true, nil, &all); err != nil {
 		t.Fatal(err)
 	}
 	if len(all) != 10 || all[9].N != 10 {
 		t.Fatalf("got %v", all)
 	}
 	var capped []item
-	getList(context.Background(), s.c, 4242, "/repos/acme/widgets/items?per_page=2", 3, true, nil, &capped)
+	getList(context.Background(), s.c, 4242, "/repos/acme/widgets/tags?per_page=2", 3, true, nil, &capped)
 	if len(capped) != 6 {
 		t.Fatalf("page cap ignored: %d items", len(capped))
 	}
@@ -209,7 +209,7 @@ func TestRateLimitBackoff(t *testing.T) {
 	clk := &clock{t: testNow}
 	s := newTestSource(t, f, clk)
 	f.extra = func(w http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path != "/repos/acme/widgets/limited" {
+		if r.URL.Path != "/repos/acme/widgets/releases" {
 			return false
 		}
 		w.Header().Set("Retry-After", "30")
@@ -218,7 +218,7 @@ func TestRateLimitBackoff(t *testing.T) {
 		return true
 	}
 	var v any
-	err := s.c.getJSON(context.Background(), 4242, "/repos/acme/widgets/limited", &v)
+	err := s.c.getJSON(context.Background(), 4242, "/repos/acme/widgets/releases", &v)
 	var rl *rateLimitError
 	if !errors.As(err, &rl) || !rl.Until.Equal(testNow.Add(30*time.Second)) {
 		t.Fatalf("err = %v", err)
@@ -264,16 +264,24 @@ func expectedWidgets() protocol.RepoGit {
 			{Name: "feature/login", Base: "main", ForkSHA: "c000002", Ahead: 3, Pushed: true, LastAt: ts("2026-12-05T10:00:00Z"),
 				PR: &protocol.PR{Number: 11}, Merged: &protocol.Merged{Method: protocol.MergeSquash, At: ts("2026-12-05T10:00:00Z"), SHA: "c000003"}},
 			{Name: "feature/pay", Base: "main", ForkSHA: "c000006", Ahead: 2, Behind: 1, CI: protocol.CIFail, Pushed: true, LastAt: ts("2026-12-09T16:00:00Z"),
-				PR: &protocol.PR{Number: 14}},
+				PR: &protocol.PR{Number: 14,
+					Labels:    []protocol.Label{{Name: "priority: high", Color: "#d93f0b"}, {Name: "payments", Color: "#0e8a16"}},
+					Milestone: 3,
+					// carol approved; bob asked for changes but is asked again, so his answer is pending.
+					Review:   protocol.ReviewApproved,
+					Conflict: true,
+					Opened:   ts("2026-12-09T13:05:00Z"), Updated: ts("2026-12-09T16:05:00Z"),
+				}},
 			{Name: "fix/typo", Base: "main", ForkSHA: "c000002", Ahead: 2, Pushed: true, LastAt: ts("2026-12-06T12:00:00Z"),
 				PR: &protocol.PR{Number: 12}, Merged: &protocol.Merged{Method: protocol.MergeCommit, At: ts("2026-12-06T12:00:00Z"), SHA: "c000004"}},
 		},
 		Tags: []protocol.Tag{
-			{Name: "v1.1.0", SHA: "c000002", At: ts("2026-12-02T09:00:00Z")},
-			{Name: "v1.2.0", SHA: "c000007", At: ts("2026-12-09T10:00:00Z")},
+			{Name: "v1.1.0", SHA: "c000002", At: ts("2026-12-02T09:00:00Z"), Release: true},
+			{Name: "v1.2.0", SHA: "c000007", At: ts("2026-12-09T10:00:00Z"), Release: true},
 		},
-		Release: &protocol.Release{Tag: "v1.2.0", At: ts("2026-12-10T09:00:00Z")},
-		Updated: testNow,
+		Release:    &protocol.Release{Tag: "v1.2.0", At: ts("2026-12-10T09:00:00Z")},
+		Milestones: []protocol.Milestone{{Number: 3, Title: "v1.3", Due: ts("2026-12-14T08:00:00Z"), Open: 4, Closed: 6, State: "open"}},
+		Updated:    testNow,
 	}
 }
 
@@ -316,12 +324,12 @@ func TestFullSync(t *testing.T) {
 	// immutable things, and nothing new for subscribers.
 	calls := 0
 	s.Subscribe(func(string, *protocol.TickerEvent) { calls++ })
-	before := f.hit("GET /repos/acme/widgets/compare/" + cmpPath("c000007", "a140002"))
+	before := f.hit(gqlCompareKey("acme", "widgets", "main", "a140002"))
 	notModBefore := f.notMod
 	if err := s.syncRepo(context.Background(), "github.com/acme/widgets"); err != nil {
 		t.Fatal(err)
 	}
-	if f.hit("GET /repos/acme/widgets/compare/"+cmpPath("c000007", "a140002")) != before {
+	if f.hit(gqlCompareKey("acme", "widgets", "main", "a140002")) != before {
 		t.Error("compare of two SHAs fetched twice")
 	}
 	if f.notMod-notModBefore < 10 {

@@ -85,6 +85,7 @@
   // Layout (display.layout, ?layout= to override): "pages" rotates screens of lanes,
   // "scroll" draws every lane in one tall column and pans it slowly up and down.
   function pickLayout() {
+    if (renderer && renderer.vertical) return "pages"; // lanes side by side (engine.js, up and down): nothing to scroll
     const q = pref("layout");
     if (q === "pages" || q === "scroll") return q;
     return state && state.display && state.display.layout === "scroll" ? "scroll" : "pages";
@@ -111,9 +112,16 @@
     return innerHeight > innerWidth ? "portrait" : "landscape";
   }
 
+  // A scene pack that draws its own lines (scene.lines) is drawn by the scene engine
+  // (engine.js), in a direction it declares: ?direction= (or the quick settings), else
+  // display.direction, else the pack's first (BWScene.direction). ?style= still wins.
   function pickStyle() {
     const q = pref("style");
     if (q === "pipes" || q === "rail") return q;
+    // The scene engine, for a scene pack with its own lines: ?style=lines-up (or
+    // ?direction=up, quick settings, display.direction) picks one of the pack's directions.
+    const qd = /^lines-(right|up|down|left)$/.exec(q || "");
+    if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction((qd && qd[1]) || pref("direction") || (state && state.display && state.display.direction) || "");
     return (state && state.display && state.display.style === "rail") ? "rail" : "pipes";
   }
 
@@ -178,8 +186,9 @@
       const v = pref(k);
       if (v != null && v !== "") over[k] = ["history_days", "row_gap", "branch_gap"].includes(k) ? Number(v) : v === "full" || v === "start" ? "" : v;
     }
+    if (/^lines/.test(rendererStyle || "")) over.branch_label = ""; // the scene engine puts names where its direction has room
     const st = Object.keys(over).length ? Object.assign({}, state, { display: Object.assign({}, state.display, over) }) : state;
-    const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits }, OPTS));
+    const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits, pageUnitsMin: z.pageUnitsMin, side: z.side }, OPTS));
     const sn = pref("snow"); if (sn === "on" || sn === "off") sc.snow = sn; // this screen's snow choice
     sc.gone = gone; // being deleted: the renderer leaves them out and knocks them down
     sc.merging = merging; // the renderers time the animation from each entry's at (Date.now() ms)
@@ -195,17 +204,22 @@
   // static layer; the caller sets the scene. In the scroll layout the renderer draws into
   // an off-screen canvas holding every lane, and frame() copies the header, a window of
   // lanes and the footer onto the visible canvas (see "Scroll layout" below).
+  // A scene pack with detail levels (the scene engine, docs/packs.md "Detail levels") draws
+  // with renderer.detail image pixels per scene pixel: the canvases are that many times the
+  // scene's size and drawn with that transform (frame()); their CSS size is unchanged.
   let off = null, offCtx = null;
+  const det = () => (renderer && renderer.detail > 1 ? renderer.detail : 1);
   function useZoom(st, z) {
     if (!renderer || st !== rendererStyle || z.W !== renderer.W || z.H !== renderer.H || !!renderer.portrait !== !!z.portrait) {
       renderer = RENDERERS[st](z.W, z.H, { portrait: !!z.portrait });
       sceneKey = ""; dirty = true;
     }
+    const d = det(), RW = renderer.W * d;
     if (z.composite) {
       if (!off) { off = document.createElement("canvas"); offCtx = off.getContext("2d"); }
-      if (off.width !== renderer.W || off.height !== renderer.H) { off.width = renderer.W; off.height = renderer.H; }
-      if (cv.width !== renderer.W || cv.height !== z.Hv) { cv.width = renderer.W; cv.height = z.Hv; dirty = true; }
-    } else if (cv.width !== renderer.W || cv.height !== renderer.H) { cv.width = renderer.W; cv.height = renderer.H; dirty = true; }
+      if (off.width !== RW || off.height !== renderer.H * d) { off.width = RW; off.height = renderer.H * d; }
+      if (cv.width !== RW || cv.height !== z.Hv * d) { cv.width = RW; cv.height = z.Hv * d; dirty = true; }
+    } else if (cv.width !== RW || cv.height !== renderer.H * d) { cv.width = RW; cv.height = renderer.H * d; dirty = true; }
     rendererStyle = st; zoom = z;
     sizeCanvas();
   }
@@ -308,11 +322,27 @@
   const sceneQ = Q.has("scene") ? Q.get("scene") : null;
   let serverPacks = [];
   if (sceneQ || (workersQ && !BWWorkers.DESIGNS.some(d => d.name === workersQ))) {
-    fetch("../api/v1/state" + Stream.viewQuery, { cache: "no-store" }) // the view's, like the stream: a view's TV never fetches all repos.then(r => r.ok ? r.json() : null)
+    // The view's state, like the stream's: a view's TV never fetches all repos.
+    fetch("../api/v1/state" + Stream.viewQuery, { cache: "no-store" }).then(r => r.ok ? r.json() : null)
       .then(s => { if (s && Array.isArray(s.packs)) { serverPacks = s.packs; packsKey = null; } })
       .catch(() => {});
   }
+  // Detail levels: the scene pack's sheets at the level this screen shows best (device
+  // pixels per scene pixel, from the zoom; ?detail=N caps it, 1 = the base sheets). When
+  // that is not the level loaded, the pack is fetched again at it (only that level's sheets).
+  let detailAsked = 0;
+  const detailCap = () => { const v = Number(pref("detail")); return v >= 1 ? v : Infinity; };
+  const devPerScene = () => Math.min(detailCap(), zoom ? zoom.scale : fitScale(pickOrient() === "portrait" ? 540 : 960, pickOrient() === "portrait" ? 960 : 540));
+  BWWorkers.setDetail(devPerScene());
+  function applyDetail() {
+    const lv = BWScene.detailLevels();
+    if (!lv.length) return;
+    const k = devPerScene(), L = BWWorkers.pickLevel(lv, k);
+    if (L === BWScene.detail() || L === detailAsked) return;
+    detailAsked = L; BWWorkers.setDetail(k); packsKey = null;
+  }
   function applyPacks() {
+    applyDetail();
     const own = (state && Array.isArray(state.packs)) ? state.packs : [];
     const list = own.concat(serverPacks.filter(p => p && !own.some(o => o && o.id === p.id)));
     const key = JSON.stringify(list.map(p => [p && p.id, p && p.hash]));
@@ -323,7 +353,12 @@
     // Scene pack from display.scene; the static layer is rebuilt when it or its content changes.
     BWScene.use(sceneQ != null ? sceneQ : state && state.display && typeof state.display.scene === "string" ? state.display.scene : "");
     const sk = BWScene.key();
-    if (sk !== sceneKeyPack) { sceneKeyPack = sk; rebuild(); }
+    if (sk !== sceneKeyPack) {
+      sceneKeyPack = sk; rebuild();
+      // The scene engine's renderers read the pack's lines when they are made: make them again.
+      for (const k of Object.keys(BASE)) if (/^lines/.test(k)) delete BASE[k];
+      if (/^lines/.test(rendererStyle || "")) { renderer = null; useZoom(rendererStyle, zoomOptions(rendererStyle)[0]); zoomView = ""; }
+    }
   }
 
   // ---------------------------------------------------------------- scroll layout
@@ -377,12 +412,12 @@
   }
   function blit() {
     const W = renderer.W, hdr = renderer.header, Hv = zoom.Hv, fh = zoom.fh, win = lanesWin();
-    const content = zoom.foot - hdr, y = Math.round(sy);
+    const content = zoom.foot - hdr, y = Math.round(sy), d = det(); // off is d times the scene's size
     ctx.fillStyle = "#05070d"; ctx.fillRect(0, 0, W, Hv);
-    ctx.drawImage(off, 0, 0, W, hdr, 0, 0, W, hdr);
+    ctx.drawImage(off, 0, 0, W * d, hdr * d, 0, 0, W, hdr);
     const h = Math.min(win, content - y);
-    if (h > 0) ctx.drawImage(off, 0, hdr + y, W, h, 0, hdr, W, h);
-    ctx.drawImage(off, 0, zoom.foot, W, fh, 0, Hv - fh, W, fh);
+    if (h > 0) ctx.drawImage(off, 0, (hdr + y) * d, W * d, h * d, 0, hdr, W, h);
+    ctx.drawImage(off, 0, zoom.foot * d, W * d, fh * d, 0, Hv - fh, W, fh);
     const tr = travel();
     if (tr > 0) { // where the window is: a thin bar down the right edge
       const len = Math.max(8, Math.round(win * win / content)), top = hdr + Math.round((win - len) * (sy / tr));
@@ -453,9 +488,12 @@
     const statusKey = (sm ? sm.key : "") + "|" + (waiting ? waiting[1] : "");
     if (FIXED_T != null && !dirty && clock === lastClock && statusKey === lastStatus) return;
     lastClock = clock; lastStatus = statusKey; dirty = false;
+    const d = det();
+    if (d > 1) for (const c of composite() ? [offCtx, ctx] : [ctx]) { c.setTransform(d, 0, 0, d, 0, 0); c.imageSmoothingEnabled = false; }
+    else if (ctx.getTransform().a !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; } // was on a detail level: as before
     if (composite()) { renderer.render(offCtx, t, overlay); blit(); }
     else renderer.render(ctx, t, overlay);
-    if (sm) BWStatus.draw(ctx, cv.width, cv.height, renderer.header, t, sm);
+    if (sm) BWStatus.draw(ctx, cv.width / d, cv.height / d, renderer.header, t, sm);
   }
 
   // ---------------------------------------------------------------- loop

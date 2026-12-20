@@ -343,7 +343,8 @@ func TestJoinHookPrivacyAndLeave(t *testing.T) {
 	s.hook("UserPromptSubmit", fixture("UserPromptSubmit", s.other, nil))
 	bs = f.waitBatches(t, 2)
 	e2 := bs[1].Events[0]
-	if e2.Kind != protocol.KindPrompt || e2.Repo != "" || e2.Folder != "side-project" || e2.Branch != "main" || e2.Session != e.Session {
+	// Outside the repo list: no repo, folder or branch by default.
+	if e2.Kind != protocol.KindPrompt || e2.Repo != "" || e2.Folder != "" || e2.Branch != "" || e2.Session != e.Session {
 		t.Fatalf("event 2 %+v", e2)
 	}
 	s.waitIdle()
@@ -422,12 +423,39 @@ func TestJoinHookPrivacyAndLeave(t *testing.T) {
 		t.Fatalf("shown agent sent %+v", bs[5].Events[0])
 	}
 
-	// Re-join is idempotent on settings.
+	// Folders: private by default (above); share opts in to the folder
+	// name and branch for work outside the repo list.
+	if r := s.run("", s.env(), "folders"); r.code != 0 || !strings.Contains(r.stdout, "Private") {
+		t.Fatal(r)
+	}
+	if r := s.run("", s.env(), "folders", "everything"); r.code != 2 {
+		t.Fatal(r)
+	}
+	if r := s.run("", s.env(), "folders", "share"); r.code != 0 || !strings.Contains(r.stdout, "Shared") {
+		t.Fatal(r)
+	}
+	if r := s.run("", s.env(), "status"); !strings.Contains(r.stdout, "folder name and branch sent") {
+		t.Fatal(r.stdout)
+	}
+	s.waitIdle()
+	s.hook("Stop", fixture("Stop", s.other, nil))
+	bs = f.waitBatches(t, 7)
+	if e := bs[6].Events[0]; e.Repo != "" || e.Folder != "side-project" || e.Branch != "main" {
+		t.Fatalf("shared folder sent %+v", e)
+	}
+
+	// Re-join is idempotent on settings, and keeps the folders choice.
 	before, _ := os.ReadFile(s.settings)
 	s.join(f)
 	after, _ := os.ReadFile(s.settings)
 	if !bytes.Equal(before, after) {
 		t.Fatalf("re-join changed settings:\n%s\n---\n%s", before, after)
+	}
+	if r := s.run("", s.env(), "folders"); !strings.Contains(r.stdout, "Shared") {
+		t.Fatal("re-join reset folders:", r.stdout)
+	}
+	if r := s.run("", s.env(), "folders", "private"); r.code != 0 || !strings.Contains(r.stdout, "Private") {
+		t.Fatal(r)
 	}
 
 	// Leave: only our hooks go; token, queue and state go.
@@ -682,7 +710,7 @@ func TestOtherToolsJoinHookLeave(t *testing.T) {
 	}
 	bs = f.waitBatches(t, 2)
 	e2 := bs[1].Events[0]
-	if e2.Agent != protocol.AgentCopilot || e2.Kind != protocol.KindStop || e2.Folder != "side-project" || e2.Session == e.Session {
+	if e2.Agent != protocol.AgentCopilot || e2.Kind != protocol.KindStop || e2.Folder != "" || e2.Branch != "" || e2.Session == e.Session {
 		t.Fatalf("copilot event %+v", e2)
 	}
 	s.waitIdle()
@@ -729,10 +757,24 @@ func TestOtherToolsJoinHookLeave(t *testing.T) {
 	if r.code != 0 || strings.Contains(r.stdout, "(Codex)") || !strings.Contains(r.stdout, "(GitHub Copilot CLI)") {
 		t.Fatalf("status after leave codex:\n%s", r.stdout)
 	}
-	// A plain re-join brings Codex back (detected again).
-	s.join(f)
+	if !strings.Contains(r.stdout, "Codex: found (found ~/.codex), not hooked; to add it: branchwall-agent join "+f.URL+" --tool codex") {
+		t.Fatalf("status does not list Codex as found but not hooked:\n%s", r.stdout)
+	}
+	// A plain re-join keeps the tools still hooked and does not bring
+	// Codex back; it says how to add it.
+	r = s.run("", s.env(), "join", f.URL, "--token", f.token)
+	if cb, _ = os.ReadFile(codexHooks); r.code != 0 || bytes.Contains(cb, []byte("--tool codex")) {
+		t.Fatalf("re-join added codex back: %+v\n%s", r, cb)
+	}
+	if !strings.Contains(r.stdout, "Codex: found (found ~/.codex) but not added") || !strings.Contains(r.stdout, "--tool codex") {
+		t.Fatalf("re-join does not say how to add codex:\n%s", r.stdout)
+	}
+	// Explicitly asked for, it comes back.
+	if r = s.run("", s.env(), "join", f.URL, "--tool", "codex"); r.code != 0 {
+		t.Fatalf("join --tool codex: %+v", r)
+	}
 	if cb, _ = os.ReadFile(codexHooks); !bytes.Contains(cb, []byte("--tool codex")) {
-		t.Fatal("re-join did not reinstall codex")
+		t.Fatal("join --tool codex did not reinstall codex")
 	}
 
 	// join --tool claude-code only touches Claude Code but keeps the others tracked.
@@ -830,6 +872,126 @@ func TestJoinSkipsMissingToolsAndAddsOneLater(t *testing.T) {
 	// Without a saved token for that server, a token is still needed.
 	if r = s.run("", noTools, "join", "http://127.0.0.1:1", "--tool", "codex"); r.code != 2 || !strings.Contains(r.stderr, "a token is needed") {
 		t.Fatalf("join to another server without a token: %+v", r)
+	}
+}
+
+// The field report: a machine hooked into Claude Code only was updated with
+// the installer, and the re-join added Copilot CLI hooks because an empty
+// ~/.copilot (logs/ only) counted as Copilot. Now a bare folder does not
+// count, and a re-join keeps exactly the tools already hooked.
+func TestRejoinKeepsHookedTools(t *testing.T) {
+	f := newFake(t)
+	s := newSandbox(t)
+	env := s.env("PATH=" + t.TempDir()) // no codex or copilot command
+	copilotHome := filepath.Join(s.home, ".copilot")
+	ourCopilot := filepath.Join(copilotHome, "hooks", "branchwall.json")
+	os.MkdirAll(filepath.Join(copilotHome, "logs"), 0o700)
+	os.WriteFile(filepath.Join(copilotHome, "logs", "a.log"), []byte("x"), 0o600)
+
+	// First join: only Claude Code is installed; logs/ is not Copilot.
+	r := s.run("", env, "join", f.URL, "--token", f.token)
+	if r.code != 0 || !strings.Contains(r.stdout, "GitHub Copilot CLI: skipped, not installed") {
+		t.Fatalf("first join: %+v", r)
+	}
+	if _, err := os.Stat(ourCopilot); err == nil {
+		t.Fatal("first join hooked Copilot from a logs folder")
+	}
+	r = s.run("", env, "status")
+	if !strings.Contains(r.stdout, "GitHub Copilot CLI: not found (no ~/.copilot/config.json") || !strings.Contains(r.stdout, "Claude Code: hooked") {
+		t.Fatalf("status:\n%s", r.stdout)
+	}
+
+	// Copilot CLI gets installed later. A re-join (the installer again,
+	// with the saved token) keeps Claude Code only and says how to add it.
+	os.WriteFile(filepath.Join(copilotHome, "config.json"), []byte("{}"), 0o600)
+	r = s.run("", env, "status")
+	if !strings.Contains(r.stdout, "GitHub Copilot CLI: found (found ~/.copilot/config.json), not hooked; to add it: branchwall-agent join "+f.URL+" --tool copilot") {
+		t.Fatalf("status:\n%s", r.stdout)
+	}
+	r = s.run("", env, "join", f.URL, "--dry-run")
+	if r.code != 0 || !strings.Contains(r.stdout, "GitHub Copilot CLI: found (found ~/.copilot/config.json) but would not be added: this machine already reports from Claude Code") ||
+		!strings.Contains(r.stdout, "Claude Code (hooked by an earlier join)") {
+		t.Fatalf("dry run: %+v", r)
+	}
+	wantHint := "To add it: branchwall-agent join " + f.URL + " --tool copilot\n"
+	r = s.run("", env, "join", f.URL)
+	if r.code != 0 || !strings.Contains(r.stdout, "GitHub Copilot CLI: found (found ~/.copilot/config.json) but not added") || !strings.Contains(r.stdout, wantHint) {
+		t.Fatalf("re-join: %+v", r)
+	}
+	if strings.Count(r.stdout, "GitHub Copilot CLI:") != 1 {
+		t.Fatalf("want one line for Copilot:\n%s", r.stdout)
+	}
+	if _, err := os.Stat(ourCopilot); err == nil {
+		t.Fatal("re-join added Copilot")
+	}
+
+	// Joining another server keeps the same tools too (the hooks do not
+	// name a server).
+	f2 := newFake(t)
+	r = s.run("", env, "join", f2.URL, "--token", f2.token)
+	if r.code != 0 || !strings.Contains(r.stdout, "but not added") || !strings.Contains(r.stdout, "join "+f2.URL+" --tool copilot") {
+		t.Fatalf("join another server: %+v", r)
+	}
+	if _, err := os.Stat(ourCopilot); err == nil {
+		t.Fatal("join to another server added Copilot")
+	}
+
+	// Explicit --tool wins: Copilot is added (join makes hooks/), Claude
+	// Code keeps its hooks.
+	r = s.run("", env, "join", f2.URL, "--tool", "copilot")
+	if r.code != 0 || !strings.Contains(r.stdout, "GitHub Copilot CLI (--tool): hooks installed") {
+		t.Fatalf("join --tool copilot: %+v", r)
+	}
+	if _, err := os.Stat(ourCopilot); err != nil {
+		t.Fatal("no copilot hooks")
+	}
+	if sb, _ := os.ReadFile(s.settings); !bytes.Contains(sb, []byte("branchwall-agent")) {
+		t.Fatal("Claude Code hooks gone")
+	}
+	// From now on a plain re-join keeps both, with no hint.
+	r = s.run("", env, "join", f2.URL)
+	if r.code != 0 || strings.Contains(r.stdout, "not added") || !strings.Contains(r.stdout, "GitHub Copilot CLI (hooked by an earlier join): hooks installed") {
+		t.Fatalf("re-join with both: %+v", r)
+	}
+
+	// leave --tool copilot removes our file and the hooks/ folder join
+	// made, and nothing of Copilot's own.
+	r = s.run("", env, "leave", "--tool", "copilot")
+	if r.code != 0 || !strings.Contains(r.stdout, "removed the empty folder") {
+		t.Fatalf("leave --tool copilot: %+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(copilotHome, "hooks")); !os.IsNotExist(err) {
+		t.Fatal("hooks/ folder left")
+	}
+	for _, keep := range []string{"config.json", "logs/a.log"} {
+		if _, err := os.Stat(filepath.Join(copilotHome, keep)); err != nil {
+			t.Fatalf("%s removed", keep)
+		}
+	}
+
+	// A hooks/ folder that holds the user's own file is kept.
+	r = s.run("", env, "join", f2.URL, "--tool", "copilot")
+	if r.code != 0 {
+		t.Fatalf("join --tool copilot again: %+v", r)
+	}
+	mine := filepath.Join(copilotHome, "hooks", "mine.json")
+	os.WriteFile(mine, []byte(`{"version":1,"hooks":{}}`), 0o600)
+	r = s.run("", env, "leave", "--tool", "copilot")
+	if r.code != 0 || strings.Contains(r.stdout, "removed the empty folder") {
+		t.Fatalf("leave with a user file: %+v", r)
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Fatal("user's hook file removed")
+	}
+	os.Remove(mine)
+
+	// leave, then join: a first join again, so every tool found is hooked.
+	if r = s.run("", env, "leave"); r.code != 0 {
+		t.Fatalf("leave: %+v", r)
+	}
+	r = s.run("", env, "join", f.URL, "--token", f.token)
+	if r.code != 0 || strings.Contains(r.stdout, "not added") || !strings.Contains(r.stdout, "GitHub Copilot CLI (found ~/.copilot/config.json): hooks installed") {
+		t.Fatalf("join after leave: %+v", r)
 	}
 }
 

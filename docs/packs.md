@@ -56,7 +56,8 @@ a pack with an `id` that already exists replaces it (the page asks first).
     { "key": "#c700c7", "shade": -0.22 }
   ],
   "workers": { "pipes": { ... }, "rail": { ... }, "chip": { ... } },
-  "scene":   { "pipes": { ... }, "rail": { ... } }
+  "scene":   { "pipes": { ... }, "rail": { ... }, "lines": { ... } },
+  "directions": ["right"]
 }
 ```
 
@@ -68,6 +69,7 @@ a pack with an `id` that already exists replaces it (the page asks first).
 | `author`, `description` | optional, up to 80 and 200 characters |
 | `recolor` | optional; see below |
 | `workers`, `scene` | at least one of them |
+| `directions` | optional: which ways the pack's lines may run, `right`, `up`, `down`, `left` (1–4, no repeats). The first is the default. Any direction but `right` needs the pack's own lines (`scene.lines`, see [Lines](#lines-the-scene-engine)). Without it a pack is right only, as before. |
 
 ### Person colour (`recolor`)
 
@@ -251,6 +253,216 @@ repo's lane, behind everything: Branch Line grass or Pipeworks wall) and
 - With a pack `station`, the built-in chimney smoke (Pipeworks) and the lit
   windows in the evening are not drawn: put smoke in your frames, as the
   template does.
+
+### Lines: the scene engine
+
+With `scene.lines` a pack draws the lines too, not only the props around them:
+the trunk, each branch and how it leaves and rejoins its parent are drawn from
+the pack's tiles by the scene engine (`web/tv/lines.js`, `web/tv/engine.js`),
+which can run the lanes in any of four directions. The TV uses the engine
+whenever the scene pack has lines (unless the address says `?style=pipes` or
+`?style=rail`).
+
+```json
+"directions": ["up", "right"],
+"scene": {
+  "lines": {
+    "step": 12,
+    "slant": false,
+    "after_merge": "fill",
+    "lamp": { "along": -16, "across": 0 },
+    "tiles": {
+      "up":    { "straight": { ... }, "riser": { ... }, "end.working": { ... }, ... },
+      "right": { "straight": { ... }, ... }
+    },
+    "props": { "station": { ... }, "ground": { ... }, "edge": { ... }, "birdhouse": { ... } },
+    "weather": "snow"
+  }
+}
+```
+
+**Directions.** `right` is the built-in scenes' layout: lanes are bands one
+above another, the trunk along the bottom, branch rows above it. `left` is the
+same mirrored (the station on the right, names right-aligned). `up` and `down`
+make each repo a column, the trunk up (or down) the middle and one row of
+branches on each side of it, the repo's name in a strip at the column's foot
+(up) or head (down); columns always use the pages layout. Text is never
+turned: names stay horizontal. Display → Scene offers a lines pack's declared
+directions (Direction); `?direction=up` and the TV's quick settings choose
+one for one screen. A direction the pack doesn't declare falls back to its
+first.
+
+**Along and across.** The engine lays a lane out once, in two directions-free
+measures: *along* the trunk (one `step` per commit) and *across* it (the
+rows). Tiles are drawn **as seen on the screen** in their direction. In
+`right`, along is to the right and across is up; in `up`, along is up and
+across is to the right (rows on the left get the tiles mirrored).
+
+**Tiles** (`scene.lines.tiles.<direction>.<name>`) are animations like any
+other (`sheet`, `at`, `cell`, `origin`, optional `frames` and `fps`). Each
+direction set needs `straight`; every other tile is optional. A direction
+with no set of its own uses another's, turned or mirrored: a set for `right`
+serves `left` (mirrored) and `up`/`down` (turned), so one set is enough. The
+tile kinds:
+
+| Tile | Drawn | Origin lands on |
+|---|---|---|
+| `straight` | repeated along a line, one tile every `cell` length, clipped to the line | the line's centre (across); along, tiles start where the line starts |
+| `riser` | repeated across, from a parent line to a branch's row (without it the run is left out) | as `straight`, turned. With `slant`, stamped at every pixel of the diagonal: draw a diagonal band whose colours are constant along it |
+| `fork` | once where a branch leaves its parent, on top of the parent | the fork point |
+| `bend` | once where the riser turns to run along the row, over the row's first `straight` tile | the corner |
+| `rejoin` | once where a merged branch's row turns back to its parent, over the row's last `straight` tile | the corner |
+| `join` | once where a merged branch (or a release from develop) meets its parent | the join point |
+| `end` | once at a line's open tip (a branch, develop, the trunk) | the tip, one pixel past the line's last |
+| `joint` | once per commit along a line (not at its ends) | the commit's point on the line |
+| `fill` | `after_merge: "fill"`: repeated over the area a merged branch covered, between its row and its parent | ignored: tiled from the area's corner |
+
+**Lining art up with commits.** Each commit shown has a point on its line,
+one `step` apart (a branch may be drawn a few steps off its real fork, to keep
+rows apart). `straight` tiles are stamped from where their line starts, one
+every tile length. What the engine promises about where lines start:
+
+- `joint` tiles always sit on commit points, on every line, with or without
+  `slant`.
+- The trunk starts within one step of the lane's start, a whole number of
+  steps before its first commit: its tiles are in step with the commits.
+- Without `slant`, a branch's row (and develop) starts on its fork commit,
+  and ends on its tip commit (or, merged, on its merge commit).
+- With `slant`, a row starts where its riser reaches it: as many pixels past
+  the fork commit as the row is across from its parent. That depends on the
+  direction, the row and the row gap, so it is usually not a whole number of
+  steps, and a row's `straight` tiles are not in step with its commits.
+
+So without `slant`, a `straight` tile one step long covers exactly one commit
+on every line, and a tile `n` steps long starts on every `n`th commit of a
+row, counted from its fork commit (on the trunk, which commit is first is not
+promised). With `slant`, put art that must sit on commits in `joint` tiles.
+
+A tile may have **variants**, named `<kind>.<variant>`: the state of the
+branch first, then the line. The engine takes the first one the pack has,
+else the plain tile. A branch has one state, the first of these that applies:
+`merging` (for a few seconds as it merges, see [The merge](#the-merge-merging-tiles)),
+`merged`, `stale`, `working`, `local`, else none (open). So a local-only
+branch that is being worked on shows its `.working` tiles, and a local-only
+branch without a session its `.stale` ones; either falls back to its
+`.local` tile when the pack has no tile for that state. The order of tries
+for a tile is therefore: `<kind>.<state>`, `<kind>.local` (local branches
+only), `<kind>.trunk` or `<kind>.develop` (those lines only), `<kind>`.
+
+| Variant | When |
+|---|---|
+| `stale` | the branch has no session |
+| `working` | its session is building (animate this one) |
+| `local` | the branch is only on someone's computer |
+| `merging` | the branch has just merged: played once, then `merged` takes over (falls back to `.merged`) |
+| `merged` | the branch is merged (also by squash or rebase) |
+| `trunk` | the trunk's own tile (`straight.trunk`, `end.trunk`…) |
+| `develop` | develop's own tile, also used for releases from develop |
+
+**Options.**
+
+| Field | |
+|---|---|
+| `step` | pixels along a line per commit, 6–32 (default 12). Make `straight` and `joint` a step long to give every commit one tile |
+| `slant` | `true`: risers climb diagonally, as Branch Line's track does (a row is reached as far along as it is across) |
+| `after_merge` | `keep` (default): a merged branch stays drawn; `fade`: it is drawn faint, except tiles with a `.merged` variant; `fill`: its line goes behind everything and the area between it and its parent fills with the `fill` tile (needs one) |
+| `merge` | `{ "sweep": 100 }`: how `.merging` tiles play, see [The merge](#the-merge-merging-tiles). Needs at least one `.merging` tile |
+| `lamp` | `{ "along": -16, "across": 4 }`: moves a branch's CI lamp from where the engine puts it, in scene pixels, −64 to 64 each (default 0, 0). The engine's spot is 14 px before the tip, 9 px beside the line (above it in a band, towards the trunk in a column), which is often where a pack's `end.working` art sits. `along`: + towards the tip, − back towards the fork (the lamp never goes closer than 10 px to the fork); `across`: + further from the line, − closer to it |
+| `props` | `station`, `ground`, `edge` and the odd-jobs props, as in [Scene](#scene) |
+| `weather` | `"snow"`, as in [Scene](#scene) |
+
+#### The merge: `.merging` tiles
+
+When a branch merges, the TV notices (the state changes from open to merged,
+or a branch shows up already merged in the last five minutes) and, for a few
+seconds, the branch's state is `merging`. A pack with `.merging` tiles can
+play a one-off animation there: dominoes toppling, leaves dropping, a road
+being rolled. Without them nothing changes: `.merged` tiles (or the plain
+ones) are drawn at once, as before.
+
+- **Played once, from the merge.** A `.merging` tile's frames are not looped
+  on the scene clock: frame `n` shows `n / fps` seconds after the merge, and
+  the last frame stays.
+- **The sweep.** `scene.lines.merge.sweep` (0–1000 ms, default 0) delays each
+  tile by that much per commit along the branch, counted from the fork. So
+  `joint.merging` tiles start one after another from the fork towards the
+  join, and each stamp of a repeated tile (`straight.merging`) starts when
+  the commit it begins on is reached. A `straight` tile `n` steps long can
+  sweep along inside itself too: with `fps = 1000 / sweep`, frame `k` is
+  exactly when the stamp's `k`th commit is reached, so draw its `k`th part
+  starting at frame `k` (the Dominoes pack does this, 7 tiles per stamp).
+- **Then merged.** Once the last tile has played (the join's delay plus the
+  longest `.merging` tile), the branch is drawn with its `.merged` tiles
+  again, from the static layer. Make a `.merging` tile's last frame the same
+  as its `.merged` tile and the switch can't be seen. The whole thing is cut
+  to fit in 8 seconds: on a long branch the sweep is quickened.
+- **Settings.** It plays only with the full merge animation (Display →
+  Merge animation "water or train, then confetti", `merge_anim` empty) and
+  not when the screen asks for reduced motion
+  (`prefers-reduced-motion`); otherwise the branch is merged at once. The
+  confetti still follows. The engine's own spark along the branch is left out
+  while a pack's `.merging` tiles play.
+- **Cost.** Only the merging branch's pieces are drawn every frame while it
+  plays; everything else stays in the cached static layer, which is rebuilt
+  once when the merge has played.
+
+#### Detail levels: sharper art for bigger screens
+
+The engine's canvas is 960×540 scene pixels, whatever the screen: a 1080p
+TV shows each scene pixel as 2×2 device pixels, a 4K TV as 4×4. A pack's
+sheets are drawn at one image pixel per scene pixel, so on those screens the
+art is blown up. `scene.lines.detail` adds sheets with more pixels for the
+same tiles, for the TVs that can show them:
+
+```json
+"lines": {
+  "tiles": { "right": { "straight": { "sheet": "lines.png", "at": [0, 0], "cell": [84, 11], ... } } },
+  "props": { "ground": { "sheet": "scene.png", ... } },
+  "detail": {
+    "2": { "lines.png": "lines-2x.png", "scene.png": "scene-2x.png" }
+  }
+}
+```
+
+- **A level** is `"2"`, `"3"` or `"4"`: image pixels per scene pixel. It maps
+  sheets the lines' tiles and props use to a PNG **exactly** that many times
+  their width and height, drawn in their place. Nothing else changes:
+  `at`, `cell`, `origin`, `frames` and `fps` stay as they are, in scene
+  pixels, so every level draws the same board and only the detail differs.
+  Put each tile where it is in the base sheet, times the level.
+- **Which level a TV uses.** The highest one the screen shows at least 1:1:
+  a level `L` is used when a scene pixel is `L` or more device pixels
+  (preferring a level that divides that number evenly, so pixels stay
+  square and even). With the automatic zoom that is 2× on 1080p and 1440p,
+  and 2× (or 4× if the pack has it) on 4K; 720p uses the base sheets. Only
+  that level's sheets are fetched. `?detail=1` on the TV's address caps it
+  (1: the base sheets), for a slow player or to compare.
+- **Partial levels.** A level may list only some sheets; the others are
+  scaled up from the base sheets as before.
+- **Everything else** (text, workers, markers, the board's own drawing)
+  is unchanged; on a detail level the canvas simply has more pixels.
+- **Limits.** Level sheets are PNGs like any other and count towards the
+  pack's limits (2048×2048 and 4 MiB each, 16 million pixels in all): a 2×
+  sheet has four times the pixels of its base sheet, a 4× sheet sixteen.
+- The validator checks that each listed sheet is used by the lines, that
+  each level sheet exists and has exactly the right size, and that no sheet
+  is listed twice.
+
+**Props in the engine.** The canvas is Branch Line's (960×540, 540×960 in
+portrait). `station` stands at (10, lane top + 76) in a band, mirrored in
+`left`; in a column its anchor is the foot of the trunk, and in `down` it is
+drawn upside down, hanging from the top. `ground` fills each lane (each
+column); `edge` runs along a band's bottom, and in a column fills the name
+strip at its foot (head in `down`, upside down), repeated when it is shorter
+than 32 px: keep it dark enough for the repo's name to read on.
+
+**Not drawn by the engine (yet):** Branch Line's train and Pipeworks' water,
+the view=guide badges, cobwebs and the develop "ahead" sign (its count is
+shown next to develop's name). `view=states` uses the built-in styles.
+
+The example pack `examples/packs/lines-example` (made by
+`node tools/lines-example/make.js`) is a minimal, plain set for `right` that
+the engine turns for every direction.
 
 ## The template and the exporter
 

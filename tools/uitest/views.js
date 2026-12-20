@@ -21,6 +21,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   page.on("response", r => { if (r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.url()}`); });
+  // The page in both colour schemes (web/ui/branchwall.css: dark, or light by the system's choice).
+  const shots = async name => {
+    if (!SHOTS) return;
+    for (const scheme of ["dark", "light"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: `${SHOTS}/${name}-${scheme}.png`, fullPage: true });
+      await page.locator("#views-card").screenshot({ path: `${SHOTS}/${name}-${scheme}-card.png` });
+    }
+    await page.emulateMedia({ colorScheme: "dark" });
+  };
   try {
     await page.goto(BASE + "/settings/");
     await page.fill("#password", PASSWORD);
@@ -35,7 +45,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check(JSON.stringify(ticked) === JSON.stringify(["github.com/acme/app", "github.com/acme/infra"]), "platform's repos: " + ticked);
     check(await page.isDisabled("#views-save"), "save disabled before a change");
     await page.locator("#views-card").scrollIntoViewIfNeeded();
-    if (SHOTS) await page.screenshot({ path: SHOTS + "/views-1-settings.png", fullPage: true });
+    await shots("views-1-settings");
 
     // A bad name is caught before saving.
     await page.click("#view-add");
@@ -53,7 +63,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.locator("#view-list .view-item").nth(1).getByRole("button", { name: /Delete view/ }).click();
     await page.click("#confirm-ok");
     check(!(await page.isDisabled("#views-save")), "save enabled after changes");
-    if (SHOTS) await page.screenshot({ path: SHOTS + "/views-2-editing.png", fullPage: true });
+    await shots("views-2-editing");
     const put = page.waitForResponse(r => r.url().endsWith("/admin/api/views") && r.request().method() === "PUT");
     await page.click("#views-save");
     const sent = JSON.parse((await put).request().postData());

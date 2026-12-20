@@ -90,8 +90,13 @@ const Adapter = (() => {
   // With display.branch_label "end" (LABEL_END), an open branch's name stands right of its
   // tip instead: after the idle note's place, or after the worker's name.
   let LABEL_END = false;
+  // A scene that puts names beside its lines instead of along them (lines.js, the up and
+  // down directions) gives fixed extents: SIDE = { label, tag } in slots along the line.
+  let SIDE = null;
+  let MK = null; // display.markers (BWMarkers.settings), set per build
   function tagSlots(b) {
     if (b.merged) return 0;
+    if (SIDE) return b.state === "asleep" || b.state === "idle" ? SIDE.tag2 : SIDE.tag;
     const lw = LABEL_END ? 6 + textW(b.label) : 0;
     if (b.state === "none") return (14 + lw + (b.idleText ? 6 + textW(b.idleText) : 0)) / SEGPX;
     let w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + 9 + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
@@ -100,7 +105,10 @@ const Adapter = (() => {
     else if (b.state === "idle") w2 = 22 + textW("your turn " + b.since);
     return Math.max(w1, w2) / SEGPX;
   }
+  // An open branch's markers (markers.js) are not counted: they are drawn after its name
+  // only in the room left before its tip, so they never change the layout.
   function labelSlots(b) {
+    if (SIDE) return SIDE.label;
     if (LABEL_END && !b.merged) return 7 / SEGPX;
     let w = 7 + textW(b.label);
     if (b.merged) w += 4 + textW(b.mergingNow ? "✓ merged" : b.style === "squash" ? "✓ squashed" : b.style === "rebase" ? "✓ rebased" : "✓");
@@ -118,6 +126,7 @@ const Adapter = (() => {
   let HGAP = 0;     // set per build: display.branch_gap, extra slots kept between branches
   function conflict(a, b) {
     if (a.level === b.level) return !(a.end - 0.5 + HGAP < b.from || b.end - 0.5 + HGAP < a.from);
+    if (SIDE) return false; // rows on opposite sides of the trunk: their lines and names never meet
     const hi = a.level > b.level ? a : b, lo = a.level > b.level ? b : a;
     const d = lo.from - hi.from, loEnd = Math.max(lo.tagEnd, lo.end - 1.5);
     if (d < 0 && hi.from <= loEnd) return true;      // high riser would cross the low branch or its tag
@@ -290,6 +299,8 @@ const Adapter = (() => {
     const lane = {
       id: str(repo.id), name, nick, trunk, commits: trunkEnd, tags: [], branches: [],
       mainCI: CI_MAP[repo.trunk_ci] || null, live: sessions.length,
+      // Lane markers (markers.js): { milestone, wip }, each null when there is none.
+      markers: MK ? BWMarkers.laneMarks(repo, { now, set: MK }) : { milestone: null, wip: null },
     };
 
     let devFrom = 0, devTo = 0, t0 = now - 14 * 864e5;
@@ -333,7 +344,9 @@ const Adapter = (() => {
       const at = slot(x.i), label = fitText(str(x.t.name), 60);
       if (lane.tags.some(k => Math.abs(k.at - at) < pxSlots(textW(label) + 14))) continue;
       if (lane.tags.length >= 3) break;
-      lane.tags.push({ at, label });
+      // A tag with a published release (markers: "release") is drawn as a station or gauge.
+      const release = !!(MK && MK.on("release") && x.t.release);
+      lane.tags.push({ at, label, release, pre: release && !!x.t.prerelease });
     }
     lane.tags.reverse();
     const rel = repo.release;
@@ -349,7 +362,7 @@ const Adapter = (() => {
     const ciOf = b => CI_MAP[b.ci] || null;
     for (const b of branches) {
       const parent = onDev(b) ? "develop" : null;
-      const label = fitText(str(b.name), WIDE < 1 ? 90 : 150); // portrait: shorter lanes, shorter names
+      const label = fitText(str(b.name), WIDE < 1 && !SIDE ? 90 : 150); // portrait: shorter lanes, shorter names (names beside the lines: the renderer fits them)
       if (b.merged && typeof b.merged === "object") {
         const mt = ms(b.merged.at);
         if (isFinite(mt) && (now - mt > 7 * 864e5 || mt < since0)) continue;
@@ -386,6 +399,8 @@ const Adapter = (() => {
       // Work only on someone's computer: a branch GitHub does not have (local), and how many of
       // the newest commits its sessions' agents have not pushed (unpushed; the most any saw).
       const out = { name: str(b.name), label, merged: false, parent, ci: ciOf(b), local: b.pushed === false, unpushed: Math.max(0, ...ss.map(s => s.unpushed || 0)) };
+      // Branch markers (markers.js): review state, labels, ... after the name.
+      if (MK) out.marks = BWMarkers.branchMarks(b, { now, set: MK, session: ss.length > 0 });
       if (ss.length) {
         const s = ss[0];
         Object.assign(out, { sid: s.id, who: s.who, anon: s.anon, color: s.color, state: s.state, agent: s.agent, worker: s.worker, os: s.os, remote: s.remote, helpers: s.helpers, since: s.since });
@@ -426,8 +441,9 @@ const Adapter = (() => {
     // N >= 3: up to N branches, the lane growing up to N rows to fit them.
     // Portrait (fewer slots than the usual 56): a lane is short, so by default its sessions
     // may climb up to PORTRAIT_ROWS extra rows rather than go unshown; the lane grows to fit.
-    const levels = [], autoRows = nb === 0 && WIDE < 1 ? PORTRAIT_ROWS : 0;
-    if (nb > 2) for (let l = dev ? 2 : 1; l <= (dev ? nb + 1 : nb); l++) levels.push(l);
+    const levels = [], autoRows = nb === 0 && WIDE < 1 && !SIDE ? PORTRAIT_ROWS : 0;
+    if (SIDE) levels.push(...(dev ? [2] : [1, 2])); // one row each side of the trunk, no extra rows
+    else if (nb > 2) for (let l = dev ? 2 : 1; l <= (dev ? nb + 1 : nb); l++) levels.push(l);
     else if (autoRows) for (let l = dev ? 2 : 1; l <= 2 + autoRows; l++) levels.push(l);
     else levels.push(...(dev ? [2] : [1, 2]));
     const { placed, hidden } = allocate(sess.concat(open, merged), levels, nb > 0 ? nb : Infinity, autoRows > 0);
@@ -460,15 +476,20 @@ const Adapter = (() => {
   // opts: { now (ms), oddjobs (override, bool|null), style, slots, pageUnits (zoom: see app.js) }
   function build(state, now, opts) {
     opts = opts || {};
-    TIGHT = opts.style !== "rail";
+    TIGHT = opts.style !== "rail" && !/^lines/.test(opts.style || "");
+    // opts.side (lines.js, up and down): names beside the lines, one row each side of the trunk.
+    SIDE = opts.side && typeof opts.side === "object" ? { label: num(opts.side.label), tag: num(opts.side.tag), tag2: num(opts.side.tag2) || num(opts.side.tag) } : null;
     const disp0 = (state && state.display) || {};
     HGAP = clamp(Math.round(num(disp0.branch_gap)), 0, 8);
     ROWGAP = clamp(Math.round(num(disp0.row_gap)), 0, 4);
     VUNIT = ROWGAP * (TIGHT ? 3 / 66 : 5 / 100); // one row_gap step, in lanes (pipes.js, rail.js: VSTEP / LANE_H)
     SLOT_MAX = Math.max(MIN_SLOTS, Math.floor(num(opts.slots)) || SLOTS);
     LABEL_END = !!(state && state.display && state.display.branch_label === "end");
+    MK = typeof BWMarkers !== "undefined" ? BWMarkers.settings(state && state.display) : null;
     TRUNK_MAX = SLOT_MAX + 1; DEV_TO_MAX = SLOT_MAX - 1; WIDE = SLOT_MAX / SLOTS;
-    const pageUnits = Math.max(PAGE_UNITS, num(opts.pageUnits) || PAGE_UNITS);
+    // opts.pageUnitsMin: a scene whose lanes stand side by side (lines.js, up and down) may hold fewer than 4.
+    const minUnits = num(opts.pageUnitsMin) > 0 ? num(opts.pageUnitsMin) : PAGE_UNITS;
+    const pageUnits = Math.max(minUnits, num(opts.pageUnits) || PAGE_UNITS);
     state = state && typeof state === "object" ? state : {};
     const display = Object.assign({}, state.display && typeof state.display === "object" ? state.display : {});
     const people = state.people && typeof state.people === "object" ? state.people : {};
@@ -487,7 +508,7 @@ const Adapter = (() => {
     const oddShown = oddAll.filter(s => !goneHome(display, s));
     const oddjobs = oddShown.slice(0, ODD_SLOTS).map(s => {
       const m = mapSession(s, people, now);
-      return { sid: m.id, who: m.who, anon: m.anon, color: m.color, agent: m.agent, worker: m.worker, os: m.os, state: m.state, where: fitText(str(s.folder) || "?", 70), kind: ODD_KINDS[hash32(str(s.id) || m.who) % ODD_KINDS.length] };
+      return { sid: m.id, who: m.who, anon: m.anon, color: m.color, agent: m.agent, worker: m.worker, os: m.os, state: m.state, where: fitText(str(s.folder) || "elsewhere", 70), kind: ODD_KINDS[hash32(str(s.id) || m.who) % ODD_KINDS.length] };
     });
 
     // Header counts: every live session, on every page.

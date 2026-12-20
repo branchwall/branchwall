@@ -450,3 +450,37 @@ func TestNormalizeViewsRenames(t *testing.T) {
 		t.Error("a view with views off")
 	}
 }
+
+// TestViewKeepsMarkers: display settings (markers among them) are the
+// workspace's, not a view's. A view's lanes carry the same marker facts as
+// on all repos, cut to the kinds the server offers, and every state, an
+// unknown view's too, turns off the kinds not offered.
+func TestViewKeepsMarkers(t *testing.T) {
+	src := &benchSource{repos: map[string]protocol.RepoGit{repoApp: markersRepo()}}
+	pf := newViewsFixture(t, func(o *Options) {
+		o.Source = src
+		o.Limits.Markers = []protocol.MarkerKind{protocol.MarkerLabels, protocol.MarkerMilestone}
+	})
+	all, view := pf.state(""), pf.state("?view=platform")
+	find := func(st protocol.State) *protocol.RepoView {
+		for i := range st.Repos {
+			if st.Repos[i].ID == repoApp {
+				return &st.Repos[i]
+			}
+		}
+		t.Fatalf("no app lane in %v", laneIDs(st))
+		return nil
+	}
+	a, v := find(all), find(view)
+	if jsonString(a.Milestones) != jsonString(v.Milestones) || jsonString(a.Branches) != jsonString(v.Branches) {
+		t.Fatalf("a view's lane differs:\n%s\n%s", jsonString(a), jsonString(v))
+	}
+	if pr := v.Branches[0].PR; len(pr.Labels) == 0 || len(v.Milestones) != 1 || pr.Review != "" || pr.Conflict {
+		t.Fatalf("view's markers: %s", jsonString(v))
+	}
+	for _, st := range []protocol.State{view, pf.state("?view=mobile"), pf.state("?view=gone")} {
+		if m := st.Display.Markers; m == nil || !slices.Contains(m.Off, protocol.MarkerReview) || slices.Contains(m.Off, protocol.MarkerLabels) {
+			t.Fatalf("view %q display.markers: %+v", st.View, m)
+		}
+	}
+}

@@ -33,7 +33,9 @@ func (s *Server) onboardingRoutes(mux *http.ServeMux) {
 // serveScript serves one install script. The scripts hold one marker
 // line (servedLine), which the server fills in with its own address and
 // whether it serves agent releases, so `curl …/install.sh | sh -s BWJ-…`
-// can join without the address being typed again. Everything else is
+// can join without the address being typed again. The script still
+// downloads the agent from GitHub first; this server's releases are its
+// fallback when that fails. Everything else is
 // byte for byte the file in the repo: the docs show how to compare.
 func (s *Server) serveScript(name, ctype string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

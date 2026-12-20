@@ -1,0 +1,330 @@
+/* Branchwall's shared look: one style sheet for every page a person sees
+   (the settings page, and the hosted service's sign-up, team, account,
+   displays and notice pages). Served at /ui/branchwall.css.
+
+   Plain CSS, no build step, no inline styles needed: pages that send a strict
+   Content-Security-Policy (style-src 'self') link it as it is.
+
+   Colours follow the TV: deep navy with a yellow pixel accent. Dark is the
+   default; with prefers-color-scheme: light the page turns light, except
+   anything marked data-theme="dark" (the brand bar, and TV screens, which set
+   it on <html>). Page-specific rules go in a page's own style sheet, using
+   these custom properties.
+
+   Keep copies identical: a service that embeds Branchwall may vendor this file
+   (the hosted service does, with a test that it matches); change it here, in
+   the public repo, and copy it across byte for byte.
+
+   Contrast: body text, muted text, links and buttons meet WCAG AA (4.5:1) on
+   --bg, --panel and --panel-2 in both schemes, and placeholders on --field. */
+
+/* ---------------------------------------------------------------- tokens */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #070b16;
+  --bg-2: #0a1020;
+  --panel: #0c1222;
+  --panel-2: #111a30;
+  --head: #04060c;          /* the brand bar */
+  --field: #070b16;         /* inputs */
+  --line: #26304c;
+  --line-2: #3a4668;
+  --line-3: #56628a;        /* hover */
+  --text: #e4e9f2;
+  --muted: #aab4c6;
+  --dim: #8d97ad;
+  --placeholder: #737e9a;
+  --accent: #ffd84a;        /* primary buttons, current tab, marks */
+  --accent-hover: #ffe37a;
+  --accent-line: #b8961e;
+  --accent-ink: #1a1406;    /* text on --accent */
+  --accent-text: #ffd84a;   /* the accent as text on the page */
+  --link: #6fb8ff;
+  --ok: #6ee07a;
+  --ok-bg: #2f8f46;
+  --bad: #ff7a7a;
+  --bad-bg: #8f2f2f;
+  --bad-line: #c24a4a;
+  --bad-hover: #a83a3a;
+  --warn-bg: #1a1408;
+  --warn-line: #5a4a1c;
+  --warn-text: #ffe9a8;
+  --info-line: #2f5a86;
+  --focus: #ffd84a;
+  --shadow: #04060c;        /* the hard 2px drop under cards and buttons */
+  --grid: rgba(38, 48, 76, .18);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #eef1f7;
+    --bg-2: #e6eaf2;
+    --panel: #ffffff;
+    --panel-2: #f1f3f8;
+    --head: #04060c;
+    --field: #ffffff;
+    --line: #d3d9e6;
+    --line-2: #a9b2c6;
+    --line-3: #7d88a3;
+    --text: #121829;
+    --muted: #434e66;
+    --dim: #56617a;
+    --placeholder: #6a7590;
+    --accent: #ffd84a;
+    --accent-hover: #ffe37a;
+    --accent-line: #a8871a;
+    --accent-ink: #1a1406;
+    --accent-text: #6e5100;
+    --link: #1a59ab;
+    --ok: #1a7431;
+    --ok-bg: #2f8f46;
+    --bad: #b3261e;
+    --bad-bg: #b3261e;
+    --bad-line: #8f1d17;
+    --bad-hover: #94201a;
+    --warn-bg: #fff5d1;
+    --warn-line: #d9b74a;
+    --warn-text: #563e00;
+    --info-line: #7aa6dc;
+    --focus: #1a59ab;
+    --shadow: #cfd5e2;
+    --grid: rgba(26, 89, 171, .05);
+  }
+}
+:root {
+  /* Type: system fonts; only the brand mark is pixel-styled. */
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --text-xs: .75rem;
+  --text-sm: .85rem;
+  --text-md: 1rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.5rem;
+  /* Spacing */
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --radius: 4px;
+  --page: 980px;            /* main's width */
+  --page-slim: 44rem;       /* forms and one-topic pages */
+}
+
+/* ---------------------------------------------------------------- base */
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  color: var(--text); font: 15px/1.5 var(--sans);
+  background:
+    linear-gradient(180deg, transparent 0, var(--bg) 340px),
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 24px),
+    var(--bg-2);
+}
+[data-theme="dark"] { color: var(--text); }
+[hidden] { display: none !important; }
+a { color: var(--link); }
+h1 { font-size: var(--text-xl); margin: 0 0 var(--space-1); letter-spacing: .01em; line-height: 1.25; }
+h2 { font-size: var(--text-lg); margin: 0 0 var(--space-3); }
+h3 { font-size: var(--text-md); margin: 0 0 var(--space-2); }
+p { margin: 0 0 var(--space-3); }
+p:last-child { margin-bottom: 0; }
+code, kbd { font-family: var(--mono); font-size: .9em; color: var(--warn-text); }
+strong { font-weight: 700; }
+
+.muted { color: var(--muted); margin: 0; }
+.hint { color: var(--dim); font-size: var(--text-sm); display: block; }
+.error { color: var(--bad); margin: var(--space-2) 0 0; font-weight: 600; }
+.empty { color: var(--muted); margin: var(--space-2) 0; }
+.loading { color: var(--muted); text-align: center; padding: var(--space-6); }
+.mono { font-family: var(--mono); }
+.sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Keyboard focus: one ring everywhere. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+main:focus { outline: none; }
+.skip { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-ink); padding: var(--space-2) var(--space-4); z-index: 10; }
+.skip:focus { left: var(--space-2); top: var(--space-2); }
+
+/* ---------------------------------------------------------------- brand bar
+   <header class="top" data-theme="dark">
+     <a class="brand" href="/"><svg class="logo" …/><span class="brand-name">BRANCHWALL</span>
+       <span class="brand-sub">settings</span></a>
+     <nav class="top-links">…</nav>
+   </header> */
+.top {
+  display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap;
+  padding: .6rem 1.25rem; background: var(--head); border-bottom: 2px solid var(--line);
+  position: sticky; top: 0; z-index: 5;
+}
+.brand { display: flex; align-items: center; gap: .55rem; color: inherit; text-decoration: none; }
+.logo { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.brand-name { font-family: var(--mono); font-weight: 800; letter-spacing: .18em; color: var(--accent); font-size: 1rem; text-shadow: 2px 2px 0 #3a2c06; }
+.brand-sub { color: var(--dim); font-size: var(--text-sm); }
+.top-links { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.top-links a:not(.btn) { color: var(--muted); font-weight: 600; text-decoration: none; padding: .4rem .6rem; border-radius: var(--radius); }
+.top-links a:not(.btn):hover { color: var(--text); background: var(--panel-2); }
+.top-links a[aria-current="page"] { color: var(--accent); }
+.top-links .who { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+
+/* ---------------------------------------------------------------- layout */
+main { width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--space-5) 1.25rem 4rem; flex: 1 0 auto; }
+main.slim { max-width: var(--page-slim); }
+.view-head { margin-bottom: var(--space-4); }
+.narrow { max-width: 420px; margin: 8vh auto 0; }
+.stack > * + * { margin-top: var(--space-4); }
+.stack > [type="hidden"] + * { margin-top: 0; }
+form + p { margin-top: var(--space-3); }
+.row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.button-row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin-top: var(--space-4); }
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.grid-cards > .card { margin: 0; }
+
+/* ---------------------------------------------------------------- cards */
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: var(--space-4) 1.1rem; margin-bottom: var(--space-4);
+  box-shadow: 0 2px 0 var(--shadow);
+}
+.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+fieldset.card { min-width: 0; }
+legend { font-weight: 700; padding: 0 .35rem; color: var(--text); }
+.section-h { margin: var(--space-6) 0 var(--space-3); }
+
+/* Facts: a two-column list of terms and values. */
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+
+/* Rows: a plain list with a line between items (members, displays). */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.rows > li:first-child { padding-top: 0; }
+.rows > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.rows .grow { flex: 1 1 12rem; min-width: 0; }
+
+/* ---------------------------------------------------------------- forms */
+label, .label { display: block; font-weight: 600; color: var(--muted); font-size: .9rem; margin-bottom: .3rem; }
+input[type="text"], input[type="password"], input[type="search"], input[type="email"], input[type="url"], input[type="time"],
+input:not([type]), select, textarea {
+  width: 100%; font: inherit; color: var(--text); background: var(--field);
+  border: 1px solid var(--line-2); border-radius: var(--radius); padding: .5rem .6rem; min-height: 2.5rem;
+}
+input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }
+input:hover, select:hover, textarea:hover { border-color: var(--line-3); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: var(--focus); }
+input[aria-invalid="true"] { border-color: var(--bad); }
+input:disabled { opacity: .5; }
+textarea { font-family: var(--mono); font-size: var(--text-sm); resize: none; }
+.field { min-width: 0; }
+.field > .hint { margin-top: .3rem; }
+.grow { flex: 1; }
+.full { grid-column: 1 / -1; flex-basis: 100%; }
+.grid-form { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem var(--space-4); margin-top: var(--space-3); }
+.check { display: flex; align-items: center; gap: var(--space-2); color: var(--text); cursor: pointer; }
+.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); margin: 0; }
+/* An input with fixed text after it: <div class="affix"><input …><span>.example.com</span></div> */
+.affix { display: flex; align-items: center; gap: var(--space-2); }
+.affix > input { flex: 1; min-width: 0; }
+.affix > span { color: var(--muted); white-space: nowrap; }
+form.inline { display: inline; }
+/* A value to copy, and its button: <div class="copy-row"><input readonly …><button class="btn">Copy</button></div> */
+.copy-row { display: flex; gap: var(--space-2); align-items: stretch; }
+.copy-row input, .copy-row textarea { font-family: var(--mono); font-size: var(--text-sm); color: var(--warn-text); }
+
+/* ---------------------------------------------------------------- buttons
+   .btn (secondary), .btn.primary, .btn.danger, .btn.ghost; .small. Also on <a>. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  font: inherit; font-weight: 700; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line-2); border-radius: var(--radius); padding: .45rem .95rem; min-height: 2.5rem;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+  box-shadow: 0 2px 0 var(--shadow);
+}
+.btn:hover { background: var(--bg-2); border-color: var(--line-3); }
+.btn:active { transform: translateY(1px); box-shadow: none; }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent-line); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn.primary:disabled { background: var(--panel-2); color: var(--dim); border-color: var(--line-2); opacity: 1; }
+.btn.danger { background: var(--bad-bg); border-color: var(--bad-line); color: #fff; }
+.btn.danger:hover { background: var(--bad-hover); }
+.btn.ghost { background: transparent; box-shadow: none; }
+.btn.ghost:hover:not(:disabled) { background: var(--panel-2); }
+.btn.small { min-height: 2rem; padding: .25rem .7rem; font-size: .9rem; }
+.btn.link-danger { background: transparent; border-color: transparent; box-shadow: none; color: var(--bad); padding-inline: var(--space-2); }
+.btn.link-danger:hover { background: rgba(255, 122, 122, .1); border-color: rgba(255, 122, 122, .35); }
+
+/* ---------------------------------------------------------------- tables */
+.table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.table th { text-align: left; color: var(--dim); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; padding: .35rem var(--space-2); border-bottom: 1px solid var(--line); }
+.table td { padding: var(--space-2); border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.table td.actions { text-align: right; width: 1%; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- notices
+   .warn: something needs attention. .msg: a message box, with .ok, .bad or .info. */
+.warn { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-text); padding: var(--space-2) var(--space-3); border-radius: var(--radius); margin: 0 0 var(--space-4); }
+.warn a { color: inherit; }
+.msg { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--info-line); border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-4); }
+.msg.ok { border-left-color: var(--ok); }
+.msg.bad { border-left-color: var(--bad); }
+.msg.warn { border-left-width: 4px; }
+.badge {
+  display: inline-block; font-size: var(--text-xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  padding: .05rem .45rem; border: 1px solid var(--line-2); border-radius: 3px; color: var(--muted); background: var(--panel-2);
+}
+.state-ok { color: var(--ok); font-weight: 600; }
+.state-warn { color: var(--accent-text); font-weight: 600; }
+.state-bad { color: var(--bad); font-weight: 600; }
+
+/* ---------------------------------------------------------------- steps
+   <ol class="steps" aria-label="Getting started"><li class="done">…</li><li aria-current="step">…</li><li>…</li></ol> */
+.steps { list-style: none; margin: 0 0 var(--space-5); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-2); counter-reset: step; font-size: var(--text-sm); line-height: 1.25; }
+.steps li {
+  counter-increment: step; display: flex; align-items: center; gap: .45rem;
+  color: var(--muted); padding: .3rem .7rem .3rem .35rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+}
+.steps li::before {
+  content: counter(step); display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem;
+  font: 700 var(--text-xs)/1 var(--mono); background: var(--panel-2); border: 1px solid var(--line-2); color: var(--muted);
+}
+.steps li.done::before { content: "\2713"; background: var(--ok-bg); border-color: var(--ok-bg); color: #fff; }
+.steps li[aria-current="step"] { color: var(--text); font-weight: 700; border-color: var(--accent-line); box-shadow: inset 0 -2px 0 var(--accent); }
+.steps li[aria-current="step"]::before { background: var(--accent); border-color: var(--accent-line); color: var(--accent-ink); }
+
+/* ---------------------------------------------------------------- footer
+   <footer class="site-foot"><nav aria-label="About Branchwall">…links…</nav></footer> */
+.site-foot { border-top: 1px solid var(--line); padding: var(--space-4) 1.25rem var(--space-5); color: var(--dim); font-size: var(--text-sm); }
+.site-foot nav { max-width: var(--page); margin: 0 auto; display: flex; flex-wrap: wrap; gap: var(--space-1) 1.25rem; align-items: center; }
+.site-foot a { color: var(--muted); }
+.site-foot a:hover { color: var(--text); }
+.site-foot .mark { margin-right: auto; font-family: var(--mono); letter-spacing: .12em; color: var(--dim); }
+
+/* ---------------------------------------------------------------- TV screens
+   A full-screen message read across a room (pairing, a locked wall):
+   <html data-theme="dark"> … <body class="tv"><main>…</main></body> */
+body.tv { background: var(--bg); }
+body.tv main { max-width: none; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 4vh 5vw; }
+body.tv h1 { font-size: clamp(1.4rem, 3.4vw, 3rem); margin-bottom: 2vh; }
+body.tv p { font-size: clamp(1rem, 2.4vw, 1.8rem); max-width: 40ch; color: var(--muted); }
+body.tv p.small { font-size: clamp(.9rem, 1.6vw, 1.2rem); }
+body.tv .logo { width: clamp(32px, 5vw, 72px); height: auto; margin-bottom: 3vh; }
+.big-code { font: 700 clamp(3rem, 14vw, 10rem)/1 var(--mono); letter-spacing: .08em; color: var(--accent-text); margin: 1.5rem 0; }
+
+/* ---------------------------------------------------------------- phone */
+@media (max-width: 720px) {
+  body { font-size: 16px; }
+  .top { padding: .5rem .75rem; gap: var(--space-2); }
+  .brand-sub { display: none; }
+  .top-links { order: 3; flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; }
+  .top-links a:not(.btn) { white-space: nowrap; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  main { padding: var(--space-4) .75rem 4rem; }
+  .grid-form { grid-template-columns: 1fr; }
+  .copy-row { flex-direction: column; }
+  .site-foot { padding-inline: .75rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

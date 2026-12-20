@@ -50,6 +50,8 @@ func (s *Server) buildView(view string) protocol.State {
 		Notices:     s.activeNotices(now),
 		View:        view,
 	}
+	var mv *markerView
+	st.Display.Markers, mv = effectiveMarkers(st.Display.Markers, *s.markers.Load())
 	pv := sn.privacy
 	shown := make(map[string]shownPerson, len(sn.people))
 	show := func(id string) shownPerson {
@@ -119,7 +121,7 @@ func (s *Server) buildView(view string) protocol.State {
 		if rc.Trunk != "" {
 			g.Trunk = rc.Trunk
 		}
-		g = visibleNames(g)
+		g = mv.apply(visibleNames(g))
 		sessions := byRepo[rc.ID]
 		g.Branches = withAgentBranches(g, sessions)
 		if g.Commits == nil {
@@ -212,6 +214,30 @@ func visibleNames(g protocol.RepoGit) protocol.RepoGit {
 			ts[i].Name = clean(ts[i].Name)
 		}
 		g.Tags = ts
+	}
+	labelDirty := func(b protocol.Branch) bool {
+		return b.PR != nil && slices.ContainsFunc(b.PR.Labels, func(l protocol.Label) bool { return clean(l.Name) != l.Name })
+	}
+	if slices.ContainsFunc(g.Branches, labelDirty) {
+		bs := slices.Clone(g.Branches)
+		for i := range bs {
+			if labelDirty(bs[i]) {
+				pr := *bs[i].PR
+				pr.Labels = slices.Clone(pr.Labels)
+				for k := range pr.Labels {
+					pr.Labels[k].Name = clean(pr.Labels[k].Name)
+				}
+				bs[i].PR = &pr
+			}
+		}
+		g.Branches = bs
+	}
+	if slices.ContainsFunc(g.Milestones, func(m protocol.Milestone) bool { return clean(m.Title) != m.Title }) {
+		ms := slices.Clone(g.Milestones)
+		for i := range ms {
+			ms[i].Title = clean(ms[i].Title)
+		}
+		g.Milestones = ms
 	}
 	if g.Release != nil && clean(g.Release.Tag) != g.Release.Tag {
 		r := *g.Release

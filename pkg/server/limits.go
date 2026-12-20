@@ -1,6 +1,9 @@
 package server
 
-import "github.com/branchwall/branchwall/pkg/packs"
+import (
+	"github.com/branchwall/branchwall/pkg/packs"
+	"github.com/branchwall/branchwall/pkg/protocol"
+)
 
 // Limits are a Server's own limits (Options.Limits). A zero field takes its
 // default from DefaultLimits, so Limits{MaxRepos: 3} changes only that.
@@ -48,6 +51,12 @@ type Limits struct {
 	// signature POST /github/webhook takes per client address; beyond it
 	// the route answers 429 without reading the body.
 	WebhookFailuresPerMinute int
+	// Markers are the marker kinds (protocol.MarkerKinds) the TV may draw:
+	// nil (the default) allows every kind; an empty, non-nil list allows
+	// none. The others are left out of the state, listed in
+	// display.markers.off, and shown as not included on the settings page,
+	// so a hosted service can offer some kinds on higher plans only.
+	Markers []protocol.MarkerKind
 }
 
 // DefaultLimits are the limits of a self-hosted server.

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -10,7 +11,7 @@ import (
 )
 
 func TestLimitsDefaults(t *testing.T) {
-	if got := (Limits{}).withDefaults(); got != DefaultLimits() {
+	if got := (Limits{}).withDefaults(); !reflect.DeepEqual(got, DefaultLimits()) {
 		t.Fatalf("zero Limits: %+v", got)
 	}
 	got := (Limits{MaxRepos: 3, AgentRate: 1}).withDefaults()

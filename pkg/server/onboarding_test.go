@@ -96,6 +96,13 @@ func TestAgentVersionRecorded(t *testing.T) {
 		t.Fatalf("malformed header changed the record: %+v", tk.Agent)
 	}
 
+	// An agent with os turned off sends its version alone: the platform
+	// recorded before is cleared.
+	f.doH("GET", "/api/v1/whoami", f.token, "", map[string]string{protocol.AgentHeader: "v0.4.2"})
+	if tk = tokenByLabel(t, a, "test"); tk.Agent.Version != "v0.4.2" || tk.Agent.OS != "" || tk.Agent.Arch != "" {
+		t.Fatalf("version only: %+v", tk.Agent)
+	}
+
 	_, body = a.do("GET", "status", "", false)
 	if !strings.Contains(body, `"agent_min":"0.4.0"`) || !strings.Contains(body, `"join_codes":true`) {
 		t.Fatalf("status: %s", body)

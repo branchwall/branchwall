@@ -136,9 +136,12 @@ type Limits struct {
 	JoinGlobalPerMinute int     // 60: failed POST /api/v1/join for everyone together
 	MaxPacks            int     // 32 (packs.MaxPacks): only for the default DiskPacks
 	WebhookFailuresPerMinute int // 10: bad signatures on POST /github/webhook per client address, then 429
+	Markers             []protocol.MarkerKind // nil: every kind; the marker kinds this server offers (see below)
 	MaxViews            int     // 20: views PUT /admin/api/views takes; NEGATIVE = views off (see Views)
 }
 ```
+
+`Markers` lets a plan offer only some of the TV's markers ([protocol](protocol.md#markers)): `nil` (the default) offers them all, an empty non-nil slice none, otherwise the kinds listed (`protocol.MarkerMilestone`, `MarkerRelease`, `MarkerLabels`, `MarkerReview`, `MarkerDraft`, `MarkerConflict`, `MarkerBlocked`, `MarkerStale`, `MarkerWIP`; `protocol.MarkerKinds` lists them all). For a kind not offered the server leaves its facts out of every state (labels, milestones, review state, release flags…) and adds it to `display.markers.off`, whatever the workspace saved, so a TV cannot draw it. The settings page greys it out (`GET /admin/api/me` lists the offered kinds as `markers`, only when some are missing). The workspace's own choices are kept, so offering a kind again brings them back. `Server.SetMarkerKinds(kinds)` changes the set on a running `Server` (a plan change) and pushes a new state; `Server.MarkerKinds()` returns it. The GitHub source fetches the same facts whatever is offered: limiting markers saves no API calls.
 
 `MaxViews` is the one field where a value below zero means something: views are off. Zero still takes the default, because a self-hosted server passes `Limits{}`. A server whose store has no `ViewStore` has no views whatever this says.
 

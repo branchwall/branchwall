@@ -45,11 +45,12 @@ type repoHead struct {
 }
 
 type repoTail struct {
-	Release     *protocol.Release  `json:"release,omitempty"`
-	Updated     time.Time          `json:"updated"`
-	Nick        string             `json:"nick"`
-	MaxBranches int                `json:"max_branches,omitempty"`
-	Sessions    []protocol.Session `json:"sessions"`
+	Release     *protocol.Release    `json:"release,omitempty"`
+	Milestones  []protocol.Milestone `json:"milestones,omitempty"`
+	Updated     time.Time            `json:"updated"`
+	Nick        string               `json:"nick"`
+	MaxBranches int                  `json:"max_branches,omitempty"`
+	Sessions    []protocol.Session   `json:"sessions"`
 }
 
 // fragment is one slice and its JSON.
@@ -91,7 +92,7 @@ type stateEncoder struct {
 func eqComparable[T comparable](a, b T) bool { return a == b }
 
 func eqBranch(a, b protocol.Branch) bool {
-	if !eqPtr(a.PR, b.PR) || !eqPtr(a.Merged, b.Merged) {
+	if !protocol.SamePR(a.PR, b.PR) || !eqPtr(a.Merged, b.Merged) {
 		return false
 	}
 	a.PR, b.PR, a.Merged, b.Merged = nil, nil, nil, nil
@@ -174,7 +175,7 @@ func (e *stateEncoder) encode(st protocol.State) ([]byte, error) {
 				buf = appendRaw(buf, part.name, raw)
 			}
 			buf = append(buf, ',')
-			if buf, err = appendObject(buf, repoTail{Release: r.Release, Updated: r.Updated, Nick: r.Nick, MaxBranches: r.MaxBranches, Sessions: r.Sessions}, false); err != nil {
+			if buf, err = appendObject(buf, repoTail{Release: r.Release, Milestones: r.Milestones, Updated: r.Updated, Nick: r.Nick, MaxBranches: r.MaxBranches, Sessions: r.Sessions}, false); err != nil {
 				return nil, err
 			}
 		}
