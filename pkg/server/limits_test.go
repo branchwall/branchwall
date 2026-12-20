@@ -18,6 +18,13 @@ func TestLimitsDefaults(t *testing.T) {
 	if got.MaxRepos != 3 || got.AgentRate != 1 || got.MaxStreams != 50 || got.TickerKeep != 200 {
 		t.Fatalf("partial Limits: %+v", got)
 	}
+	// MaxViews: zero takes the default, negative turns views off.
+	if got := (Limits{MaxViews: -5}).withDefaults().MaxViews; got != -1 {
+		t.Fatalf("views off: %d", got)
+	}
+	if got := (Limits{MaxViews: 3}).withDefaults().MaxViews; got != 3 {
+		t.Fatalf("max views: %d", got)
+	}
 }
 
 func TestLimitsOptions(t *testing.T) {

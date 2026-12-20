@@ -322,7 +322,8 @@
   const sceneQ = Q.has("scene") ? Q.get("scene") : null;
   let serverPacks = [];
   if (sceneQ || (workersQ && !BWWorkers.DESIGNS.some(d => d.name === workersQ))) {
-    fetch("../api/v1/state", { cache: "no-store" }).then(r => r.ok ? r.json() : null)
+    // The view's state, like the stream's: a view's TV never fetches all repos.
+    fetch("../api/v1/state" + Stream.viewQuery, { cache: "no-store" }).then(r => r.ok ? r.json() : null)
       .then(s => { if (s && Array.isArray(s.packs)) { serverPacks = s.packs; packsKey = null; } })
       .catch(() => {});
   }

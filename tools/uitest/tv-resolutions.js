@@ -103,6 +103,14 @@ const SAMPLE_P = withPack(sample), MANY_P = withPack(MANY);
 // Markers (web/tv/markers.js): milestones, release tags, labels, review states, a WIP
 // limit, on the sample's lanes.
 const MARKERS = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/samples/markers.json"), "utf8"));
+// A view's state (docs/protocol.md "Views"): three of the twelve repos, no odd jobs,
+// and the view's name, which the header shows after the style's name.
+function viewState() {
+  const s = JSON.parse(JSON.stringify(MANY));
+  s.repos = s.repos.slice(0, 3); s.oddjobs = []; s.view = "platform";
+  return s;
+}
+const VIEWED = viewState();
 
 // ---------------------------------------------------------------- page instrumentation
 // Runs in the page before its scripts. Records, per canvas, where text is drawn
@@ -309,6 +317,7 @@ async function openTV(browser, size, query, opts) {
   page.on("pageerror", e => errors.push("pageerror: " + e.message));
   page.on("response", r => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
   await page.addInitScript(instrument);
+  if (opts.onRequest) page.on("request", opts.onRequest);
   if (opts.state) {
     const body = JSON.stringify(opts.state);
     await page.route("**/tv/__state.json*", r => r.fulfill({ contentType: "application/json", body }));
@@ -419,6 +428,42 @@ async function scroll(browser, size, style, fail, note) {
   }
 }
 
+// view: a view's state passes every layout check and the header names the view; and
+// against the server (state-file mode has no views) ?view= on the page goes on to the
+// state and stream requests, which answer with the unknown-view notice: no lanes, the
+// empty board's message saying so.
+async function view(browser, size, style, fail, note) {
+  const at = Date.parse(VIEWED.generated_at);
+  const scene = isEngine(style) ? "&scene=" + LINES_PACK : "";
+  let { ctx, page, errors } = await openTV(browser, size, `style=${style}${scene}&state=__state.json&now=state&t=3.3`, { state: isEngine(style) ? withPack(VIEWED) : VIEWED, clock: at });
+  try {
+    await settle(page, true);
+    const v = await page.evaluate(() => __bw.inspect());
+    layoutChecks(v, size, fail, {});
+    if (v.sc.repoCount !== 3) fail("view", `${v.sc.repoCount} lanes, want the view's 3`);
+    if (!v.texts.some(t => t.s === "platform" && t.y + t.h <= v.r.header + 1)) fail("view", "the header does not name the view");
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+  const asked = [];
+  ({ ctx, page, errors } = await openTV(browser, size, `style=${style}${scene}&view=nope&t=3.3`, {
+    onRequest: r => { if (/\/api\/v1\/(stream|state)/.test(r.url())) asked.push(new URL(r.url()).pathname + new URL(r.url()).search); },
+  }));
+  try {
+    await settle(page);
+    await sleep(300);
+    const v = await page.evaluate(() => __bw.inspect());
+    if (v.sc.repoCount !== 0) fail("view", `unknown view shows ${v.sc.repoCount} lanes`);
+    if (!v.texts.some(t => t.s.includes("view does not exist"))) fail("view", "no unknown-view message");
+    if (!asked.length || asked.some(u => !u.endsWith("?view=nope"))) fail("view", `requests without the view: ${asked.join(" ")}`);
+    note(`asked ${asked.join(" ")}`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
 // markers: the markers sample, frozen: every layout check, and no marker text on top of
 // other text (or another marker's). Text boxes are a whole font cell tall, so two lines
 // that merely touch are allowed (up to 2 scene px of overlap in height).
@@ -444,6 +489,7 @@ async function markers(browser, size, style, fail, note) {
 }
 
 // ---------------------------------------------------------------- run
+const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view]];
 (async () => {
   const results = [];
   let failed = 0, known = 0, gone = 0;
@@ -455,7 +501,7 @@ async function markers(browser, size, style, fail, note) {
       const ts = Date.now(), hit = new Set();
       let peak = 0;
       console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)`);
-      for (const style of STYLES) for (const [name, fn] of [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers]]) {
+      for (const style of STYLES) for (const [name, fn] of SCENARIOS) {
         if (name === "scroll" && (style === "lines-up" || style === "lines-down")) continue; // always pages
         const msgs = [], notes = [];
         const fail = (check, msg) => msgs.push({ check, msg });
@@ -480,6 +526,6 @@ async function markers(browser, size, style, fail, note) {
     await stopServer();
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
-  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x 4 scenarios (up and down: 3) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
+  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
   process.exit(failed ? 1 : 0);
 })().catch(async e => { console.error(e); await stopServer(); process.exit(1); });

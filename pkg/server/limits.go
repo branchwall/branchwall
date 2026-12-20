@@ -40,6 +40,13 @@ type Limits struct {
 	// MaxPacks is how many art packs the default PackStore (DiskPacks in
 	// <DataDir>/packs) holds. A PackStore of your own enforces its own.
 	MaxPacks int
+	// MaxViews is how many views (named subsets of the repos a display can
+	// show instead of all of them; views.go) PUT /admin/api/views
+	// accepts. Unlike the other fields, a negative value means something:
+	// views are off (the settings page hides them, saved ones are not
+	// loaded, and a TV that asks for one gets the unknown-view notice).
+	// Zero takes the default. Views also need a Store that is a ViewStore.
+	MaxViews int
 	// WebhookFailuresPerMinute is how many deliveries with a bad or missing
 	// signature POST /github/webhook takes per client address; beyond it
 	// the route answers 429 without reading the body.
@@ -64,11 +71,13 @@ func DefaultLimits() Limits {
 		JoinPerMinute:            10,
 		JoinGlobalPerMinute:      60,
 		MaxPacks:                 packs.MaxPacks,
+		MaxViews:                 20,
 		WebhookFailuresPerMinute: 10,
 	}
 }
 
-// withDefaults fills zero (or negative) fields from DefaultLimits.
+// withDefaults fills zero (or negative) fields from DefaultLimits; a
+// negative MaxViews stays (views off).
 func (l Limits) withDefaults() Limits {
 	d := DefaultLimits()
 	pick := func(v, def int) int {
@@ -89,5 +98,10 @@ func (l Limits) withDefaults() Limits {
 	l.JoinGlobalPerMinute = pick(l.JoinGlobalPerMinute, d.JoinGlobalPerMinute)
 	l.MaxPacks = pick(l.MaxPacks, d.MaxPacks)
 	l.WebhookFailuresPerMinute = pick(l.WebhookFailuresPerMinute, d.WebhookFailuresPerMinute)
+	if l.MaxViews < 0 {
+		l.MaxViews = -1 // off
+	} else if l.MaxViews == 0 {
+		l.MaxViews = d.MaxViews
+	}
 	return l
 }

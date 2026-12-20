@@ -578,7 +578,7 @@ function drawLaneStatic(i, r) {
   });
 }
 function drawEmpty() {
-  drawMessage(W, FOOT, HEADER, ["No repos on the board yet.", "Add repos on the settings page and they appear here, one lane per repo."]);
+  drawMessage(W, FOOT, HEADER, emptyMessage(SC, ["No repos on the board yet.", "Add repos on the settings page and they appear here, one lane per repo."]));
 }
 let snowFor = null;
 function snowOn() { const m = SC && SC.snow; return m === "on" || (m !== "off" && !!window.BWScene && BWScene.weather("lines") === "snow"); }

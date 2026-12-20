@@ -347,3 +347,20 @@ input[type=range]#zoom:disabled { opacity: .45; }
 
 /* Display → Markers: a kind this server does not offer (GET me markers). */
 .switch.unavailable { opacity: .45; cursor: not-allowed; }
+
+/* ---------------------------------------------------------------- views */
+/* The Repos page's Views card: one block per view (a panel inside the card,
+   like the shared .card one level down), its repos as ticks. */
+.views { margin-top: var(--space-5); }
+.view-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+.view-item { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.view-item-head { display: flex; gap: var(--space-2) var(--space-3); align-items: flex-end; flex-wrap: wrap; }
+.view-item-head .field { flex: 1 1 14rem; }
+.view-item-head .field input { width: 100%; }
+.view-item .error { margin: var(--space-2) 0 0; }
+.view-repos { list-style: none; margin: var(--space-3) 0 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-2) var(--space-4); }
+.view-repos .check { min-width: 0; overflow-wrap: anywhere; }
+.view-item > .empty { margin: var(--space-3) 0 0; }
+/* "New view" keeps its place on the left whether or not "Unsaved changes" shows. */
+#view-add { margin-right: auto; }
+#view-add:has(+ .dirty:not([hidden])) { margin-right: 0; }

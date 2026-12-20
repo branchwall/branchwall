@@ -19,14 +19,28 @@ func repoName(id string) string {
 
 // buildState assembles the TV's State from settings, the repo source (or a
 // minimal picture from agent sessions) and the live sessions, with the
-// privacy settings applied (privacy.go): nothing they hide is in it.
-func (s *Server) buildState() protocol.State {
+// privacy settings applied (privacy.go): nothing they hide is in it. It is
+// the state of all repos; buildView builds a view's.
+func (s *Server) buildState() protocol.State { return s.buildView("") }
+
+// buildView builds the state of one view ("" for all repos): only that
+// view's lanes, the sessions in its repos and the ticker lines about them,
+// no odd jobs; State.People stays the whole workspace's (views.go). A view
+// that does not exist gets unknownViewState.
+func (s *Server) buildView(view string) protocol.State {
 	now := s.now().UTC()
 	sn := s.snap.Load()
+	var inView map[string]bool // nil: all repos
+	if view != "" {
+		var ok bool
+		if inView, ok = sn.views[view]; !ok {
+			return s.unknownViewState(view)
+		}
+	}
 	st := protocol.State{
 		V:           protocol.Version,
 		GeneratedAt: now,
-		Display:     sn.display,
+		Display:     sn.tvDisplay(),
 		People:      make(map[string]protocol.Person, len(sn.people)),
 		Repos:       make([]protocol.RepoView, 0, len(sn.repos)),
 		OddJobs:     []protocol.Session{},
@@ -34,20 +48,7 @@ func (s *Server) buildState() protocol.State {
 		Packs:       sn.packRefs,
 		Health:      s.health(now),
 		Notices:     s.activeNotices(now),
-	}
-	// Choices that name a pack no longer installed fall back: the TV uses
-	// the agent's default worker and the built-in scene.
-	if st.Display.Scene != "" && !sn.packs.validScene(st.Display.Scene) {
-		st.Display.Scene = ""
-	}
-	if len(st.Display.Workers) > 0 {
-		w := make(map[protocol.Agent]string, len(st.Display.Workers))
-		for a, d := range st.Display.Workers {
-			if sn.packs.validWorker(d) {
-				w[a] = d
-			}
-		}
-		st.Display.Workers = w
+		View:        view,
 	}
 	var mv *markerView
 	st.Display.Markers, mv = effectiveMarkers(st.Display.Markers, *s.markers.Load())
@@ -87,6 +88,9 @@ func (s *Server) buildState() protocol.State {
 			st.People[sp.key] = sp.person // someone not in the settings (yet)
 		}
 		ses.Person = sp.key
+		if inView != nil && !inView[ses.Repo] {
+			continue // another view's repo, or an odd job: those show on all repos only
+		}
 		switch {
 		case ses.Repo != "":
 			if _, ok := sn.repoSet[ses.Repo]; ok {
@@ -103,7 +107,7 @@ func (s *Server) buildState() protocol.State {
 
 	trunks := map[string]string{}
 	for _, rc := range sn.repos {
-		if pv.hiddenRepos[rc.ID] {
+		if pv.hiddenRepos[rc.ID] || (inView != nil && !inView[rc.ID]) {
 			continue
 		}
 		var g protocol.RepoGit
@@ -139,11 +143,43 @@ func (s *Server) buildState() protocol.State {
 		st.Repos = append(st.Repos, rv)
 	}
 	// Lines left out by the privacy settings make room for older ones.
-	st.Events = s.privateTicker(sn, s.recentTicker(s.limits.TickerKeep), trunks)
+	evs := s.recentTicker(s.limits.TickerKeep)
+	if inView != nil {
+		// Lines about the view's repos only: not other repos' and not
+		// odd jobs' (which have no repo).
+		kept := evs[:0]
+		for _, ev := range evs {
+			if inView[ev.Repo] {
+				kept = append(kept, ev)
+			}
+		}
+		evs = kept
+	}
+	st.Events = s.privateTicker(sn, evs, trunks)
 	if len(st.Events) > tickerInState {
 		st.Events = st.Events[:tickerInState]
 	}
 	return st
+}
+
+// tvDisplay is the display settings as the TV gets them: choices that
+// name a pack no longer installed fall back (the TV then uses the agent's
+// default worker and the built-in scene).
+func (sn *snapshot) tvDisplay() protocol.Display {
+	d := sn.display
+	if d.Scene != "" && !sn.packs.validScene(d.Scene) {
+		d.Scene = ""
+	}
+	if len(d.Workers) > 0 {
+		w := make(map[protocol.Agent]string, len(d.Workers))
+		for a, x := range d.Workers {
+			if sn.packs.validWorker(x) {
+				w[a] = x
+			}
+		}
+		d.Workers = w
+	}
+	return d
 }
 
 // visibleNames returns g with bidi controls and zero-width characters

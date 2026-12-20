@@ -27,6 +27,8 @@ type testStore struct {
 	privacy *Privacy
 	policy  protocol.AgentUpdatePolicy
 	notices []protocol.Notice
+	views   []View
+	renamed []map[string]string // each SetViews call's renames
 	// pruneCalls counts PruneBefore calls.
 	pruneCalls int
 }
@@ -157,6 +159,24 @@ func (s *testStore) SetNotices(_ context.Context, ns []protocol.Notice) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.notices = append([]protocol.Notice{}, ns...)
+	return nil
+}
+
+func (s *testStore) Views(context.Context) ([]View, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]View, len(s.views))
+	for i, v := range s.views {
+		out[i] = View{Name: v.Name, Repos: append([]string{}, v.Repos...)}
+	}
+	return out, nil
+}
+
+func (s *testStore) SetViews(_ context.Context, vs []View, renamed map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.views = append([]View{}, vs...)
+	s.renamed = append(s.renamed, renamed)
 	return nil
 }
 

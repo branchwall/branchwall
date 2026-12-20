@@ -41,6 +41,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.adminRoute(mux, "PUT "+p+"tokens/{id}", true, s.putToken)
 	s.adminRoute(mux, "DELETE "+p+"tokens/{id}", true, s.deleteToken)
 	s.adminRoute(mux, "POST "+p+"tokens/{id}/code", true, s.createJoinCode)
+	s.adminRoute(mux, "GET "+p+"views", false, s.getViews)
+	s.adminRoute(mux, "PUT "+p+"views", true, s.putViews)
 	s.adminRoute(mux, "GET "+p+"privacy", false, s.getPrivacy)
 	s.adminRoute(mux, "PUT "+p+"privacy", true, s.putPrivacy)
 	s.adminRoute(mux, "GET "+p+"status", false, s.getStatus)
@@ -202,7 +204,12 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 // decodeStrict reads a JSON body of at most adminMaxBody bytes into v,
 // rejecting unknown fields and trailing data.
 func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, adminMaxBody))
+	return decodeStrictMax(w, r, v, adminMaxBody)
+}
+
+// decodeStrictMax is decodeStrict with a body limit of its own.
+func decodeStrictMax(w http.ResponseWriter, r *http.Request, v any, maxBody int64) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {

@@ -2,10 +2,12 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 )
@@ -43,6 +45,7 @@ type hub struct {
 type sub struct {
 	client   string
 	display  string // the Displays ID, "" without Displays
+	view     string // the view it shows (viewKey), "" for all repos
 	ended    bool
 	replaced bool // ended by a newer stream of the same display
 }
@@ -55,12 +58,12 @@ var (
 )
 
 // subscribe returns a new subscription for client (from display, "" when
-// none), or errHubFull when max subscribers are already connected, or
+// none) to the states of view ("" for all repos), or errHubFull when max subscribers are already connected, or
 // errHubClosed after close. When onePerDisplay is set and display is not
 // "", that display's live streams are ended first, marked replaced. When
 // client already has perClient (> 0) live streams, its oldest is ended
 // first.
-func (h *hub) subscribe(max int, client, display string, perClient int, onePerDisplay bool) (chan frame, error) {
+func (h *hub) subscribe(max int, client, display, view string, perClient int, onePerDisplay bool) (chan frame, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
@@ -81,7 +84,7 @@ func (h *hub) subscribe(max int, client, display string, perClient int, onePerDi
 		return nil, errHubFull
 	}
 	ch := make(chan frame, 1)
-	h.subs[ch] = &sub{client: client, display: display}
+	h.subs[ch] = &sub{client: client, display: display, view: view}
 	h.byClient[client] = append(h.byClient[client], ch)
 	h.open.Add(1)
 	return ch, nil
@@ -151,15 +154,44 @@ func (h *hub) count() int {
 	return h.live()
 }
 
-func (h *hub) publish(b []byte) {
+// views returns the views the live subscriptions show, each once, in
+// order ("" for all repos first).
+func (h *hub) views() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	seen := map[string]bool{}
+	var out []string
+	for _, sb := range h.subs {
+		if !sb.ended && !seen[sb.view] {
+			seen[sb.view] = true
+			out = append(out, sb.view)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// publish sends each live subscription its view's state from frames,
+// under one new sequence number. A subscription whose view is not in
+// frames gets nothing; publish reports whether one of those has a view
+// that is not in built either (it subscribed after the caller asked for
+// views), so the caller can publish again with it.
+func (h *hub) publish(frames map[string][]byte, built []string) (missed bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
-		return
+		return false
 	}
 	h.seq++
 	for ch, sb := range h.subs {
 		if sb.ended {
+			continue
+		}
+		b, ok := frames[sb.view]
+		if !ok {
+			if !slices.Contains(built, sb.view) {
+				missed = true
+			}
 			continue
 		}
 		select { // drop the stale pending snapshot, if any
@@ -168,6 +200,7 @@ func (h *hub) publish(b []byte) {
 		}
 		ch <- frame{h.seq, b}
 	}
+	return missed
 }
 
 // endDisplay ends the live subscriptions of one display and returns how
@@ -209,16 +242,51 @@ func (h *hub) close() {
 // after close, so no new ones can start.
 func (h *hub) wait() { h.open.Wait() }
 
-// stateJSON is the current State as compact single-line JSON.
-func (s *Server) stateJSON() ([]byte, error) {
+// stateJSON is the current State of a view ("" for all repos; see
+// viewKey) as compact single-line JSON. Each view in use keeps its own
+// encoder, so its unchanged parts are reused; a view that does not exist
+// has none.
+func (s *Server) stateJSON(view string) ([]byte, error) {
+	s.builds.Add(1)
 	if s.stateFile != nil {
-		return s.stateFile.current(), nil
+		if view == "" {
+			return s.stateFile.current(), nil
+		}
+		return json.Marshal(s.unknownViewState(view)) // no views in state-file mode
 	}
-	return s.enc.encode(s.buildState())
+	st := s.buildView(view)
+	if view == "" {
+		return s.enc.encode(st)
+	}
+	if _, ok := s.snap.Load().views[view]; !ok {
+		return json.Marshal(st)
+	}
+	s.encMu.Lock()
+	if s.encs == nil {
+		s.encs = map[string]*stateEncoder{}
+	}
+	e := s.encs[view]
+	if e == nil {
+		e = &stateEncoder{}
+		s.encs[view] = e
+	}
+	s.encMu.Unlock()
+	return e.encode(st)
+}
+
+// keepEncoders drops the encoders of views no stream shows any more.
+func (s *Server) keepEncoders(views []string) {
+	s.encMu.Lock()
+	defer s.encMu.Unlock()
+	for v := range s.encs {
+		if !slices.Contains(views, v) {
+			delete(s.encs, v)
+		}
+	}
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
-	b, err := s.stateJSON()
+	b, err := s.stateJSON(requestView(tvAccessFrom(r.Context()), r.URL.Query().Get("view")))
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "could not build state")
 		return
@@ -230,7 +298,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	access := tvAccessFrom(r.Context())
-	ch, err := s.hub.subscribe(s.maxStreams, rateKey(ClientIP(r)), access.display, s.limits.MaxStreamsPerClient, s.limits.OneStreamPerDisplay)
+	view := requestView(access, r.URL.Query().Get("view"))
+	ch, err := s.hub.subscribe(s.maxStreams, rateKey(ClientIP(r)), access.display, view, s.limits.MaxStreamsPerClient, s.limits.OneStreamPerDisplay)
 	if err != nil {
 		w.Header().Set("Retry-After", "30")
 		httpError(w, http.StatusServiceUnavailable, err.Error())
@@ -265,7 +334,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	// Subscribed before building, so no change can slip between the two;
 	// a publish after this read of the sequence is also queued in ch.
 	seq := s.hub.current()
-	b, err := s.stateJSON()
+	b, err := s.stateJSON(view)
 	if err != nil || !send(seq, b) {
 		return
 	}
@@ -285,7 +354,10 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-recheck:
-			if _, ok, err := s.checkTV(r.Context(), access.credential); err == nil && !ok {
+			now, ok, err := s.checkTV(r.Context(), access.credential)
+			if err == nil && (!ok || now.assigned && now.view != access.view) {
+				// Revoked, or the embedder gave the display another
+				// view: the TV reconnects (and gets it) or gets 401.
 				return
 			}
 		case fr, ok := <-ch:

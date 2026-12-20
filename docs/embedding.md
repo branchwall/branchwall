@@ -137,10 +137,13 @@ type Limits struct {
 	MaxPacks            int     // 32 (packs.MaxPacks): only for the default DiskPacks
 	WebhookFailuresPerMinute int // 10: bad signatures on POST /github/webhook per client address, then 429
 	Markers             []protocol.MarkerKind // nil: every kind; the marker kinds this server offers (see below)
+	MaxViews            int     // 20: views PUT /admin/api/views takes; NEGATIVE = views off (see Views)
 }
 ```
 
 `Markers` lets a plan offer only some of the TV's markers ([protocol](protocol.md#markers)): `nil` (the default) offers them all, an empty non-nil slice none, otherwise the kinds listed (`protocol.MarkerMilestone`, `MarkerRelease`, `MarkerLabels`, `MarkerReview`, `MarkerDraft`, `MarkerConflict`, `MarkerBlocked`, `MarkerStale`, `MarkerWIP`; `protocol.MarkerKinds` lists them all). For a kind not offered the server leaves its facts out of every state (labels, milestones, review state, release flags…) and adds it to `display.markers.off`, whatever the workspace saved, so a TV cannot draw it. The settings page greys it out (`GET /admin/api/me` lists the offered kinds as `markers`, only when some are missing). The workspace's own choices are kept, so offering a kind again brings them back. `Server.SetMarkerKinds(kinds)` changes the set on a running `Server` (a plan change) and pushes a new state; `Server.MarkerKinds()` returns it. The GitHub source fetches the same facts whatever is offered: limiting markers saves no API calls.
+
+`MaxViews` is the one field where a value below zero means something: views are off. Zero still takes the default, because a self-hosted server passes `Limits{}`. A server whose store has no `ViewStore` has no views whatever this says.
 
 To give workspaces different limits, build `Options.Limits` from the workspace's own settings when you create its `Server`; a change takes effect with a new `Server` (close the old one). A `Store` can still refuse writes over a limit of its own and say why with a `UserError` (people, for example, have no server-side limit). `sqlitestore.Store` keeps 200 ticker events whatever `TickerKeep` is. A stream cap across all workspaces is still the embedder's: count in your own handler before calling the `Server`'s.
 
@@ -265,6 +268,22 @@ type RetentionStore interface {
 	PruneBefore(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
 ```
+
+```go
+// Views: named subsets of the repo list a display shows instead of all of
+// them (protocol.md "Views"). Without it GET/PUT /admin/api/views answer 404
+// and a TV that asks for a view gets the unknown-view notice.
+type ViewStore interface {
+	Views(ctx context.Context) ([]server.View, error) // any order; never nil
+	// Replace every view. renamed maps old name -> new name for views renamed in
+	// this change (never a name that is still in views).
+	SetViews(ctx context.Context, views []server.View, renamed map[string]string) error
+}
+```
+
+- The server has already validated and normalised `views` (`server.NormalizeViews`: valid names, each once, repos on the repo list, in its order, at most `Limits.MaxViews`). `sqlitestore.Store` keeps them as one JSON value and ignores `renamed`.
+- If you assign views to displays (see [Views](#views)), follow `renamed` in the same transaction. A view that disappears is yours to unassign or keep: a display still assigned to it shows the unknown-view notice, never all repos.
+- Deleting a repo from the repo list leaves it in the views that named it, harmlessly (no lane, since it is not on the list); the next `PUT views` from the settings page drops it.
 
 - `PruneBefore` removes at most `limit` records dated before `cutoff` and returns how many: ticker events (by `At`), people's agent last-seen times, and tokens' last use, where the token stays but its last-use time and last reported `AgentInfo` are cleared. Never people, tokens, repos or settings. The server calls it again (after a 50 ms pause) while it returns `limit` (500), so make each call one short write, not a long transaction. Scope it to the context's workspace like every other call.
 - The server prunes at `Start`, every hour, and within seconds of `SetRetention` lowering the limit, and only while a limit is set.
@@ -430,6 +449,30 @@ func (s *Server) DisconnectDisplay(id string) int
 - Limits on how many displays a workspace may have belong in your store, where you create them; `Limits.MaxStreams` still caps open streams.
 - **One screen per display:** set `Limits.OneStreamPerDisplay` and each display holds at most one stream. A newer stream from the same display (the same ID from `Display`, whatever credential or address it came with) ends the older one, which first gets `event: replaced` ([protocol](protocol.md#server--tv)). A TV that reloads takes its own place; one display link open on two screens keeps one of them off: the TV page that was replaced says "This display is open on another screen", stops polling and tries again about a minute later, so the two take turns at most once a minute instead of fighting. Viewers that are not a display (settings previews) are not affected and count only against `MaxStreams`. Without it a display may hold several streams, up to `MaxStreamsPerClient` from one address. It caps streams only: `GET /api/v1/state` still answers a valid credential, and the TV page polls it only while its stream is down and not replaced. With one stream per display, `MaxStreams` can be the display allowance plus a little room for previews.
 
+### Views
+
+A display can show a **view**, a named subset of the workspace's repos, instead of all of them ([protocol.md](protocol.md#views)). The views themselves live in the `Store` (`ViewStore`, above) and are edited on the settings page. Which display shows which view is the embedder's, through an optional extension of `Displays`:
+
+```go
+// Optional: called in place of Display, at the same times and with the same
+// rules for ok and err.
+type DisplayLooker interface {
+	LookupDisplay(ctx context.Context, credential string) (info server.DisplayInfo, ok bool, err error)
+}
+
+type DisplayInfo struct {
+	ID   string // as Display returns it
+	View string // the view's name; "" for all repos
+}
+```
+
+- A display found by `LookupDisplay` shows `info.View` and **its `?view=` is ignored**, also when `info.View` is `""`: the person at the TV can't switch or widen what it shows. Without `DisplayLooker`, `Display` works as before and every TV may pick its view with `?view=`, as on a self-hosted server.
+- A view that does not exist (deleted, renamed, or views off on this plan) gets the unknown-view state: no repos, a `view-unknown` notice. Never all repos.
+- After changing a display's view, call `srv.DisconnectDisplay(id)`: its stream ends and the TV reconnects with the new view at once. Otherwise the stream ends at its next re-check (within a minute), when `LookupDisplay` reports another view.
+- The one lookup returns both the display and its view, so a store reads its display row once per request, as before.
+- Settings-page previews (`bwpv_…` passes) are not displays: their `?view=` counts, so a displays page can preview a view with `/tv/?view=<name>`.
+- Plans: set `Limits.MaxViews` per plan (negative for none). The server builds one state per view in use, so the cost grows with the number of views a workspace's open TVs show, not the number of TVs.
+
 The self-hosted server keeps the single TV key: named display links on its settings page would need a table in `sqlitestore`, admin routes and a settings tab, and are not built.
 
 ### PackStore
@@ -504,7 +547,7 @@ With a list set, a repo whose installation is not on it is treated as one the Ap
 
 Nothing is versioned yet: the module is pre-1.0 and these may change in any release. In practice:
 
-- **Meant to stay:** the shape of `Options`, `New`, `Start`, `Close`, `Done`, `Reload`, `Handler`, `PublicHandler`, `SetNotices`, `Notices`, `SetRetention`, `Retention`, `NotifyRepoChanged`, `DisconnectDisplay`, `SetTVCookie`, the `Store`, `Auth`, `PackStore` and `Displays` interfaces and their optional extensions, `UserError` and `ErrUnavailable`, `StoreAs` and `Wrapper`, `ClientIP`, `WithWorkspace` and `WorkspaceFrom`, and the wire types in `pkg/protocol` (versioned by `protocol.Version`). Changes to these will be called out in commit messages.
+- **Meant to stay:** the shape of `Options`, `New`, `Start`, `Close`, `Done`, `Reload`, `Handler`, `PublicHandler`, `SetNotices`, `Notices`, `SetRetention`, `Retention`, `NotifyRepoChanged`, `DisconnectDisplay`, `SetTVCookie`, the `Store`, `Auth`, `PackStore` and `Displays` interfaces and their optional extensions (`DisplayLooker`, `ViewStore` included), `UserError` and `ErrUnavailable`, `StoreAs` and `Wrapper`, `ClientIP`, `WithWorkspace` and `WorkspaceFrom`, and the wire types in `pkg/protocol` (versioned by `protocol.Version`). Changes to these will be called out in commit messages.
 - **Likely to grow:** `Store` gains a method whenever the settings page stores something new. Embed `server.Store` in your type only if you want compile errors to tell you; otherwise add the method when you update.
 - **Not stable:** `Config` and `ParseConfig` (they follow the binary's flags), `sqlitestore.TokenCommand`, `Engine`, `PersonInfo` and friends' JSON tags (they follow the settings page), the SQLite schema, and everything in `pkg/github` beyond `New`, `Config` (with `Installations`), `SetInstallations`, `Run`, `WebhookHandler`, `Deliver`, `NotifyRepoChanged`, `ParseWebhook`, `VerifySignature`, `ParseEvent`, `Event`, `WebhookError` and `Health` (with `ErrorPhrase` and the `Phrase…` and `Health…` constants).
 
@@ -526,6 +569,7 @@ The rule is **one `Server` per workspace**. Everything below is per instance (no
 | Background goroutines | `Start`: broadcaster, sweeper, status (health and notice times, every 5 s), retention (hourly; idle without a limit), housekeeping, and the update-feed check when `Config.UpdateFeed` is set | 5 (6 with an update feed), plus 1 waiting on the context, per `Server` |
 | Agent tokens | `Store.TokenOwner` | per store |
 | TV key, displays | `Config.TVKey`, `Options.Displays` | yes |
+| Views, their encoders | `ViewStore`, `DisplayLooker`, `Limits.MaxViews`; one state encoder per view in use | yes, per `Server` |
 | Notices | `Server.SetNotices`, `NoticeStore` | yes, per `Server` |
 | History retention | `Config.Retention`, `Server.SetRetention`, `RetentionStore` | yes, per `Server` |
 | Static pages | `Options.Static` | yes, usually the same `fs.FS` |

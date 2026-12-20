@@ -12,13 +12,21 @@
 //    then, and one retry of the stream after about REPLACED_MS: an unattended TV comes
 //    back by itself once the other screen is gone, and two screens on one link take
 //    turns at most once a minute instead of fighting.
+//  - ?view=<name> asks for that view's state (docs/protocol.md "Views"); a display the
+//    server assigns a view to gets that one whatever this says.
 //  - ?state=<url> polls a static JSON file instead (testing without a server).
 // Stream.offlineSince() returns the time of the last contact once the server
 // has been unreachable for more than 30 s, else null. Stream.status() says more,
 // for the status display (status.js).
 
 const Stream = (() => {
-  const STREAM_URL = "/api/v1/stream", STATE_URL = "/api/v1/state";
+  // ?view=<name> on the page: the view (a named subset of the repos) to ask the server
+  // for. "tv", "guide" and "states" are the page's own modes, never a view's name.
+  const VIEW_Q = (() => {
+    const v = new URLSearchParams(location.search).get("view");
+    return v && !["tv", "guide", "states"].includes(v) ? "?view=" + encodeURIComponent(v) : "";
+  })();
+  const STREAM_URL = "/api/v1/stream" + VIEW_Q, STATE_URL = "/api/v1/state" + VIEW_Q;
   const POLL_MS = 5000, POLL_MAX_MS = 30000, OFFLINE_MS = 30000, QUIET_MS = 65000, REPLACED_MS = 60000;
   let onState = () => {}, es = null, pollTimer = null, pollUrl = null, pollFails = 0, failures = 0, sseOpen = false;
   let lastOk = 0, lastState = 0, isStatic = false; const started = Date.now();
@@ -150,5 +158,6 @@ const Stream = (() => {
       clockDiff, static: isStatic, started, replaced: replacedAt,
     };
   }
-  return { start, offlineSince, status };
+  // viewQuery: "?view=<name>" when the page shows a view, else "", for any other state request.
+  return { start, offlineSince, status, viewQuery: VIEW_Q };
 })();

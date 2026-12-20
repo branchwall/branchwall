@@ -115,7 +115,10 @@ type Server struct {
 
 	hub    *hub
 	notify chan struct{}
-	enc    stateEncoder // encodes states, reusing unchanged parts
+	enc    stateEncoder // encodes all repos' states, reusing unchanged parts
+	encMu  sync.Mutex
+	encs   map[string]*stateEncoder // the same for each view in use, by name
+	builds atomic.Int64             // states built and encoded (tests)
 
 	// Lifecycle: Start, Close, Done.
 	lifeMu      sync.Mutex
@@ -215,6 +218,7 @@ type snapshot struct {
 	privacy      *privacyView               // never nil
 	updatePolicy protocol.AgentUpdatePolicy // normalized
 	notices      []protocol.Notice          // admin notices from a NoticeStore, expired ones included
+	views        map[string]map[string]bool // view name -> its repo ids; empty when views are off
 }
 
 // packSet is the valid installed packs, by id.
@@ -379,7 +383,7 @@ func New(o Options) (*Server, error) {
 		}
 	} else {
 		s.snap.Store(&snapshot{display: DefaultDisplay(), people: map[string]protocol.Person{}, repoSet: map[string]RepoConfig{}, packs: packSet{},
-			privacy: newPrivacyView(Privacy{}), updatePolicy: protocol.AgentUpdatePolicy{}.Normalize()})
+			privacy: newPrivacyView(Privacy{}), updatePolicy: protocol.AgentUpdatePolicy{}.Normalize(), views: map[string]map[string]bool{}})
 	}
 	if s.source != nil && s.stateFile == nil {
 		s.unsubscribe = s.source.Subscribe(s.onSourceChange)
@@ -453,6 +457,20 @@ func (s *Server) reloadCtx(ctx context.Context) error {
 			enabled = append(enabled, r)
 		}
 	}
+	views := map[string]map[string]bool{}
+	if vs := s.viewStore(); vs != nil {
+		saved, err := vs.Views(ctx)
+		if err != nil {
+			return err
+		}
+		for _, v := range saved {
+			set := make(map[string]bool, len(v.Repos))
+			for _, id := range v.Repos {
+				set[id] = true
+			}
+			views[v.Name] = set
+		}
+	}
 	pol := protocol.AgentUpdatePolicy{}
 	if us, ok := StoreAs[AgentUpdateStore](s.store); ok {
 		if pol, err = us.AgentUpdatePolicy(ctx); err != nil {
@@ -461,7 +479,7 @@ func (s *Server) reloadCtx(ctx context.Context) error {
 	}
 	sn := &snapshot{display: d, people: map[string]protocol.Person{}, repos: enabled, repoSet: map[string]RepoConfig{},
 		personWorker: map[string]string{}, tokenWorker: map[string]string{}, tokenName: map[string]string{}, packs: packSet{},
-		privacy: newPrivacyView(priv), updatePolicy: pol.Normalize(), notices: notices}
+		privacy: newPrivacyView(priv), updatePolicy: pol.Normalize(), notices: notices, views: views}
 	if s.packs != nil {
 		for _, in := range s.packs.Valid() {
 			ref := in.Ref()
@@ -715,12 +733,7 @@ func (s *Server) broadcastLoop(ctx context.Context) {
 			return
 		case <-s.notify:
 		}
-		b, err := s.stateJSON()
-		if err != nil {
-			s.log.Error("build state", "err", err)
-		} else {
-			s.hub.publish(b)
-		}
+		s.broadcast()
 		// Debounce: at most one push per interval; changes in the meantime
 		// collapse into the pending notify.
 		t := time.NewTimer(s.debounce)
@@ -731,6 +744,25 @@ func (s *Server) broadcastLoop(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// broadcast builds and encodes one state per view the open streams show
+// (not one per stream) and sends each stream its view's.
+func (s *Server) broadcast() {
+	views := s.hub.views()
+	frames := make(map[string][]byte, len(views))
+	for _, v := range views {
+		b, err := s.stateJSON(v)
+		if err != nil {
+			s.log.Error("build state", "view", v, "err", err)
+			continue
+		}
+		frames[v] = b
+	}
+	if s.hub.publish(frames, views) {
+		s.changed() // a stream of another view opened meanwhile: build it too
+	}
+	s.keepEncoders(views)
 }
 
 func (s *Server) sweepLoop(ctx context.Context) {

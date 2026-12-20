@@ -404,7 +404,7 @@ func TestPrivacyWithoutPrivacyStore(t *testing.T) {
 	if srv.privacyStore() != nil {
 		t.Fatal("found a PrivacyStore")
 	}
-	if b, err := srv.stateJSON(); err != nil || !strings.Contains(string(b), `"Alex"`) {
+	if b, err := srv.stateJSON(""); err != nil || !strings.Contains(string(b), `"Alex"`) {
 		t.Fatalf("state without privacy: %s %v", b, err)
 	}
 }

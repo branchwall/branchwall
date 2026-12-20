@@ -29,6 +29,7 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `now=<ISO time>` / `now=state` | start the clock at this moment, or at the state's `generated_at` (useful with the samples) |
 | `t=<seconds>` | freeze the animation at that moment; the page then redraws only when something changes |
 | `fps=<n>` | frame cap, default 20 |
+| `view=<name>` | show that view: a named set of repos from the settings page's Repos tab (docs/protocol.md "Views"). The page asks the server for the view's state and stream; the header shows the name after the style's. A display that an embedder assigned a view to shows that view whatever this says, and there is no quick-settings choice: a TV can't switch itself. An unknown name shows nothing but a notice. `tv`, `guide` and `states` are this page's own modes, never a view's name. |
 | `view=guide` | numbered key over the live scene |
 | `view=states` | the pet-states sheet (needs no server) |
 | `workers=peg` / `bolt` / `digby` / a pack id | draw every session with one design, whatever `display.workers` says (`original` is an old name for `peg`) |

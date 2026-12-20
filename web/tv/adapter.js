@@ -532,6 +532,10 @@ const Adapter = (() => {
     return {
       style: display.style === "rail" ? "rail" : display.style === "pipes" ? "pipes" : null,
       lanes, page, pages, shapes, repoCount: allLanes.length,
+      // The view this state shows (docs/protocol.md "Views"): its name for the header, and
+      // whether the server said it does not exist.
+      view: fitText(str(state.view), 120),
+      viewMissing: arr(state.notices).some(n => n && n.id === "view-unknown"),
       // Every live session id, on every page and in the yard even when it is hidden (motion.js).
       sids: all.concat(showOdd ? [] : arr(state.oddjobs)).filter(s => !goneHome(display, s)).map(s => str(s && s.id)).filter(Boolean),
       oddjobs, oddMore: Math.max(0, oddShown.length - ODD_SLOTS),

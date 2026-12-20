@@ -36,6 +36,30 @@ type Displays interface {
 	Display(ctx context.Context, credential string) (id string, ok bool, err error)
 }
 
+// DisplayLooker is an optional extension of Displays for an embedder that
+// assigns views (named subsets of the repos; see View) to displays. When
+// the Displays implements it, the server calls LookupDisplay in place of
+// Display, at the same times and with the same rules for ok and err.
+//
+// A display found this way shows info.View ("" for all repos), and the
+// TV's own ?view= is ignored: a person at the TV cannot change or widen
+// what it shows. A view that does not exist (deleted, renamed, or views
+// are off) gets the unknown-view state, never all repos. When the view
+// changes, call DisconnectDisplay so the TV reconnects with it at once;
+// otherwise its stream ends at the next re-check (within a minute) and
+// the TV reconnects then.
+type DisplayLooker interface {
+	LookupDisplay(ctx context.Context, credential string) (info DisplayInfo, ok bool, err error)
+}
+
+// DisplayInfo is what a DisplayLooker knows about a display.
+type DisplayInfo struct {
+	// ID is the display's ID, as Displays.Display returns it.
+	ID string
+	// View is the name of the view the display shows; "" for all repos.
+	View string
+}
+
 // DisplayPairer is an optional extension of Displays: where to send a
 // browser that opens the TV page (GET /tv/ or /) without a valid
 // credential, for example a page that shows a pairing code. The server
@@ -88,11 +112,14 @@ func (s *Server) DisconnectDisplay(id string) int {
 }
 
 // tvAccess is what the TV guard found out about a request: the display
-// it comes from ("" with a TV key or a preview pass) and the credential,
-// for the stream's re-checks.
+// it comes from ("" with a TV key or a preview pass), the credential, for
+// the stream's re-checks, and, from a DisplayLooker, the view the display
+// is assigned (assigned is then set, even for "", all repos).
 type tvAccess struct {
 	display    string
 	credential string
+	view       string
+	assigned   bool
 }
 
 type tvAccessKey struct{}
@@ -104,23 +131,34 @@ func tvAccessFrom(ctx context.Context) tvAccess {
 
 // checkTV checks a TV credential: the TV key, a preview pass, or with
 // Displays the embedder's answer.
-func (s *Server) checkTV(ctx context.Context, cred string) (display string, ok bool, err error) {
+func (s *Server) checkTV(ctx context.Context, cred string) (a tvAccess, ok bool, err error) {
+	a.credential = cred
 	if s.displays == nil {
 		want := sha256.Sum256([]byte(s.cfg.TVKey))
 		got := sha256.Sum256([]byte(cred))
-		return "", subtle.ConstantTimeCompare(got[:], want[:]) == 1, nil
+		return a, subtle.ConstantTimeCompare(got[:], want[:]) == 1, nil
 	}
 	if strings.HasPrefix(cred, previewPassPrefix) {
-		return "", s.passes.valid(cred, s.now()), nil
+		return a, s.passes.valid(cred, s.now()), nil
 	}
 	if len(cred) > maxTVCredential {
-		return "", false, nil
+		return a, false, nil
 	}
-	id, ok, err := s.displays.Display(context.WithoutCancel(ctx), cred)
+	ctx = context.WithoutCancel(ctx)
+	if dl, isLooker := s.displays.(DisplayLooker); isLooker {
+		info, ok, err := dl.LookupDisplay(ctx, cred)
+		if err != nil || !ok || info.ID == "" {
+			return a, false, err
+		}
+		a.display, a.view, a.assigned = info.ID, info.View, true
+		return a, true, nil
+	}
+	id, ok, err := s.displays.Display(ctx, cred)
 	if err != nil || !ok || id == "" {
-		return "", false, err
+		return a, false, err
 	}
-	return id, true, nil
+	a.display = id
+	return a, true, nil
 }
 
 // tvGuarded reports whether the TV routes need a credential.

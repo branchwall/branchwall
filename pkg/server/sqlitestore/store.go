@@ -27,7 +27,7 @@ import (
 // server's Engine. It holds a single workspace and ignores the workspace ID
 // in the context. It has the optional extensions server.AgentVersionStore,
 // server.AgentUpdateStore, server.JoinCodeStore, server.PrivacyStore,
-// server.NoticeStore and server.RetentionStore.
+// server.ViewStore, server.NoticeStore and server.RetentionStore.
 type Store struct {
 	db *sql.DB
 }
@@ -714,8 +714,38 @@ func (s *Store) SetPrivacy(ctx context.Context, p server.Privacy) error {
 	return tx.Commit()
 }
 
+// ------------------------------------------------------------------ views
+
+// Views returns the views (server.ViewStore), kept as JSON in the meta
+// table.
+func (s *Store) Views(ctx context.Context) ([]server.View, error) {
+	v, ok, err := s.getMeta(ctx, "views")
+	if err != nil || !ok {
+		return []server.View{}, err
+	}
+	vs := []server.View{}
+	if err := json.Unmarshal([]byte(v), &vs); err != nil {
+		return []server.View{}, fmt.Errorf("views: %w", err)
+	}
+	return vs, nil
+}
+
+// SetViews replaces the views. A self-hosted server assigns no views to
+// displays (TVs name theirs with ?view=), so renamed is not needed.
+func (s *Store) SetViews(ctx context.Context, views []server.View, _ map[string]string) error {
+	if views == nil {
+		views = []server.View{}
+	}
+	b, err := json.Marshal(views)
+	if err != nil {
+		return err
+	}
+	return s.setMeta(ctx, "views", string(b))
+}
+
 var (
 	_ server.Store             = (*Store)(nil)
+	_ server.ViewStore         = (*Store)(nil)
 	_ server.AgentVersionStore = (*Store)(nil)
 	_ server.NoticeStore       = (*Store)(nil)
 	_ server.JoinCodeStore     = (*Store)(nil)

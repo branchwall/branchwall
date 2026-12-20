@@ -8,6 +8,7 @@ Checks that run the real pages in headless Chromium. None is part of
 | [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-16k` CI jobs |
 | [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
 | [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
+| [`views.js`](views.js) | the settings page's views (Repos tab: make, rename, delete, tick repos) and the TV page with `?view=`, an unknown view included | `TestSettingsViewsUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`tv-replaced.js`](tv-replaced.js) | a TV whose display is opened on another screen (`Limits.OneStreamPerDisplay`): its message, no polling, the retry a minute later | `TestTVReplacedUI` in `pkg/server`, with `BW_UI_TEST=1` |
 
 ## Setup (once)
@@ -47,13 +48,18 @@ node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] 
 At each size (CSS viewport and device pixel ratio) and in both styles, and in
 the scene engine's four directions (`style=lines-right` … `lines-left` with
 `examples/packs/lines-example`, copied into the server's packs folder), it opens
-`/tv/` three ways (up and down have no scroll layout, so two):
+`/tv/` five ways (up and down have no scroll layout, so four):
 
 - **office**: the server's sample state, frozen (`now=state&t=3.3`).
 - **pages**: twelve repos (the sample's four, three times), the pages layout. The
   page clock is faked and moved on 20 s per page until every page has shown.
 - **scroll**: the same twelve repos with `layout=scroll`; the clock runs through
   the automatic scroll from the top to the bottom.
+- **markers**: `web/tv/samples/markers.json` (milestones, release tags, labels,
+  review states, a WIP limit), frozen; no marker text may sit on other text.
+- **view**: a view's state (three of the twelve repos, `"view":"platform"`) with
+  every layout check; then `/tv/?view=nope` against the server, which has no views
+  in state-file mode, so it answers with the unknown-view notice.
 
 It checks the page's own layout, not pixels. An init script records where the
 page draws text (common.js `T` and `T2`), follows those boxes through every
@@ -72,6 +78,7 @@ drawn differently. For every view:
 | lanes | the page's lanes end inside the canvas, and the footer keeps at least its usual height |
 | overlap | the scene engine only: no two texts in the lanes overlap (branch names, tags, notes, titles), in any direction |
 | pages | the sample's four repos fit on one page (up and down in portrait: two columns a page, so two pages); with twelve, every repo shows on exactly one page and the header shows `1/n` |
+| view | the view's three lanes and its name in the header; with `?view=nope` the page's state and stream requests carry `?view=nope`, it draws no lanes and says the view does not exist |
 | scroll | in the scroll layout every lane is in the column, and the automatic scroll reaches both ends, so every lane comes into view |
 | paint | a strip of the screen is not one flat colour (the browser really composited a frame at that size) |
 | console | no console error, page error or failed request |

@@ -338,8 +338,9 @@
   let dragIndex = -1;
 
   const reposDirty = () => JSON.stringify(repos) !== JSON.stringify(reposSaved);
-  dirtyCheck.repos = reposDirty;
-  dirtyCheck.repos.discard = () => { repos = structuredClone(reposSaved); };
+  // The Repos page has two save bars, the repo list's and the views'.
+  dirtyCheck.repos = () => reposDirty() || viewsDirty();
+  dirtyCheck.repos.discard = () => { repos = structuredClone(reposSaved); views = structuredClone(viewsSaved); };
 
   function updateReposBar() {
     const dirty = reposDirty();
@@ -353,6 +354,7 @@
     reposSaved = (Array.isArray(list) ? list : []).map(r => ({ id: r.id, nick: r.nick || "", trunk: r.trunk || "", max_branches: r.max_branches || 0, disabled: !!r.disabled }));
     repos = structuredClone(reposSaved);
     renderRepos();
+    await loadViews();
   };
 
   function moveRepo(from, to, focusSel) {
@@ -512,8 +514,123 @@
       reposSaved = structuredClone(saved);
       repos = structuredClone(saved);
       renderRepos();
+      renderViews(); // the views tick from the saved list
       toast("Repos saved.");
     } catch (e) { fail(e); updateReposBar(); }
+  });
+
+  // ================================================================== views
+  // GET/PUT views: { views: [{ name, repos: [id] }], renamed: { old: new }, max }.
+  // A view is a named set of the saved repos a TV shows with /tv/?view=<name>
+  // (docs/protocol.md "Views"). Each view here keeps the name it was loaded with
+  // (was), so a rename can be told from a delete and a new view.
+  const reViewName = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+  const RESERVED_VIEWS = ["all", "tv", "guide", "states"];
+  let viewsSaved = [], views = [], viewsMax = 0, viewsOn = false;
+  const viewsDirty = () => viewsOn && JSON.stringify(views) !== JSON.stringify(viewsSaved);
+
+  function viewNameError(name, i) {
+    if (!name) return "Give the view a name.";
+    if (name.length > 32 || !reViewName.test(name) || name.includes("--")) return "Use 1 to 32 lower-case letters, digits and single dashes, not at the start or end.";
+    if (RESERVED_VIEWS.includes(name)) return `"${name}" is reserved. Pick another name.`;
+    if (views.some((v, j) => j !== i && v.name === name)) return "Another view has this name.";
+    return "";
+  }
+
+  async function loadViews() {
+    let back;
+    try { back = await api("GET", "views"); } catch (e) {
+      if (e instanceof ApiError && e.status === 404) { viewsOn = false; $("#views-card").hidden = true; return; }
+      throw e;
+    }
+    viewsMax = back && back.max > 0 ? back.max : 0;
+    viewsOn = true;
+    viewsSaved = (back && Array.isArray(back.views) ? back.views : []).map(v => ({ name: v.name, was: v.name, repos: Array.isArray(v.repos) ? v.repos.slice() : [] }));
+    views = structuredClone(viewsSaved);
+    renderViews();
+  }
+
+  function updateViewsBar() {
+    const dirty = viewsDirty();
+    $("#views-dirty").hidden = !dirty;
+    $("#views-revert").disabled = !dirty;
+    $("#views-save").disabled = !dirty;
+    $("#view-add").disabled = !viewsMax || views.length >= viewsMax;
+    $("#view-add").title = viewsMax && views.length >= viewsMax ? `At most ${viewsMax} views here.` : "";
+  }
+
+  function renderViews() {
+    if (!viewsOn) return;
+    $("#views-card").hidden = false;
+    $("#views-off").hidden = viewsMax > 0;
+    $("#view-add").hidden = !viewsMax;
+    $("#views-example").textContent = SERVER_URL.replace(/^https?:\/\//, "") + "/tv/?view=" + (views[0] && views[0].name || "platform");
+    $("#view-empty").hidden = views.length > 0 || !viewsMax;
+    $("#views-unsaved-repos").hidden = !views.length || !repos.some(r => !reposSaved.some(s => s.id === r.id));
+    $("#view-list").replaceChildren(...views.map((v, i) => {
+      const nameId = "view-name-" + i, errId = "view-err-" + i;
+      const err = h("p.error", { id: errId, role: "alert", hidden: true });
+      const open = h("a.btn.ghost.small", { href: "../tv/?view=" + encodeURIComponent(v.name), target: "_blank", rel: "noopener", text: "Open TV", title: "Open the TV page with this view (as saved)", hidden: !v.was || v.was !== v.name });
+      const ids = [...new Set(reposSaved.map(r => r.id).concat(v.repos))];
+      const nick = Object.fromEntries(reposSaved.map(r => [r.id, r.nick]));
+      return h("li.view-item", { "aria-label": `View ${v.name || "(new)"}` },
+        h("div.view-item-head", null,
+          h("div.field", null,
+            h("label", { for: nameId, text: "Name" }),
+            h("input", {
+              id: nameId, type: "text", value: v.name, autocomplete: "off", spellcheck: false, maxLength: 32,
+              placeholder: "platform", "aria-describedby": errId,
+              oninput: e => { v.name = e.target.value.trim().toLowerCase(); const m = viewNameError(v.name, i); showError(err, m); e.target.setAttribute("aria-invalid", m ? "true" : "false"); open.hidden = v.was !== v.name; updateViewsBar(); },
+            })),
+          open,
+          h("button.btn.ghost.small", {
+            type: "button", text: "Delete", "aria-label": `Delete view ${v.name || "(new)"}`,
+            onclick: async () => {
+              if (v.was && !(await confirmBox("Delete this view?", `TVs that show ${v.was} will show a notice instead of its repos until their link or display changes.`, "Delete view"))) return;
+              views.splice(i, 1);
+              renderViews();
+              announce(`View ${v.name || "(new)"} removed. Save to apply.`);
+            },
+          })),
+        err,
+        ids.length ? h("ul.view-repos", { "aria-label": `Repos in ${v.name || "the new view"}` }, ids.map(id => h("li", null, h("label.check", null,
+          h("input", {
+            type: "checkbox", value: id, checked: v.repos.includes(id),
+            onchange: e => { v.repos = e.target.checked ? [...new Set(v.repos.concat(id))] : v.repos.filter(x => x !== id); updateViewsBar(); },
+          }),
+          h("span", { text: repoShort(id) + (nick[id] ? ` (${nick[id]})` : "") + (reposSaved.some(r => r.id === id) ? "" : " (not on the list)") }))))) :
+          h("p.empty", { text: "No repos yet. Add them above." }));
+    }));
+    updateViewsBar();
+  }
+
+  $("#view-add").addEventListener("click", () => {
+    if (viewsMax && views.length >= viewsMax) return;
+    views.push({ name: "", was: "", repos: [] });
+    renderViews();
+    const inputs = $$("#view-list input[type=text]");
+    inputs[inputs.length - 1].focus();
+  });
+  $("#views-revert").addEventListener("click", () => { views = structuredClone(viewsSaved); renderViews(); });
+  $("#views-save").addEventListener("click", async () => {
+    const badAt = views.findIndex((v, i) => viewNameError(v.name, i));
+    if (badAt >= 0) {
+      toast(viewNameError(views[badAt].name, badAt), true);
+      $$("#view-list input[type=text]")[badAt].focus();
+      return;
+    }
+    const renamed = {};
+    for (const v of views) if (v.was && v.was !== v.name && !views.some(o => o.name === v.was)) renamed[v.was] = v.name;
+    const body = { views: views.map(v => ({ name: v.name, repos: v.repos.filter(id => reposSaved.some(r => r.id === id)) })), renamed };
+    const btn = $("#views-save");
+    btn.disabled = true;
+    try {
+      const back = await api("PUT", "views", body);
+      viewsSaved = (back && Array.isArray(back.views) ? back.views : body.views).map(v => ({ name: v.name, was: v.name, repos: v.repos.slice() }));
+      views = structuredClone(viewsSaved);
+      renderViews();
+      toast("Views saved.");
+    } catch (e) { fail(e); updateViewsBar(); }
   });
 
   // ================================================================== people
