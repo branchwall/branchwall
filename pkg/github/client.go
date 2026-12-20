@@ -177,7 +177,7 @@ func (c *client) token(ctx context.Context, inst int64) (string, error) {
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	resp, err := c.do(ctx, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", inst), 0, false)
+	resp, err := c.do(ctx, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", inst), 0, false, nil)
 	if err != nil {
 		return "", err
 	}
@@ -258,19 +258,26 @@ func (c *client) url(path string) string {
 }
 
 // do performs one request with auth, ETag caching (GET), rate-limit
-// bookkeeping and one retry on 401 with fresh credentials.
-func (c *client) do(ctx context.Context, method, path string, inst int64, useETag bool) (*response, error) {
-	resp, err := c.doOnce(ctx, method, path, inst, useETag)
+// bookkeeping and one retry on 401 with fresh credentials. body, when not
+// nil, is sent as JSON (GraphQL only).
+func (c *client) do(ctx context.Context, method, path string, inst int64, useETag bool, body []byte) (*response, error) {
+	resp, err := c.doOnce(ctx, method, path, inst, useETag, body)
 	if isStatus(err, http.StatusUnauthorized) {
 		c.dropAuth(inst)
-		resp, err = c.doOnce(ctx, method, path, inst, useETag)
+		resp, err = c.doOnce(ctx, method, path, inst, useETag, body)
 	}
 	return resp, err
 }
 
-func (c *client) doOnce(ctx context.Context, method, path string, inst int64, useETag bool) (*response, error) {
+func (c *client) doOnce(ctx context.Context, method, path string, inst int64, useETag bool, reqBody []byte) (*response, error) {
 	u := c.url(path)
 	shortPath := strings.TrimPrefix(u, c.base)
+	// The allowlist (allowlist.go) is checked first, before any
+	// credentials are fetched or anything is sent.
+	if err := c.checkCall(method, u, reqBody); err != nil {
+		c.log.Error("github call refused", "method", method, "path", redactQuery(shortPath))
+		return nil, err
+	}
 
 	c.mu.Lock()
 	if until, ok := c.blocked[inst]; ok {
@@ -308,9 +315,16 @@ func (c *client) doOnce(ctx context.Context, method, path string, inst int64, us
 
 	rctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(rctx, method, u, nil)
+	var rb io.Reader
+	if reqBody != nil {
+		rb = bytes.NewReader(reqBody)
+	}
+	req, err := http.NewRequestWithContext(rctx, method, u, rb)
 	if err != nil {
 		return nil, err
+	}
+	if reqBody != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", auth)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -419,7 +433,7 @@ func parseUnix(s string) (time.Time, bool) {
 // For answers that are cached elsewhere (installations, and the memo's
 // commits and compares, which never change).
 func (c *client) getJSON(ctx context.Context, inst int64, path string, out any) error {
-	resp, err := c.do(ctx, http.MethodGet, path, inst, false)
+	resp, err := c.do(ctx, http.MethodGet, path, inst, false, nil)
 	if err != nil {
 		return err
 	}
@@ -455,7 +469,7 @@ func (c *client) fetch(ctx context.Context, inst int64, path string, cache bool,
 			return e.val, e.link, nil
 		}
 	}
-	resp, err := c.do(ctx, http.MethodGet, path, inst, cache)
+	resp, err := c.do(ctx, http.MethodGet, path, inst, cache, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -657,7 +671,7 @@ func (c *client) revalidateOne(ctx context.Context, inst int64, u string, tr *tr
 	if !ok {
 		return false, nil // evicted: the rebuild fetches it
 	}
-	resp, err := c.do(ctx, http.MethodGet, u, inst, true)
+	resp, err := c.do(ctx, http.MethodGet, u, inst, true, nil)
 	var ae *apiError
 	if errors.As(err, &ae) {
 		return false, nil

@@ -32,6 +32,7 @@ Usage:
   branchwall-agent resume
   branchwall-agent hide
   branchwall-agent show
+  branchwall-agent folders [share | private]
   branchwall-agent update [--check] [--version <vX.Y.Z>] [--yes]
   branchwall-agent update --rollback
   branchwall-agent log [-n <batches>] [--json] [--queue]
@@ -77,6 +78,12 @@ still counts them as live for its admin's status page); show undoes it.
 A server too old to know about hiding rejects the hidden events, so they
 do not appear there either.
 
+folders says what is sent for work outside the server's repo list. By
+default (private) such a session is sent with no repo, folder or branch:
+the TV shows only that you are busy elsewhere. folders share opts in to
+sending the folder's name (the last part of its path, e.g. "notes"), its
+branch and how many of its commits are not pushed; folders private undoes it.
+
 update asks the server for the agent release its admin chose, checks the
 download against the release's signed checksums, checks the new binary runs,
 and swaps it in, keeping the old one as <binary>.previous (--rollback puts it
@@ -86,10 +93,11 @@ their own about once a day when the server's policy is "auto"; set
 that on this machine. Self-built binaries are never replaced automatically.
 
 Only these leave your machine, per session: a salted hash of the session id,
-the tool, the hook kind, the time, the repo (only if on the server's list) or
-else the folder name, the branch and how many of its commits are not pushed,
-your OS, whether you are on SSH, the worker name, if one is set, and
-whether you ran hide. Never
+the tool, the hook kind, the time, the repo, its branch and how many of its
+commits are not pushed (only for repos on the server's list; for other work,
+only with folders share, the folder name and branch instead), your OS,
+whether you are on SSH, the worker name, if one is set, and whether you ran
+hide. Never
 prompts, chat titles, code, paths, commands, tool names or output. "log"
 prints exactly what was sent (the last batches, kept on this machine).
 `
@@ -137,6 +145,8 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdPause(args[0] == "pause", stdout, stderr)
 	case "hide", "show":
 		return cmdHide(args[0] == "hide", stdout, stderr)
+	case "folders":
+		return cmdFolders(args[1:], stdout, stderr)
 	case "update":
 		return cmdUpdate(args[1:], stdin, stdout, stderr)
 	case "log":
@@ -462,6 +472,7 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		cfg.AutoUpdate = old.AutoUpdate       // the machine's choice, like the worker name
 		cfg.AutoDowngrade = old.AutoDowngrade // and whether a pin may move it back
 		cfg.Hidden = old.Hidden               // so is hiding: a re-join never puts it back on the TV
+		cfg.ShareFolders = old.ShareFolders   // and the opt-in to share folder names
 	}
 	if rl.Repos != nil {
 		cfg.ReposFetched = time.Now().UTC()
@@ -481,6 +492,11 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = os.Remove(filepath.Join(dir, stateFile))
 	_ = os.Remove(filepath.Join(dir, namesFile))
+	// Another server: the last update check (its policy, its offer) was
+	// that server's. The first hook schedules this one's.
+	if old == nil || old.Server != server {
+		_ = os.Remove(filepath.Join(dir, updateStateFile))
+	}
 
 	fmt.Fprintf(stdout, "Joined %s as %s (%d repos on the server's list).\n", server, name, len(cfg.Repos))
 	if workerName != "" {
@@ -697,6 +713,11 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintln(stdout, "Sharing:    on")
 	}
+	if cfg.ShareFolders {
+		fmt.Fprintln(stdout, "Elsewhere:  folder name and branch sent for work outside the board's repos (branchwall-agent folders private to stop)")
+	} else {
+		fmt.Fprintln(stdout, "Elsewhere:  nothing but \"busy elsewhere\" for work outside the board's repos (branchwall-agent folders share to send folder names)")
+	}
 	fmt.Fprintf(stdout, "Queue:      %d events waiting\n", QueueLen(dir))
 	if st.LastSendAt.IsZero() {
 		fmt.Fprintln(stdout, "Last send:  none yet")
@@ -816,6 +837,48 @@ func cmdHide(hide bool, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// cmdFolders shows or changes whether work outside the server's repo list
+// is sent with its folder name and branch (share) or as "elsewhere" only
+// (private, the default).
+func cmdFolders(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 1 || (len(args) == 1 && args[0] != "share" && args[0] != "private") {
+		fmt.Fprintln(stderr, "usage: branchwall-agent folders [share | private]")
+		return 2
+	}
+	dir, err := ConfigDir()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if len(args) == 0 {
+		cfg, err := LoadConfig(dir)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if cfg == nil {
+			fmt.Fprintln(stdout, "Not joined.")
+			return 1
+		}
+		fmt.Fprintln(stdout, foldersLine(cfg.ShareFolders))
+		return 0
+	}
+	share := args[0] == "share"
+	if err := updateConfig(dir, 2*time.Second, func(c *Config) { c.ShareFolders = share }); err != nil {
+		fmt.Fprintln(stderr, "cannot change folder sharing:", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, foldersLine(share))
+	return 0
+}
+
+func foldersLine(share bool) string {
+	if share {
+		return "Shared: work outside the board's repos is sent with its folder name and branch (branchwall-agent folders private to stop)."
+	}
+	return "Private: work outside the board's repos is sent with no repo, folder or branch; the TV shows only that you are busy elsewhere."
+}
+
 func cmdPause(pause bool, stdout, stderr io.Writer) int {
 	dir, err := ConfigDir()
 	if err != nil {
@@ -910,12 +973,18 @@ func printBuildStatus(stdout io.Writer, dir string, cfg *Config) {
 	}
 	us := loadUpdateState(dir)
 	fmt.Fprintf(stdout, "Updates:    %s\n", autoUpdateLine(cfg, us))
-	if us.LastCheck.IsZero() {
+	switch {
+	case us.LastCheck.IsZero():
 		fmt.Fprintln(stdout, "Last check: none yet")
-	} else {
+	case !us.current(buildinfo.Version):
+		// Made by the binary this one replaced: its result and offer are
+		// about that binary. The next check (us.NextCheck) is this one's.
+		fmt.Fprintf(stdout, "Last check: none by this binary (%s) yet; the one %s was by the binary it replaced\n",
+			buildinfo.Version, ago(us.LastCheck))
+	default:
 		fmt.Fprintf(stdout, "Last check: %s, %s\n", ago(us.LastCheck), us.LastResult)
 	}
-	if us.Available != "" {
+	if us.Available != "" && us.Available != buildinfo.Version && us.current(buildinfo.Version) {
 		fmt.Fprintf(stdout, "            %s is available: branchwall-agent update\n", us.Available)
 	}
 }

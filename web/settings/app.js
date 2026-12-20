@@ -861,6 +861,14 @@
     const run = plainHttp
       ? `     macOS/Linux: sh install-agent.sh${fromSh}${verSh}\n     Windows:     powershell -ExecutionPolicy Bypass -File install-agent.ps1${fromPs}${verPs}`
       : `     macOS/Linux: sh install-agent.sh${verSh}\n     Windows:     powershell -ExecutionPolicy Bypass -File install-agent.ps1${verPs}`;
+    // Where the agent comes from, as the script does it: --from is the only
+    // source; a script served by this server tries GitHub first and falls
+    // back to this server's releases (if it has any).
+    const where = plainHttp
+      ? "It downloads the agent from this server (--from) and checks its SHA-256 and the release signature."
+      : info.install
+        ? "It downloads the agent from GitHub Releases (if GitHub cannot be reached, from this server instead, and it says so) and checks its SHA-256 and the release signature."
+        : "It downloads the agent from GitHub Releases and checks its SHA-256 and the release signature.";
     const head = `Please install the Branchwall agent on this machine and connect it to my team's board.
 Show me each command before you run it, and ask me before anything changes on my system.
 
@@ -883,7 +891,7 @@ Steps:
 1. Show me the OS and CPU, and whether branchwall-agent is already installed (if it is, run: branchwall-agent status).
 2. Download the install script into a new temporary folder. Do not run it yet:
 ${dl}
-   Tell me in a few lines what it does. It downloads the agent from GitHub Releases and checks its SHA-256. If it needs GitHub access (GH_TOKEN or gh auth login), ask me; never make up a token.
+   Tell me in a few lines what it does. ${where} If it needs GitHub access (GH_TOKEN or gh auth login), ask me; never make up a token.
 3. Ask me "Run the installer?" and wait for my yes. Then run:
 ${run}
    Show me the output, including "checksum ok". The agent goes into ~/.local/bin (Windows: %LOCALAPPDATA%\\Programs\\branchwall); use that full path if it is not on PATH.

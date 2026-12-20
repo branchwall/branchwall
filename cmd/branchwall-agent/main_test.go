@@ -343,7 +343,8 @@ func TestJoinHookPrivacyAndLeave(t *testing.T) {
 	s.hook("UserPromptSubmit", fixture("UserPromptSubmit", s.other, nil))
 	bs = f.waitBatches(t, 2)
 	e2 := bs[1].Events[0]
-	if e2.Kind != protocol.KindPrompt || e2.Repo != "" || e2.Folder != "side-project" || e2.Branch != "main" || e2.Session != e.Session {
+	// Outside the repo list: no repo, folder or branch by default.
+	if e2.Kind != protocol.KindPrompt || e2.Repo != "" || e2.Folder != "" || e2.Branch != "" || e2.Session != e.Session {
 		t.Fatalf("event 2 %+v", e2)
 	}
 	s.waitIdle()
@@ -422,12 +423,39 @@ func TestJoinHookPrivacyAndLeave(t *testing.T) {
 		t.Fatalf("shown agent sent %+v", bs[5].Events[0])
 	}
 
-	// Re-join is idempotent on settings.
+	// Folders: private by default (above); share opts in to the folder
+	// name and branch for work outside the repo list.
+	if r := s.run("", s.env(), "folders"); r.code != 0 || !strings.Contains(r.stdout, "Private") {
+		t.Fatal(r)
+	}
+	if r := s.run("", s.env(), "folders", "everything"); r.code != 2 {
+		t.Fatal(r)
+	}
+	if r := s.run("", s.env(), "folders", "share"); r.code != 0 || !strings.Contains(r.stdout, "Shared") {
+		t.Fatal(r)
+	}
+	if r := s.run("", s.env(), "status"); !strings.Contains(r.stdout, "folder name and branch sent") {
+		t.Fatal(r.stdout)
+	}
+	s.waitIdle()
+	s.hook("Stop", fixture("Stop", s.other, nil))
+	bs = f.waitBatches(t, 7)
+	if e := bs[6].Events[0]; e.Repo != "" || e.Folder != "side-project" || e.Branch != "main" {
+		t.Fatalf("shared folder sent %+v", e)
+	}
+
+	// Re-join is idempotent on settings, and keeps the folders choice.
 	before, _ := os.ReadFile(s.settings)
 	s.join(f)
 	after, _ := os.ReadFile(s.settings)
 	if !bytes.Equal(before, after) {
 		t.Fatalf("re-join changed settings:\n%s\n---\n%s", before, after)
+	}
+	if r := s.run("", s.env(), "folders"); !strings.Contains(r.stdout, "Shared") {
+		t.Fatal("re-join reset folders:", r.stdout)
+	}
+	if r := s.run("", s.env(), "folders", "private"); r.code != 0 || !strings.Contains(r.stdout, "Private") {
+		t.Fatal(r)
 	}
 
 	// Leave: only our hooks go; token, queue and state go.
@@ -682,7 +710,7 @@ func TestOtherToolsJoinHookLeave(t *testing.T) {
 	}
 	bs = f.waitBatches(t, 2)
 	e2 := bs[1].Events[0]
-	if e2.Agent != protocol.AgentCopilot || e2.Kind != protocol.KindStop || e2.Folder != "side-project" || e2.Session == e.Session {
+	if e2.Agent != protocol.AgentCopilot || e2.Kind != protocol.KindStop || e2.Folder != "" || e2.Branch != "" || e2.Session == e.Session {
 		t.Fatalf("copilot event %+v", e2)
 	}
 	s.waitIdle()

@@ -320,6 +320,26 @@ func TestStateAssembly(t *testing.T) {
 	}
 }
 
+// An agent working outside the board's repos sends no repo, folder or
+// branch: the server shows it as an odd job with no folder (the TV labels
+// it "elsewhere") and its ticker line names no place.
+func TestStateElsewhere(t *testing.T) {
+	f := newFixture(t, nil)
+	if resp, body := f.do("POST", "/api/v1/events", f.token, batchJSON(eventJSON("permission", f.clk.Now(), ""))); resp.StatusCode != 202 {
+		t.Fatalf("events: %d %s", resp.StatusCode, body)
+	}
+	st := getState(t, f)
+	if len(st.OddJobs) != 1 || st.OddJobs[0].Folder != "" || st.OddJobs[0].Branch != "" || st.OddJobs[0].State != protocol.StateWaiting {
+		t.Fatalf("oddjobs: %+v", st.OddJobs)
+	}
+	if len(st.Repos[0].Sessions) != 0 {
+		t.Fatalf("elsewhere session in a lane: %+v", st.Repos[0].Sessions)
+	}
+	if len(st.Events) != 1 || st.Events[0].Text != "Alex's session needs approval elsewhere" {
+		t.Fatalf("ticker: %+v", st.Events)
+	}
+}
+
 func TestSweepThroughServer(t *testing.T) {
 	f := newFixture(t, nil)
 	f.do("POST", "/api/v1/events", f.token, batchJSON(eventJSON("stop", f.clk.Now(), `,"folder":"notes"`)))

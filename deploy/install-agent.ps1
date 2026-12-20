@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Downloads branchwall-agent_windows_amd64.exe from the GitHub Releases of
-  branchwall/branchwall (or from -From), checks it against the release's
+  branchwall/branchwall (or from -From, or as a fallback from the server
+  that served this script; see below), checks it against the release's
   checksums.txt (SHA-256), installs it to
   %LOCALAPPDATA%\Programs\branchwall\branchwall-agent.exe and prints the
   join command. It does not change PATH: the hooks join writes call the
@@ -16,8 +17,8 @@
   the agent's token is never shown. Served by a Branchwall server
   (/install.ps1), the script knows that server's address: the server writes
   it into the $ServedBy line below, the only line that differs from the
-  repo's copy, and the download then also comes from the server when it
-  serves agent releases (as -From). -Server and -From still win.
+  repo's copy. When that server also serves agent releases, its copy is
+  the fallback if the download from GitHub fails. -Server still wins.
 
   checksums.txt is signed by the release workflow (checksums.txt.sig,
   Ed25519). After the SHA-256 check the script checks that signature against
@@ -40,16 +41,27 @@
   -From should be an https:// URL. A plain http:// one works, with a
   warning: the signature check still catches a changed binary.
 
-  Where the binary comes from, in order:
-    1. -From <url>               no GitHub access needed; fetches <url>/<asset>,
-                                 <url>/checksums.txt and <url>/checksums.txt.sig
-                                 (a mirror, or a Branchwall server that
-                                 serves the release files)
-    2. $env:GH_TOKEN / GITHUB_TOKEN   sent as an Authorization header to the
-                                 GitHub API (for a private fork, or to avoid
-                                 GitHub's rate limit on shared addresses)
-    3. gh CLI, if installed and logged in (gh auth login)
-    4. GitHub Releases, anonymously (the usual case)
+  Where the binary comes from:
+    -From <url>   from <url> only: <url>/<asset>, <url>/checksums.txt and
+                  <url>/checksums.txt.sig (a mirror, or a Branchwall server
+                  that serves the release files). No GitHub access needed,
+                  and nothing else is tried if it fails.
+    otherwise     GitHub Releases first, the first of these that applies:
+                    $env:GH_TOKEN / GITHUB_TOKEN  sent as an Authorization
+                      header to the GitHub API (for a private fork, or to
+                      avoid GitHub's rate limit on shared addresses)
+                    gh CLI, if installed and logged in (gh auth login)
+                    anonymously (the usual case)
+                  If that fails and the script was served by a Branchwall
+                  server that serves agent releases (/install.ps1,
+                  $ServedDist below), it says so and downloads that server's
+                  copy instead: <server>/api/v1/agent/download/<version>, or
+                  .../latest without -Version (so the server's latest, which
+                  may differ from GitHub's). The output names the source and
+                  the release installed.
+  Every source gets the same checks: SHA-256, the signature and the
+  version. A download that fails a check stops the install; only a failed
+  download from GitHub moves on to the server.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install-agent.ps1
@@ -89,6 +101,7 @@ $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is very slow with
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $Repo = "branchwall/branchwall"
+$GitHub = "https://github.com"
 $Api = "https://api.github.com/repos/$Repo"
 # Ed25519 public key that signs checksums.txt: deploy/release-key.pub.
 $ReleaseKey = "Pv4gMkEXK5aKo05q313k5J+sFwHKNKIz7rCg2ndthzk="
@@ -133,14 +146,9 @@ if ($Uninstall) {
   return
 }
 
-# Served by a Branchwall server: join that server, and download from it
-# when it serves agent releases. -Server and -From still win.
-if ($ServedBy) {
-  if ($Server -eq "<server-url>") { $Server = $ServedBy }
-  if (-not $From -and $ServedDist -eq "1") {
-    $From = "$ServedBy/api/v1/agent/download/" + $(if ($Version) { $Version } else { "latest" })
-  }
-}
+# Served by a Branchwall server: join that server (-Server still wins).
+# The download still comes from GitHub first; see "download" below.
+if ($ServedBy -and $Server -eq "<server-url>") { $Server = $ServedBy }
 if ($Code) {
   if ($Code -notmatch '^[A-Za-z0-9-]+$') { Fail "that does not look like a join code: $Code" }
   if ($Server -eq "<server-url>") { Fail "a join code needs the server's address: add -Server https://<your-server>" }
@@ -167,9 +175,6 @@ Write-Host "platform: windows/$goarch"
 
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("branchwall-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $Tmp | Out-Null
-$BinTmp = Join-Path $Tmp $Asset
-$SumTmp = Join-Path $Tmp "checksums.txt"
-$SigTmp = Join-Path $Tmp "checksums.txt.sig"
 # Required for every source unless -NoRequireSignature (-RequireSignature
 # is the default, kept for old command lines).
 $sigRequired = -not $NoRequireSignature
@@ -185,58 +190,101 @@ try {
     $ErrorActionPreference = $eap
   }
 
+  # Each attempt downloads into a new folder of its own, so nothing a failed
+  # attempt left behind can end up in the next one.
+  function New-AttemptDir($name) {
+    $d = Join-Path $Tmp $name
+    New-Item -ItemType Directory -Path $d | Out-Null
+    return $d
+  }
+
+  # <base>/<asset>, <base>/checksums.txt and, when there,
+  # <base>/checksums.txt.sig into $dir. Throws when either of the first two fails.
+  function Get-FromUrl($base, $dir) {
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/$Asset" -OutFile (Join-Path $dir $Asset)
+    Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile (Join-Path $dir "checksums.txt")
+    $sig = Join-Path $dir "checksums.txt.sig"
+    try { Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt.sig" -OutFile $sig }
+    catch { Remove-Item -Force $sig -ErrorAction SilentlyContinue }
+  }
+
+  # The release from GitHub into $dir, with GH_TOKEN, the gh CLI or
+  # anonymously. Throws, saying what went wrong, when it cannot.
+  function Get-FromGitHub($dir) {
+    if ($ghToken) {
+      Write-Host "downloading from GitHub with GH_TOKEN"
+      $h = @{ Authorization = "Bearer $ghToken"; Accept = "application/vnd.github+json"; "User-Agent" = "branchwall-install" }
+      $rel = if ($Version) { "$Api/releases/tags/$Version" } else { "$Api/releases/latest" }
+      try { $release = Invoke-RestMethod -Uri $rel -Headers $h } catch { throw "could not read the release from GitHub (check the token can read $Repo): $_" }
+      $a = $release.assets | Where-Object { $_.name -eq $Asset } | Select-Object -First 1
+      $s = $release.assets | Where-Object { $_.name -eq "checksums.txt" } | Select-Object -First 1
+      if (-not $a) { throw "the GitHub release has no $Asset" }
+      if (-not $s) { throw "the GitHub release has no checksums.txt" }
+      $h.Accept = "application/octet-stream"
+      # The API answers with a redirect to signed storage; Invoke-WebRequest
+      # does not resend Authorization to the other host.
+      Invoke-WebRequest -UseBasicParsing -Uri $a.url -Headers $h -OutFile (Join-Path $dir $Asset)
+      Invoke-WebRequest -UseBasicParsing -Uri $s.url -Headers $h -OutFile (Join-Path $dir "checksums.txt")
+      $g = $release.assets | Where-Object { $_.name -eq "checksums.txt.sig" } | Select-Object -First 1
+      if ($g) { Invoke-WebRequest -UseBasicParsing -Uri $g.url -Headers $h -OutFile (Join-Path $dir "checksums.txt.sig") }
+    }
+    elseif ($ghOk) {
+      Write-Host "downloading from GitHub with the gh CLI"
+      $ghArgs = @("release", "download")
+      if ($Version) { $ghArgs += $Version }
+      $ghArgs += @("--repo", $Repo, "--dir", $dir, "--pattern", $Asset, "--pattern", "checksums.txt")
+      & gh @ghArgs
+      if ($LASTEXITCODE -ne 0) { throw "gh release download failed" }
+      # Separately, so a release without a signature gets the clear message below.
+      $ghArgs = @("release", "download")
+      if ($Version) { $ghArgs += $Version }
+      $ghArgs += @("--repo", $Repo, "--dir", $dir, "--pattern", "checksums.txt.sig")
+      $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+      try { & gh @ghArgs *> $null } catch { }
+      $ErrorActionPreference = $eap
+    }
+    else {
+      Write-Host "downloading from GitHub Releases"
+      $base = if ($Version) { "$GitHub/$Repo/releases/download/$Version" } else { "$GitHub/$Repo/releases/latest/download" }
+      Get-FromUrl $base $dir
+    }
+  }
+
+  # Served by a Branchwall server with agent releases (and no -From): that
+  # server's copy, used only when GitHub fails.
+  $fallback = ""
+  if (-not $From -and $ServedBy -and $ServedDist -eq "1") {
+    $fallback = "$ServedBy/api/v1/agent/download/" + $(if ($Version) { $Version } else { "latest" })
+  }
+
+  $D = New-AttemptDir "dl1"
   if ($From) {
     $base = $From.TrimEnd("/")
     Write-Host "downloading from $base"
-    Invoke-WebRequest -UseBasicParsing -Uri "$base/$Asset" -OutFile $BinTmp
-    Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile $SumTmp
-    try { Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt.sig" -OutFile $SigTmp }
-    catch { Remove-Item -Force $SigTmp -ErrorAction SilentlyContinue }
-  }
-  elseif ($ghToken) {
-    Write-Host "downloading from GitHub with GH_TOKEN"
-    $h = @{ Authorization = "Bearer $ghToken"; Accept = "application/vnd.github+json"; "User-Agent" = "branchwall-install" }
-    $rel = if ($Version) { "$Api/releases/tags/$Version" } else { "$Api/releases/latest" }
-    try { $release = Invoke-RestMethod -Uri $rel -Headers $h } catch { Fail "could not read the release from GitHub (check the token can read $Repo): $_" }
-    $a = $release.assets | Where-Object { $_.name -eq $Asset } | Select-Object -First 1
-    $s = $release.assets | Where-Object { $_.name -eq "checksums.txt" } | Select-Object -First 1
-    if (-not $a) { Fail "the release has no $Asset" }
-    if (-not $s) { Fail "the release has no checksums.txt" }
-    $h.Accept = "application/octet-stream"
-    # The API answers with a redirect to signed storage; Invoke-WebRequest
-    # does not resend Authorization to the other host.
-    Invoke-WebRequest -UseBasicParsing -Uri $a.url -Headers $h -OutFile $BinTmp
-    Invoke-WebRequest -UseBasicParsing -Uri $s.url -Headers $h -OutFile $SumTmp
-    $g = $release.assets | Where-Object { $_.name -eq "checksums.txt.sig" } | Select-Object -First 1
-    if ($g) { Invoke-WebRequest -UseBasicParsing -Uri $g.url -Headers $h -OutFile $SigTmp }
-  }
-  elseif ($ghOk) {
-    Write-Host "downloading from GitHub with the gh CLI"
-    $ghArgs = @("release", "download")
-    if ($Version) { $ghArgs += $Version }
-    $ghArgs += @("--repo", $Repo, "--dir", $Tmp, "--pattern", $Asset, "--pattern", "checksums.txt")
-    & gh @ghArgs
-    if ($LASTEXITCODE -ne 0) { Fail "gh release download failed" }
-    # Separately, so a release without a signature gets the clear message below.
-    $ghArgs = @("release", "download")
-    if ($Version) { $ghArgs += $Version }
-    $ghArgs += @("--repo", $Repo, "--dir", $Tmp, "--pattern", "checksums.txt.sig")
-    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-    try { & gh @ghArgs *> $null } catch { }
-    $ErrorActionPreference = $eap
+    try { Get-FromUrl $base $D } catch { Fail "download from $base failed; not installing: $_" }
+    $src = $base
   }
   else {
-    Write-Host "downloading from GitHub Releases"
-    $base = if ($Version) { "https://github.com/$Repo/releases/download/$Version" } else { "https://github.com/$Repo/releases/latest/download" }
-    try {
-      Invoke-WebRequest -UseBasicParsing -Uri "$base/$Asset" -OutFile $BinTmp
-      Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile $SumTmp
-    } catch {
-      Fail "download from GitHub failed. Check the network and the version (-Version), or use -From <url> to download from your Branchwall server. A private fork needs `$env:GH_TOKEN (a token that can read it) or 'gh auth login'."
+    $ghErr = $null
+    try { Get-FromGitHub $D } catch { $ghErr = $_ }
+    if (-not $ghErr) { $src = "GitHub Releases" }
+    elseif ($fallback) {
+      Write-Host "GitHub could not be reached or had no usable release ($ghErr), so this installs the copy on the Branchwall server that served this script, $ServedBy. It gets the same checks: SHA-256, the release signature and the version." -ForegroundColor Yellow
+      if ($fallback -match '^http://') {
+        Write-Host "warning: $ServedBy is plain http: anyone on the way can see and change the download. The release signature is still checked, so a changed binary is refused." -ForegroundColor Yellow
+      }
+      $D = New-AttemptDir "dl2"
+      Write-Host "downloading from $fallback"
+      try { Get-FromUrl $fallback $D } catch { Fail "download from $ServedBy failed too; not installing: $_" }
+      $src = $ServedBy
     }
-    try { Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt.sig" -OutFile $SigTmp }
-    catch { Remove-Item -Force $SigTmp -ErrorAction SilentlyContinue }
+    else {
+      Fail "download from GitHub failed ($ghErr). Check the network and the version (-Version), or use -From <url> to download from your Branchwall server. A private fork needs `$env:GH_TOKEN (a token that can read it) or 'gh auth login'."
+    }
   }
+  $BinTmp = Join-Path $D $Asset
+  $SumTmp = Join-Path $D "checksums.txt"
+  $SigTmp = Join-Path $D "checksums.txt.sig"
 
   # ---------------------------------------------------------------- verify
   $want = $null
@@ -311,7 +359,7 @@ try {
     $have = if ($signedVer) { $signedVer } else { "no version" }
     Fail "asked for $Version, but checksums.txt is for $have; not installing"
   }
-  if ($signedVer) { Write-Host "release: $signedVer" }
+  Write-Host ("release: " + $(if ($signedVer) { $signedVer } else { "not named in checksums.txt" }) + " (from $src)")
 
   # ---------------------------------------------------------------- install
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null

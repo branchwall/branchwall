@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +75,52 @@ func TestBuildEventRepoOnList(t *testing.T) {
 	}
 }
 
+// TestBuildEventElsewhere: by default, work outside the server's repo list
+// is sent with no repo, folder, branch or unpushed count: only that a
+// session is active somewhere else.
+func TestBuildEventElsewhere(t *testing.T) {
+	cases := []struct {
+		name, cwd string
+		gi        GitInfo
+		isRepo    bool
+	}{
+		{"repo not on list", "/home/a/work/secret-project", GitInfo{Origin: "https://github.com/acme/secret.git", Branch: "fix/cve-2027-1", Unpushed: 3}, true},
+		{"repo without origin", "/home/a/work/local", GitInfo{Branch: "wip"}, true},
+		{"not a repo", "/home/a/notes", GitInfo{}, false},
+		{"home dir", "/home/a", GitInfo{}, false},
+	}
+	for _, c := range cases {
+		e, ok := BuildEvent("Stop", &HookInput{SessionID: "s", Cwd: c.cwd}, testCfg, testEnv("linux", "/home/a", c.gi, c.isRepo, nil))
+		if !ok {
+			t.Errorf("%s: dropped", c.name)
+			continue
+		}
+		if e.Repo != "" || e.Folder != "" || e.Branch != "" || e.Unpushed != 0 {
+			t.Errorf("%s: got %+v", c.name, e)
+		}
+		if err := e.Validate(); err != nil {
+			t.Errorf("%s: invalid: %v", c.name, err)
+		}
+		b, _ := json.Marshal(e)
+		for _, key := range []string{`"repo"`, `"folder"`, `"branch"`, `"unpushed"`} {
+			if strings.Contains(string(b), key) {
+				t.Errorf("%s: %s on the wire: %s", c.name, key, b)
+			}
+		}
+	}
+	// A repo on the list still carries its branch and unpushed count.
+	e, _ := BuildEvent("Stop", &HookInput{SessionID: "s", Cwd: "/w"}, testCfg,
+		testEnv("linux", "/h", GitInfo{Origin: "https://github.com/acme/storefront", Branch: "feat/x", Unpushed: 2}, true, nil))
+	if e.Repo != "github.com/acme/storefront" || e.Branch != "feat/x" || e.Unpushed != 2 || e.Folder != "" {
+		t.Fatalf("on list: %+v", e)
+	}
+}
+
+// TestBuildEventFolderFallbacks covers the opt-in (share_folders): the
+// folder name and branch for work outside the repo list.
 func TestBuildEventFolderFallbacks(t *testing.T) {
+	cfg := *testCfg
+	cfg.ShareFolders = true
 	cases := []struct {
 		name, goos, home, cwd string
 		gi                    GitInfo
@@ -93,7 +139,7 @@ func TestBuildEventFolderFallbacks(t *testing.T) {
 		{"bad branch dropped", "linux", "/h", "/x/y", GitInfo{Branch: "has space"}, true, "y", "", protocol.OSLinux},
 	}
 	for _, c := range cases {
-		e, ok := BuildEvent("Stop", &HookInput{SessionID: "s", Cwd: c.cwd}, testCfg, testEnv(c.goos, c.home, c.gi, c.isRepo, nil))
+		e, ok := BuildEvent("Stop", &HookInput{SessionID: "s", Cwd: c.cwd}, &cfg, testEnv(c.goos, c.home, c.gi, c.isRepo, nil))
 		if !ok {
 			t.Errorf("%s: dropped", c.name)
 			continue
@@ -133,5 +179,40 @@ func TestDecodeHookInput(t *testing.T) {
 		if _, err := decodeHookInput([]byte(bad)); err == nil {
 			t.Errorf("%q: want error", bad)
 		}
+	}
+}
+
+// TestElsewhereEventOldServers: the "elsewhere" event needs no new server
+// support. Its keys are a subset of those every released server (v0.1.0
+// on) decodes, and it passes their validation: repo, folder and branch
+// have always been optional (agents already sent this shape for a hook
+// with no cwd). So an old server accepts it with 202 and shows an odd job
+// with no folder, rather than answering 400 (which drops the batch).
+func TestElsewhereEventOldServers(t *testing.T) {
+	e, ok := BuildEvent("PermissionRequest", &HookInput{SessionID: "s", Cwd: "/home/a/secret"}, testCfg,
+		testEnv("linux", "/home/a", GitInfo{Origin: "https://github.com/acme/secret", Branch: "fix/x", Unpushed: 2}, true, nil))
+	if !ok {
+		t.Fatal("dropped")
+	}
+	b, _ := json.Marshal(protocol.EventBatch{V: 1, Events: []protocol.Event{e}})
+	var raw struct{ Events []map[string]any }
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	// The fields of protocol.Event in v0.1.0, and the ones it required.
+	v010 := map[string]bool{"session": true, "kind": true, "repo": true, "folder": true, "branch": true, "agent": true,
+		"os": true, "remote": true, "at": true, "name": true, "unpushed": true, "hidden": true}
+	for k := range raw.Events[0] {
+		if !v010[k] {
+			t.Errorf("key %q unknown to v0.1.0 servers", k)
+		}
+	}
+	for _, k := range []string{"session", "kind", "os", "remote", "at"} {
+		if _, ok := raw.Events[0][k]; !ok {
+			t.Errorf("required key %q missing", k)
+		}
+	}
+	if _, err := protocol.DecodeBatch(b); err != nil {
+		t.Fatalf("current server rejects it: %v", err)
 	}
 }

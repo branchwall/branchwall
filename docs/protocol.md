@@ -30,7 +30,7 @@ Go module: `github.com/branchwall/branchwall`. One `go.mod` at the root. Add no 
 
 - `agent` is the AI tool: `claude-code` (assumed when missing), `codex`, `copilot` or `other`. The session carries it, so the TV can draw each tool with its own worker design.
 - `kind` is one of `session_start`, `prompt`, `tool`, `permission`, `stop`, `subagent_start`, `subagent_stop`, `session_end`. The agent maps hook names to these. Tool names and notification text are never sent.
-- `repo` is sent only if it is on the list from `GET /api/v1/repos`. Otherwise `folder`, the last element of the working folder, is sent instead. Never both.
+- `repo` is sent only if it is on the list from `GET /api/v1/repos`, and then with `branch` and `unpushed`. For any other working folder the agent by default sends none of `repo`, `folder`, `branch` and `unpushed`: the event says only that a session is active elsewhere, and the server shows it as an odd job with no folder (the TV labels it "elsewhere"). Only when the person opted in on the machine (`branchwall-agent folders share`, config `share_folders`) does the agent send `folder`, the last element of the working folder, with `branch` and `unpushed` when it is a git repo. Never `repo` and `folder` together. Agents up to v0.1.3 always send `folder` and `branch` for other folders; the server accepts both forms, and an older server accepts an event with neither (all three fields are optional).
 - At most 64 KiB and 200 events per request. The server rejects unknown fields, bad values and oversized bodies (400 or 413), a bad or revoked token (401) and more than 20 requests a second per token (429). When the server's data store cannot check the token (an outage) the reply is 503 with `Retry-After`, never 401, so the agent keeps its queue and its token. Errors have the body `{"error":"…"}`. Success is 202 `{"accepted":n}`.
 - A `repo` that is not, or is no longer, on the server's list is not an error. The server turns it into `folder` (the repo's name) and shows the session as an odd job. This keeps a queued backlog from being rejected after a repo is removed.
 - The agent sends its offline queue oldest first, split to fit the limits. On 400 or 413 it drops those events. On 401 or 403 it stops sending until the next `join`. Anything else (429, 5xx, no answer) keeps the queue for the next try.
@@ -108,7 +108,7 @@ The policy (`protocol.AgentUpdatePolicy`) is workspace-wide: `mode` is `auto` (t
 | `session_start` | `yourturn` | session appears |
 | `prompt` | `thinking` | |
 | `tool` | `working` | |
-| `permission` | `waiting` | ticker: "<name>'s session needs approval in <nick>" (none when `hidden`, when the session ends in the same batch, or past 4 a minute for one person) |
+| `permission` | `waiting` | ticker: "<name>'s session needs approval in <nick>", or "… needs approval elsewhere" for a session with no repo or folder (none when `hidden`, when the session ends in the same batch, or past 4 a minute for one person) |
 | `stop` | `yourturn` | |
 | `subagent_start` / `subagent_stop` | unchanged | subagents +1 / −1, floored at 0 |
 | `session_end` | — | session removed |
