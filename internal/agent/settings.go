@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -423,6 +424,8 @@ type SettingsChange struct {
 	Mode   fs.FileMode
 	// Remove means the file is the agent's own and should be deleted.
 	Remove bool
+	// NewDirs are the folders Apply creates for the file, deepest first.
+	NewDirs []string
 }
 
 // PlanSettings reads path and computes the new content. exe == "" removes
@@ -466,7 +469,33 @@ func planFile(path, exe, goos string, merge func(orig []byte, exe, goos string) 
 		after = []byte("{\n  \"version\": 1,\n  \"hooks\": {}\n}\n")
 	}
 	ch.After = after
+	if ch.Before == nil {
+		ch.NewDirs = missingDirs(real)
+	}
 	return ch, nil
+}
+
+// missingDirs lists the folders above file that do not exist yet, deepest
+// first, with symlinks in the part that exists resolved, so they compare
+// equal to a path read back later through EvalSymlinks.
+func missingDirs(file string) []string {
+	var missing []string
+	d := filepath.Dir(file)
+	for {
+		if _, err := os.Lstat(d); err == nil || d == filepath.Dir(d) {
+			break
+		}
+		missing = append(missing, d)
+		d = filepath.Dir(d)
+	}
+	if r, err := filepath.EvalSymlinks(d); err == nil && r != d {
+		for i, m := range missing {
+			if rel, err := filepath.Rel(d, m); err == nil {
+				missing[i] = filepath.Join(r, rel)
+			}
+		}
+	}
+	return missing
 }
 
 // Changed reports whether applying would alter the file's meaning.
@@ -493,13 +522,16 @@ func (c *SettingsChange) Apply() error {
 	if !c.Changed() {
 		return nil
 	}
+	ownFile := filepath.Base(c.Path) == copilotFile
 	if c.Remove {
+		// The file is ours outright, so is its backup (older agents made one).
+		_ = os.Remove(c.Path + backupSuffix)
 		return os.Remove(c.Path)
 	}
 	if err := os.MkdirAll(filepath.Dir(c.Path), 0o700); err != nil {
 		return err
 	}
-	if c.Before != nil {
+	if c.Before != nil && !ownFile { // no backup of our own file
 		bak := c.Path + backupSuffix
 		if _, err := os.Stat(bak); errors.Is(err, fs.ErrNotExist) {
 			if err := writeFileAtomic(bak, c.Before, c.Mode); err != nil {
@@ -566,4 +598,47 @@ func lineDiff(a, b []string) string {
 		}
 	}
 	return out.String()
+}
+
+// addDirs adds dirs to list, skipping ones already there.
+func addDirs(list []string, dirs ...string) []string {
+	for _, d := range dirs {
+		found := false
+		for _, x := range list {
+			if x == d {
+				found = true
+				break
+			}
+		}
+		if !found {
+			list = append(list, d)
+		}
+	}
+	return list
+}
+
+// removeEmptyDirs removes the folders in created that hold file (directly
+// or further up), deepest first, while they are empty. os.Remove refuses a
+// folder that holds anything, so nothing but an empty folder goes. It
+// returns the folders removed and created without them.
+func removeEmptyDirs(created []string, file string) (removed, rest []string) {
+	var mine []string
+	for _, d := range created {
+		if strings.HasPrefix(file, d+string(filepath.Separator)) {
+			mine = append(mine, d)
+		} else {
+			rest = append(rest, d)
+		}
+	}
+	sort.Slice(mine, func(i, j int) bool { return len(mine[i]) > len(mine[j]) })
+	for _, d := range mine {
+		if err := os.Remove(d); err == nil || errors.Is(err, fs.ErrNotExist) {
+			if err == nil {
+				removed = append(removed, d)
+			}
+			continue
+		}
+		rest = append(rest, d) // not empty: keep it on the list
+	}
+	return removed, rest
 }

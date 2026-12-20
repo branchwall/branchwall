@@ -129,6 +129,7 @@ func detectTools() (out []*Tool, why map[*Tool]string) {
 
 // detect is a tool's Detect: its config-folder variable set, its folder in
 // the home directory, or its command on PATH, checked in that order.
+// Copilot CLI is stricter (detectCopilot): a bare ~/.copilot is not enough.
 func detect(envVar, homeDir, command string) string {
 	if os.Getenv(envVar) != "" {
 		return envVar + " is set"
@@ -150,7 +151,7 @@ func notFound(t *Tool) string {
 	case codexTool:
 		return "no ~/.codex, no codex on PATH, CODEX_HOME not set"
 	case copilotTool:
-		return "no ~/.copilot, no copilot on PATH, COPILOT_HOME not set"
+		return "no ~/.copilot/config.json or ~/.copilot/session-state, no copilot on PATH, COPILOT_HOME not set"
 	}
 	return "not found"
 }
@@ -210,4 +211,107 @@ func (c *Config) HookFiles() map[protocol.Agent]string {
 		m[protocol.AgentClaudeCode] = c.Settings
 	}
 	return m
+}
+
+// hookedTools finds the tools this machine already reports from: the ones
+// an earlier join recorded in the config, and any whose hooks file holds
+// Branchwall hooks now (whichever server they were joined to: the hooks do
+// not name it). settings is join's --settings, Claude Code's file.
+func hookedTools(old *Config, settings string) map[*Tool]string {
+	out := map[*Tool]string{}
+	var files map[protocol.Agent]string
+	if old != nil {
+		files = old.HookFiles()
+	}
+	for _, t := range Tools {
+		if files[t.Agent] != "" {
+			out[t] = "hooked by an earlier join"
+			continue
+		}
+		var paths []string
+		if t == claudeTool && settings != "" {
+			paths = append(paths, settings)
+		}
+		if p, err := t.DefaultPath(); err == nil {
+			paths = append(paths, p)
+		}
+		for _, p := range paths {
+			if b, err := os.ReadFile(p); err == nil && t.Count(b) > 0 {
+				out[t] = "already hooked in " + p
+				break
+			}
+		}
+	}
+	return out
+}
+
+// toolPick is join's choice of tools when --tool is not given.
+type toolPick struct {
+	tools []*Tool          // to hook (or re-hook)
+	why   map[*Tool]string // why each one is in tools
+	// held are tools that look installed but are not hooked yet, left out
+	// because this machine already reports from other tools: a re-join
+	// (an update, a new server) keeps the tools it had.
+	held    []*Tool
+	heldWhy map[*Tool]string
+	skipped []*Tool // not installed
+}
+
+// pickTools decides which tools a join without --tool hooks. A first
+// join (no Branchwall hooks anywhere) takes every tool that looks
+// installed. A re-join takes exactly the tools already hooked, so
+// reinstalling never adds one the person did not choose; the others it
+// finds are listed in held, with how to add them.
+func pickTools(old *Config, settings string) toolPick {
+	p := toolPick{heldWhy: map[*Tool]string{}}
+	detected, detectWhy := detectTools()
+	hooked := hookedTools(old, settings)
+	if len(hooked) == 0 {
+		p.tools, p.why = detected, detectWhy
+	} else {
+		p.why = map[*Tool]string{}
+		for t, why := range hooked {
+			p.tools = append(p.tools, t)
+			p.why[t] = why
+		}
+		for _, t := range detected {
+			// detectWhy is set for a real find, and for Claude Code as the
+			// fallback when nothing is found; only a real find is held.
+			if _, ok := hooked[t]; !ok && t.Detect() != "" {
+				p.held = append(p.held, t)
+				p.heldWhy[t] = detectWhy[t]
+			}
+		}
+	}
+	if settings != "" && !containsTool(p.tools, claudeTool) {
+		p.tools = append(p.tools, claudeTool)
+		p.why[claudeTool] = "--settings given"
+		p.held = removeTool(p.held, claudeTool)
+	}
+	p.tools = sortTools(p.tools)
+	p.held = sortTools(p.held)
+	for _, t := range Tools {
+		if !containsTool(p.tools, t) && !containsTool(p.held, t) {
+			p.skipped = append(p.skipped, t)
+		}
+	}
+	return p
+}
+
+func removeTool(ts []*Tool, t *Tool) []*Tool {
+	out := ts[:0:0]
+	for _, x := range ts {
+		if x != t {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func toolLabels(ts []*Tool) string {
+	var l []string
+	for _, t := range ts {
+		l = append(l, t.Label)
+	}
+	return strings.Join(l, ", ")
 }
