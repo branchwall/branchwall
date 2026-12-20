@@ -20,6 +20,10 @@
   repo's copy. When that server also serves agent releases, its copy is
   the fallback if the download from GitHub fails. -Server still wins.
 
+  $env:BRANCHWALL_PRIVACY_OFF (e.g. "remote,os" or "minimal"), when set, is
+  saved by join as this machine's choice of fields not to send
+  (branchwall-agent privacy changes it later).
+
   checksums.txt is signed by the release workflow (checksums.txt.sig,
   Ed25519). After the SHA-256 check the script checks that signature against
   the release key built into it ($ReleaseKey below, the same as

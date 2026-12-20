@@ -33,7 +33,7 @@ func newFSEnv(t *testing.T, home string) *fsEnv {
 	fe.Env = Env{
 		GOOS: "linux", Home: home,
 		Getenv:  func(k string) string { return "" },
-		ReadGit: func(string) (GitInfo, bool) { return GitInfo{}, false },
+		ReadGit: func(string, GitWant) (GitInfo, bool) { return GitInfo{}, false },
 		Now:     func() time.Time { return now },
 		Open: func(name string) (*os.File, error) {
 			fe.mu.Lock()

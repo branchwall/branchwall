@@ -8,7 +8,7 @@ This page lists exactly what is collected, what is never collected, how long thi
 
 ### From each agent, per hook event
 
-One event per hook firing (`protocol.Event`). The server rejects any other field.
+One event per hook firing (`protocol.Event`). The server rejects any other field. Each person can turn the optional fields off on their own machine: see [Choosing what your machine sends](#choosing-what-your-machine-sends).
 
 | Field | What it is |
 |---|---|
@@ -19,14 +19,37 @@ One event per hook firing (`protocol.Event`). The server rejects any other field
 | `branch` | the current git branch, only with `repo` (or with `folder`, below) |
 | `unpushed` | how many commits on the branch are not on `origin` yet (0 to 99), only with `branch` |
 | `folder` | off by default. Only if the person opted in on their machine (`branchwall-agent folders share`), and only for work outside the listed repos: the last part of the folder's path (`notes`), or `~`, instead of `repo` |
-| `os`, `remote` | linux, windows or macos; whether the session runs over SSH |
+| `os`, `remote` | linux, windows or macos (left out when the person turned it off); whether the session runs over SSH |
 | `at` | when the hook fired |
 | `name` | the worker's name, if one is set on the machine (`branchwall-agent name`) or, only when the admin turned chat names on, the text in `[...]` in the chat title. Never the title. |
 | `hidden` | `true` when the person ran `branchwall-agent hide` |
 
 For work anywhere other than a listed repo (a repo not on the list, or a folder that is not a repo), the event carries none of `repo`, `folder`, `branch` and `unpushed` by default: the server learns only that the person has a session running somewhere else, and the TV shows it in the odd-jobs corner as *elsewhere*. A person who wants the corner to say more can opt in on their own machine with `branchwall-agent folders share`, which adds the folder's last path part and its branch; `branchwall-agent folders private` turns it off again. Agents up to v0.1.3 always send the folder name and branch.
 
-Each request also carries the agent's version and platform (`X-Branchwall-Agent: v0.4.1 linux/amd64`), whether it is an official or a self-built binary and its commit (`X-Branchwall-Agent-Build: official 3f9c2a1b7d0e`), and its token. The person is never in the event: the server knows it from the token. `branchwall-agent log` prints the last 20 event batches exactly as sent, `hidden` included. The agent's other requests carry no event data: on `join` it checks its token (`GET /api/v1/whoami`), about once an hour it fetches the repo list (`GET /api/v1/repos`), and the daily update check sends its version, build source (`official` or `self-built`), OS and architecture as query parameters.
+Each request also carries the agent's version and platform (`X-Branchwall-Agent: v0.4.1 linux/amd64`; the version alone when the person turned `os` off), whether it is an official or a self-built binary and its commit (`X-Branchwall-Agent-Build: official 3f9c2a1b7d0e`), and its token. The person is never in the event: the server knows it from the token. `branchwall-agent log` prints the last 20 event batches exactly as sent, `hidden` included. The agent's other requests carry no event data: on `join` it checks its token (`GET /api/v1/whoami`), about once an hour it fetches the repo list (`GET /api/v1/repos`, whose reply also carries the team policy below), and the daily update check sends its version, build source (`official` or `self-built`), OS and architecture as query parameters.
+
+### Choosing what your machine sends
+
+`branchwall-agent privacy` lists the optional fields and turns them off or on, for that machine only. The choice is saved in the agent's `config.json` (`privacy_off`) and kept across `join` and updates. The server is never told the choice; it only receives smaller events. A field that is off is not even read where that can be avoided, is never queued, and is stripped from anything queued before it was turned off, so `branchwall-agent log` shows exactly what went out.
+
+| Setting | When off, the agent… | The TV shows… |
+|---|---|---|
+| `remote` | sends `remote: false` for every session and does not look at `SSH_CONNECTION` or `SSH_TTY` | no cloud over the worker |
+| `os` | leaves `os` out of events and the platform out of `X-Branchwall-Agent` (the daily update check still sends OS and architecture in its query, to pick the right download; the server does not store them) | no OS chip |
+| `branch` | does not read `.git/HEAD`; sends no branch, and so no unpushed count | the session on the repo's trunk, as for a detached checkout |
+| `unpushed` | does not count commits that are not pushed | no `↑3` tag and no pale "local" commits |
+| `worker` | sends no name and never reads chat titles, even when the admin turned chat names on | the token's name from the settings page, or the person's name |
+| `detail` | sends `prompt` as `tool`, and no `subagent_start` or `subagent_stop`; `permission` is kept | busy instead of thinking vs. working, and no helpers |
+| `folder` | off by default; the same switch as `folders share` / `folders private` (above) | *elsewhere* for work outside the listed repos |
+
+Always sent: the hashed session id, the AI tool, the hook kind, the time, `hidden` when set, and the repo when it is on the server's list (a session needs a lane; `hide` and `pause` cover not appearing at all).
+
+- `branchwall-agent privacy off remote os`, `privacy on branch`, `privacy minimal` (every field off) and `privacy all` (every field on except folder names, which stay as `folders` set them). `branchwall-agent status` shows a `Fields:` line.
+- `join --privacy minimal` or `join --privacy-off remote,os` sets the choice while joining; `join` also saves `BRANCHWALL_PRIVACY_OFF` when it is set, so an install script run with it does too.
+- `BRANCHWALL_PRIVACY_OFF=remote,os` (or `none`, or `minimal`) in the environment the hooks run in replaces the saved list there, for a container or a shared machine. It can turn folder names off but never on.
+- **Servers older than this feature require `os`** and answer 400 to an event without it. A new agent learns from the repo list (`accepts: ["no_os"]`) whether the server takes such events; when it does not and `os` is off, the agent sends nothing to that server (as if paused), and `privacy` and `status` say so. Every other field has always been optional on the wire, so old servers accept the smaller events.
+- An admin can turn fields off for every machine with the team policy ([below](#what-agents-may-send)). It adds to what each person turned off and never turns anything back on; `privacy` shows such a field as `off  team policy`.
+- Nobody is told that someone shares less: the TV and the settings page show the same placeholders as for any session without that detail. Still inferable: a worker with no OS chip among workers with one, and on the settings page a token with an agent version but no platform.
 
 ### From GitHub
 
@@ -88,6 +111,15 @@ A workspace default, and a choice per person:
 - **Anonymous**: the worker only, with no name tag, a neutral grey helmet and the tool's usual design. Everyone anonymous looks alike; the header shows only how many anonymous sessions are live. Ticker lines say "A worker's session …".
 
 Outside Name, the TV gets an opaque id instead of the person's id, and no worker name.
+
+### What agents may send
+
+The team policy: unticking a field under **What agents may send** stops every machine sending it (`collect_off` in `PUT /admin/api/privacy`). The fields are the ones each person can turn off themselves (above): SSH, OS, branch names (and with them unpushed counts), unpushed counts, worker names, detailed activity and odd jobs' folder names.
+
+- **Agents** learn the policy with the repo list, about once an hour and on `join`, and from then on neither read nor send those fields, whatever their person chose. A person cannot turn on what the policy turns off (`BRANCHWALL_PRIVACY_OFF=none` included); they can turn more off.
+- **The server** also clears those fields from every event it receives, from the moment the policy is saved, and from the sessions already on the TV. So nothing it keeps or shows has them, whatever agent version is reporting. Agents too old to know the policy, or that have not fetched it yet, still **send** the fields until they update: the server drops them on arrival, after they have crossed the network.
+- A policy can only turn fields off. It cannot make an agent send what its person turned off, and the server is never told what each person chose, so this page cannot show it.
+- The statement at the bottom of the Privacy tab lists what the policy turns off.
 
 ### Hiding a person
 

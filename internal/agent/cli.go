@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,7 +25,7 @@ const usage = `branchwall-agent: shows your AI coding sessions (Claude Code, Cod
 GitHub Copilot CLI) on the Branchwall TV.
 
 Usage:
-  branchwall-agent join <server-url> (--token <token> | --code <join-code>) [--tool <tools>] [--name <name>] [--settings <path>] [--dry-run]
+  branchwall-agent join <server-url> (--token <token> | --code <join-code>) [--tool <tools>] [--name <name>] [--privacy minimal | --privacy-off <fields>] [--settings <path>] [--dry-run]
   branchwall-agent leave [--tool <tools>] [--settings <path>]
   branchwall-agent status
   branchwall-agent name [<name> | --clear]
@@ -33,6 +34,7 @@ Usage:
   branchwall-agent hide
   branchwall-agent show
   branchwall-agent folders [share | private]
+  branchwall-agent privacy [on <field>… | off <field>… | minimal | all]
   branchwall-agent update [--check] [--version <vX.Y.Z>] [--yes]
   branchwall-agent update --rollback
   branchwall-agent log [-n <batches>] [--json] [--queue]
@@ -84,6 +86,27 @@ the TV shows only that you are busy elsewhere. folders share opts in to
 sending the folder's name (the last part of its path, e.g. "notes"), its
 branch and how many of its commits are not pushed; folders private undoes it.
 
+privacy lists the optional fields this machine sends and turns them off or
+on, for this machine only (kept across joins; the server never sees the
+choice, only smaller events). Fields:
+  remote    whether a session runs over SSH (off: always sent as local)
+  os        your operating system (off: left out of events, and the agent
+            header carries the version only)
+  branch    the branch name, and with it the unpushed count
+  unpushed  how many commits are not pushed
+  worker    the worker name from name or a chat title (off: the TV shows
+            the machine's name from the settings page, or yours)
+  detail    thinking vs. working and helper sub-agents (off: only start,
+            busy, needs approval, done and end)
+  folder    for work outside the board's repos, the folder name and branch:
+            off by default, the same switch as folders share | private
+minimal turns every field off; all turns every field on but folder.
+BRANCHWALL_PRIVACY_OFF=<fields> (or none, or minimal) replaces the saved
+list in one environment; it can turn folder off but never on. join takes
+--privacy minimal or --privacy-off <fields>, and saves
+BRANCHWALL_PRIVACY_OFF when set. A server older than this feature cannot
+take events without the OS: with os off, the agent then sends nothing to it.
+
 update asks the server for the agent release its admin chose, checks the
 download against the release's signed checksums, checks the new binary runs,
 and swaps it in, keeping the old one as <binary>.previous (--rollback puts it
@@ -97,7 +120,7 @@ the tool, the hook kind, the time, the repo, its branch and how many of its
 commits are not pushed (only for repos on the server's list; for other work,
 only with folders share, the folder name and branch instead), your OS,
 whether you are on SSH, the worker name, if one is set, and whether you ran
-hide. Never
+hide; privacy turns any of the optional ones off. Never
 prompts, chat titles, code, paths, commands, tool names or output. "log"
 prints exactly what was sent (the last batches, kept on this machine).
 `
@@ -147,6 +170,8 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdHide(args[0] == "hide", stdout, stderr)
 	case "folders":
 		return cmdFolders(args[1:], stdout, stderr)
+	case "privacy":
+		return cmdPrivacy(args[1:], stdout, stderr)
 	case "update":
 		return cmdUpdate(args[1:], stdin, stdout, stderr)
 	case "log":
@@ -231,14 +256,23 @@ func normalizeServer(raw string) (string, error) {
 }
 
 func cmdJoin(args []string, stdout, stderr io.Writer) int {
-	f, err := parseFlags(args, []string{"token", "code", "settings", "name", "tool"}, []string{"dry-run"})
+	f, err := parseFlags(args, []string{"token", "code", "settings", "name", "tool", "privacy", "privacy-off"}, []string{"dry-run"})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
 	if len(f.positional) != 1 {
-		fmt.Fprint(stderr, "usage: branchwall-agent join <server-url> [--token <token> | --code <join-code>] [--tool <tools>] [--name <name>] [--settings <path>] [--dry-run]\n")
+		fmt.Fprint(stderr, "usage: branchwall-agent join <server-url> [--token <token> | --code <join-code>] [--tool <tools>] [--name <name>] [--privacy minimal | --privacy-off <fields>] [--settings <path>] [--dry-run]\n")
 		return 2
+	}
+	privacyOff, privacyGiven, err := joinPrivacy(f)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if privacyGiven && slices.Contains(privacyOff, FieldOS) {
+		hidePlatform.Store(true) // not even join's own requests carry it
+		defer hidePlatform.Store(false)
 	}
 	dryRun := f.bools["dry-run"]
 	var tools []*Tool
@@ -454,7 +488,7 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	cfg := &Config{
 		Server: server, Token: token, Salt: salt,
 		Person: who.Person, Name: who.Name, WorkerName: workerName,
-		Repos: cleanRepoList(rl.Repos), ChatNames: rl.ChatNames, AgentMin: rl.AgentMin,
+		Repos: cleanRepoList(rl.Repos), ChatNames: rl.ChatNames, AgentMin: rl.AgentMin, ServerAccepts: rl.Accepts, PolicyOff: rl.CollectOff,
 		Settings: files[string(protocol.AgentClaudeCode)], Tools: files,
 		JoinedAt: time.Now().UTC(),
 	}
@@ -473,6 +507,17 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 		cfg.AutoDowngrade = old.AutoDowngrade // and whether a pin may move it back
 		cfg.Hidden = old.Hidden               // so is hiding: a re-join never puts it back on the TV
 		cfg.ShareFolders = old.ShareFolders   // and the opt-in to share folder names
+		cfg.PrivacyOff = old.PrivacyOff       // and which fields it sends
+	}
+	if privacyGiven {
+		cfg.PrivacyOff = nil
+		for _, n := range privacyOff {
+			if n == FieldFolder {
+				cfg.ShareFolders = false
+			} else {
+				cfg.PrivacyOff = append(cfg.PrivacyOff, n)
+			}
+		}
 	}
 	if rl.Repos != nil {
 		cfg.ReposFetched = time.Now().UTC()
@@ -518,7 +563,48 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	}
 	printHeld(stdout, server, tools, held, heldWhy, false)
 	printSkipped(stdout, skipped)
+	p := PrivacyFor(cfg, nil)
+	if off := p.OffNames(); len(off) > 1 || (len(off) == 1 && off[0] != FieldFolder) {
+		fmt.Fprintf(stdout, "Not sent from this machine: %s. To change it: branchwall-agent privacy\n", strings.Join(off, ", "))
+	} else {
+		fmt.Fprintln(stdout, "To choose what this machine shares: branchwall-agent privacy")
+	}
+	if osHeld(p, cfg) {
+		fmt.Fprintln(stdout, heldText+".")
+	}
 	return code
+}
+
+// joinPrivacy reads join's --privacy minimal and --privacy-off <fields>,
+// or else BRANCHWALL_PRIVACY_OFF (so an install script run with it set
+// saves it). given is false when none is set: a re-join keeps the saved
+// choice.
+func joinPrivacy(f *flags) (off []string, given bool, err error) {
+	v, ok := f.values["privacy-off"]
+	if p, pok := f.values["privacy"]; pok {
+		if p != "minimal" && p != "all" {
+			return nil, false, errors.New("--privacy takes minimal or all")
+		}
+		if ok {
+			return nil, false, errors.New("give either --privacy or --privacy-off, not both")
+		}
+		v, ok = p, true
+	}
+	if !ok {
+		if v = strings.TrimSpace(os.Getenv(PrivacyEnv)); v == "" {
+			return nil, false, nil
+		}
+	}
+	names, minimal, _, unknown := parsePrivacyList(v)
+	if len(unknown) > 0 && ok {
+		return nil, false, fmt.Errorf("unknown privacy field %q (fields: remote, os, branch, unpushed, worker, detail, folder)", unknown[0])
+	}
+	for _, fd := range PrivacyFields {
+		if minimal || slices.Contains(names, fd.Name) {
+			off = append(off, fd.Name)
+		}
+	}
+	return off, true, nil
 }
 
 // printHeld lists the tools a re-join found installed but did not add,
@@ -713,10 +799,21 @@ func cmdStatus(stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintln(stdout, "Sharing:    on")
 	}
-	if cfg.ShareFolders {
+	switch {
+	case cfg.ShareFolders && PrivacyFor(cfg, nil).Why(FieldFolder) == whyPolicy:
+		fmt.Fprintln(stdout, "Elsewhere:  nothing but \"busy elsewhere\" for work outside the board's repos (your team's policy keeps folder names off, though folders share is on)")
+	case cfg.ShareFolders:
 		fmt.Fprintln(stdout, "Elsewhere:  folder name and branch sent for work outside the board's repos (branchwall-agent folders private to stop)")
-	} else {
+	default:
 		fmt.Fprintln(stdout, "Elsewhere:  nothing but \"busy elsewhere\" for work outside the board's repos (branchwall-agent folders share to send folder names)")
+	}
+	priv := PrivacyFor(cfg, nil)
+	fmt.Fprintf(stdout, "Fields:     %s\n", privacySummary(priv))
+	if len(priv.Unknown) > 0 {
+		fmt.Fprintf(stdout, "Warning:    privacy field names this agent does not know, ignored: %s\n", strings.Join(priv.Unknown, ", "))
+	}
+	if osHeld(priv, cfg) {
+		fmt.Fprintf(stdout, "Held:       %s\n", heldText)
 	}
 	fmt.Fprintf(stdout, "Queue:      %d events waiting\n", QueueLen(dir))
 	if st.LastSendAt.IsZero() {

@@ -230,7 +230,7 @@ func TestTrunkOverridesReachSource(t *testing.T) {
 func TestAgentReposAndWhoami(t *testing.T) {
 	f := newFixture(t, nil)
 	_, body := f.do("GET", "/api/v1/repos", f.token, "")
-	if strings.TrimSpace(body) != `{"repos":["github.com/acme/app"],"chat_names":false,"agent_min":"0.1.0"}` {
+	if strings.TrimSpace(body) != `{"repos":["github.com/acme/app"],"chat_names":false,"agent_min":"0.1.0","accepts":["no_os"]}` {
 		t.Fatalf("repos: %s", body)
 	}
 	_, body = f.do("GET", "/api/v1/whoami", f.token, "")
@@ -317,6 +317,35 @@ func TestStateAssembly(t *testing.T) {
 	f.srv.settingsChanged()
 	if st = getState(t, f); len(st.Repos) != 0 || len(st.OddJobs) != 1 {
 		t.Fatalf("unlisted repo still shown: %+v", st)
+	}
+}
+
+// An agent whose person turned fields off (branchwall-agent privacy)
+// sends no os, no branch, no name, remote false, and basic kinds only. The
+// server accepts it, says it can in the repo list, and the session shows on
+// its repo's trunk with no OS.
+func TestStateFieldsTurnedOff(t *testing.T) {
+	f := newFixture(t, nil)
+	_, body := f.do("GET", "/api/v1/repos", f.token, "")
+	if !strings.Contains(body, `"accepts":["no_os"]`) {
+		t.Fatalf("repos: %s", body)
+	}
+	ev := fmt.Sprintf(`{"session":"%s","kind":"tool","repo":"github.com/acme/app","remote":false,"at":"%s"}`, hashA, f.clk.Now().Format(time.RFC3339Nano))
+	if resp, body := f.do("POST", "/api/v1/events", f.token, batchJSON(ev)); resp.StatusCode != 202 {
+		t.Fatalf("events: %d %s", resp.StatusCode, body)
+	}
+	st := getState(t, f)
+	var got []protocol.Session
+	for _, r := range st.Repos {
+		got = append(got, r.Sessions...)
+	}
+	if len(got) != 1 || got[0].OS != "" || got[0].Branch != "" || got[0].Name != "" || got[0].Remote || got[0].State != protocol.StateWorking {
+		t.Fatalf("sessions: %+v", got)
+	}
+	// A bad OS is still refused.
+	bad := fmt.Sprintf(`{"session":"%s","kind":"tool","os":"other","remote":false,"at":"%s"}`, hashA, f.clk.Now().Format(time.RFC3339Nano))
+	if resp, _ := f.do("POST", "/api/v1/events", f.token, batchJSON(bad)); resp.StatusCode != 400 {
+		t.Fatalf("os other: %d", resp.StatusCode)
 	}
 }
 
@@ -601,7 +630,7 @@ func TestAdminFlow(t *testing.T) {
 	if code, body := a.do("PUT", "repos", `[{"id":"github.com/acme/b","nick":"B","trunk":""},{"id":"GitHub.com/acme/c","nick":"","trunk":"develop"}]`, true); code != 200 {
 		t.Fatalf("put repos: %d %s", code, body)
 	}
-	if _, body := f.do("GET", "/api/v1/repos", f.token, ""); strings.TrimSpace(body) != `{"repos":["github.com/acme/b","github.com/acme/c"],"chat_names":false,"agent_min":"0.1.0"}` {
+	if _, body := f.do("GET", "/api/v1/repos", f.token, ""); strings.TrimSpace(body) != `{"repos":["github.com/acme/b","github.com/acme/c"],"chat_names":false,"agent_min":"0.1.0","accepts":["no_os"]}` {
 		t.Fatalf("agent repo list: %s", body)
 	}
 	if code, _ := a.do("PUT", "repos", `[{"id":"not a repo"}]`, true); code != 400 {
