@@ -16,7 +16,7 @@ The same board in the pipes style (Pipeworks): [office view](docs/shots/tv/pipes
 - **Branches and pull requests** from GitHub, including work that exists only on someone's machine (local branches and unpushed commits).
 - **CI and releases.** A robot works on the section where CI is running, and a lamp or signal shows the result. Merges are drawn by method (merge commit, squash or rebase), and tags appear as flags or platforms.
 - **A worker for each live AI session**, with a state: working, thinking, waiting for approval, your turn, or asleep. Helmet colour and name tag show whose it is. Workers walk between branches and repos as the session moves.
-- **An odd-jobs corner** for sessions outside the listed repos, labelled with the folder name only.
+- **An odd-jobs corner** for sessions outside the listed repos, labelled "elsewhere" (or, for people who opt in, with the folder name only).
 - **A ticker of recent events** and a header that counts who is working or waiting.
 
 The page fits itself to the screen; when the repos don't fit, it rotates between pages or scrolls slowly. Art packs can add workers or replace the scenery.
@@ -25,7 +25,7 @@ The page fits itself to the screen; when the repos don't fit, it rotates between
 
 Branchwall shows metadata about work in progress, not the work itself. It is not a productivity tracker: there are no leaderboards, scores, streaks or rankings, and nothing on the TV or the settings page compares people. There is no session history, no per-person activity log and no export.
 
-**What the agent sends**, per hook event: a salted hash of the session id, which AI tool it is, the kind of event (prompt, tool use, permission prompt, turn end and so on) and when, the repo (only if it is on the server's list) or else the last part of the folder name, the branch, how many commits are unpushed, the OS, whether the session runs over SSH, and an optional worker name.
+**What the agent sends**, per hook event: a salted hash of the session id, which AI tool it is, the kind of event (prompt, tool use, permission prompt, turn end and so on) and when, the repo, its branch and how many commits are unpushed (only if the repo is on the server's list; work anywhere else is sent as "elsewhere", with no repo, folder or branch, unless the person opts in to sharing folder names), the OS, whether the session runs over SSH, and an optional worker name.
 
 **What it never sends:** prompts, the AI's replies, chat titles, code, diffs, file names or paths, commands, tool names, tool input or output. The server rejects any field it does not expect.
 

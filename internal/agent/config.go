@@ -38,8 +38,14 @@ type Config struct {
 	Paused   bool   `json:"paused,omitempty"`
 	// Hidden asks the server to keep this machine's sessions off the TV
 	// (`branchwall-agent hide`): every event carries Event.Hidden.
-	Hidden   bool   `json:"hidden,omitempty"`
-	Settings string `json:"settings"` // Claude Code's settings.json we installed hooks into
+	Hidden bool `json:"hidden,omitempty"`
+	// ShareFolders, when true, sends the folder name, branch and unpushed
+	// count for work outside the server's repo list
+	// (`branchwall-agent elsewhere share`). Off by default: such work is
+	// then reported only as a session somewhere else, with no repo,
+	// folder or branch. Kept across joins.
+	ShareFolders bool   `json:"share_folders,omitempty"`
+	Settings     string `json:"settings"` // Claude Code's settings.json we installed hooks into
 	// Tools maps each tool we installed hooks for ("claude-code", "codex",
 	// …) to its hooks file. Missing in configs from older agents, which
 	// only hooked Claude Code (Settings).
