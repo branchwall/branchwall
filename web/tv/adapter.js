@@ -100,6 +100,7 @@ const Adapter = (() => {
     const lw = LABEL_END ? 6 + textW(b.label) : 0;
     if (b.state === "none") return (14 + lw + (b.idleText ? 6 + textW(b.idleText) : 0)) / SEGPX;
     let w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + 9 + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
+    if (PLAIN && PLAIN_WORD[b.state]) w1 += PLAIN_WORD[b.state]; // plain.js writes the state after the name
     let w2 = 0;
     if (b.state === "asleep") w2 = 22 + 15 + textW("asleep " + b.since);
     else if (b.state === "idle") w2 = 22 + textW("your turn " + b.since);
@@ -122,6 +123,9 @@ const Adapter = (() => {
   // overlaps: sessions first, then open branches, then recent merges.
   // Extents are in slots and may be fractional: tagEnd covers the name tag right of the
   // tip, end also covers the branch label. Labels may run up to a riser.
+  // plain.js writes working, thinking and waiting as a word after the name: the extra room, in pixel-font pixels.
+  let PLAIN = false;
+  const PLAIN_WORD = { working: 30, thinking: 32, waiting: 52 };
   let TIGHT = true; // set per build: false for Branch Line (opts.style === "rail")
   let HGAP = 0;     // set per build: display.branch_gap, extra slots kept between branches
   function conflict(a, b) {
@@ -476,7 +480,8 @@ const Adapter = (() => {
   // opts: { now (ms), oddjobs (override, bool|null), style, slots, pageUnits (zoom: see app.js) }
   function build(state, now, opts) {
     opts = opts || {};
-    TIGHT = opts.style !== "rail" && !/^lines/.test(opts.style || "");
+    PLAIN = opts.style === "plain";
+    TIGHT = opts.style !== "rail" && !PLAIN && !/^lines/.test(opts.style || "");
     // opts.side (lines.js, up and down): names beside the lines, one row each side of the trunk.
     SIDE = opts.side && typeof opts.side === "object" ? { label: num(opts.side.label), tag: num(opts.side.tag), tag2: num(opts.side.tag2) || num(opts.side.tag) } : null;
     const disp0 = (state && state.display) || {};

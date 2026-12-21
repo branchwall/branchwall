@@ -12,6 +12,7 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | `adapter.js` | `State` → scene: lanes, levels, slot positions, tags, train, ticker, header counts |
 | `motion.js` | `BWMotion`: workers walk out of the station to new work, between branches and repos, and back when a session ends |
 | `pipes.js`, `rail.js` | the two styles (640×360 ×3 and 960×540 ×2 on a 1080p TV; 360×640 and 540×960 on a portrait one; a bigger canvas when zoomed out); both take where their lines run from `lines.js` |
+| `plain.js` | prototype: the "Plain" style, a neutral dashboard look with no pixel art (vector lines, a sans-serif font, flat chips, people as initials). Same 960×540 grid and paging as Branch Line, but drawn at the screen's resolution: `renderer.detail` follows the zoom's device pixels per scene pixel (`setScale`), and the canvas is smoothed, not pixelated. Right direction only; no workers, scenery, weather or confetti |
 | `lines.js` | `BWLines`: the scene engine's line layout (trunk, branches, forks, joins as pieces, along and across the trunk), the frames for the four directions, and the tile kit that draws a pack's tiles |
 | `engine.js` | the scene engine's renderer (`lines`, `lines-right`, `lines-up`, `lines-down`, `lines-left`): a scene pack's own lines in any direction it declares (docs/packs.md, "Lines") |
 | `stream.js` | SSE from `/api/v1/stream`, falls back to polling `/api/v1/state`; knows when the server last answered and when it next retries |
@@ -24,6 +25,7 @@ The full-screen page that draws the scene. It is plain JS with no build step and
 | Option | Effect |
 |---|---|
 | `style=pipes` / `style=rail` | override `display.style` (and the scene engine, with a scene pack that has its own lines) |
+| `style=plain`, `theme=light` | the Plain style (prototype, `plain.js`); `theme=light` (or the quick settings) its light theme, dark otherwise |
 | `direction=right\|up\|down\|left` | with a scene pack that has its own lines: run them this way, overriding `display.direction`, if the pack declares it (else its first direction); `style=lines-up` and so on do the same; also in the quick settings |
 | `state=<url>` | poll this JSON file every 5 s instead of the server, e.g. `state=samples/quiet.json` |
 | `now=<ISO time>` / `now=state` | start the clock at this moment, or at the state's `generated_at` (useful with the samples) |

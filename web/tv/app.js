@@ -117,7 +117,8 @@
   // display.direction, else the pack's first (BWScene.direction). ?style= still wins.
   function pickStyle() {
     const q = pref("style");
-    if (q === "pipes" || q === "rail") return q;
+    if (q === "pipes" || q === "rail" || q === "plain") return q;
+    if (!q && state && state.display && state.display.style === "plain") return "plain"; // plain.js: no scenery, so a scene pack does not apply
     // The scene engine, for a scene pack with its own lines: ?style=lines-up (or
     // ?direction=up, quick settings, display.direction) picks one of the pack's directions.
     const qd = /^lines-(right|up|down|left)$/.exec(q || "");
@@ -195,7 +196,7 @@
     return sc;
   };
   function sizeCanvas() {
-    cv.style.imageRendering = zoom && zoom.scale < 1 ? "auto" : ""; // shrunk below a device pixel: smooth, not every other pixel
+    cv.style.imageRendering = (zoom && zoom.scale < 1) || (renderer && renderer.smooth) ? "auto" : ""; // plain.js: smooth vector art, never pixelated // shrunk below a device pixel: smooth, not every other pixel
     if (zoom && zoom.composite) { cv.style.width = renderer.W * zoom.css + "px"; cv.style.height = zoom.Hv * zoom.css + "px"; }
     else if (!zoom || zoom.css == null) fitCanvas(cv, renderer.W, renderer.H);
     else { cv.style.width = renderer.W * zoom.css + "px"; cv.style.height = renderer.H * zoom.css + "px"; }
@@ -213,7 +214,11 @@
     if (!renderer || st !== rendererStyle || z.W !== renderer.W || z.H !== renderer.H || !!renderer.portrait !== !!z.portrait) {
       renderer = RENDERERS[st](z.W, z.H, { portrait: !!z.portrait });
       sceneKey = ""; dirty = true;
+      if (!renderer.smooth) document.body.style.background = ""; // plain.js sets its theme's
     }
+    // A renderer that draws at the screen's resolution (plain.js) is told the zoom's scale:
+    // its detail (canvas pixels per scene pixel) follows it.
+    if (renderer.setScale && renderer.setScale(z.scale)) dirty = true;
     const d = det(), RW = renderer.W * d;
     if (z.composite) {
       if (!off) { off = document.createElement("canvas"); offCtx = off.getContext("2d"); }
