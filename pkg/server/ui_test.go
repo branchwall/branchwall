@@ -37,7 +37,7 @@ func TestSharedLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`<link rel="stylesheet" href="../ui/branchwall.css">`, `href="../ui/mark.svg"`, `<header class="top" data-theme="dark">`, `<footer class="site-foot">`} {
+	for _, want := range []string{`<link rel="stylesheet" href="../ui/branchwall.css">`, `href="../ui/mark.svg"`, `<header class="top">`, `<footer class="site-foot">`} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("settings page lacks %s", want)
 		}
