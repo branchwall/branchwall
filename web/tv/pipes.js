@@ -811,7 +811,7 @@ function drawGuide() {
   { const i = LANES.findIndex(r => r.tags && r.tags.length); if (i >= 0) { const tg = LANES[i].tags[0]; add(xAt(tg.at) + 9 + textW(tg.label) + 3, L(i) + 57, "flag = release tag"); } }
   if ((f = findB(b => b.who && !b.merged))) add(f.xt + 3, f.yb - 19, "pet at a tip = a session");
   if (SC.stats.people.length) add(HEADER_PEOPLE_X - 11, PORT ? 20 : 4, "helmet colour = whose");
-  if ((f = findB(b => b.who && b.os && b._chipX))) add(f.b._chipX, f.yb - 18, "penguin / panes = Linux / Win");
+  if ((f = findB(b => b.who && b.os && b._chipX))) add(f.b._chipX, f.yb - 18, "chip = where it runs (OS)");
   if ((f = findB(b => b.remote && b._cloudX))) add(f.b._cloudX + 10, f.yb - 6, "cloud = remote session");
   if ((f = findB(b => b.helpers && b.state === "working"))) add((f.b._labelEnd || f.xr) + 18, f.yb + 5, "small helpers = sub-agents");
   if ((f = findB(b => !b.merged && b.ci === "running"))) add(f.xt - 30, f.yb - 21, "robot = CI running here");

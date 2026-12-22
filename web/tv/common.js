@@ -171,12 +171,20 @@ function fitText(s, maxW) {
 }
 
 // ---------------------------------------------------------------- icons
+// Where a session runs, on a pale 9x9 chip: Linux a terminal prompt (>_), Windows an app
+// window (a frame under a solid title bar), macOS the command-key loop (⌘,
+// a keyboard symbol; round loops, so it does not read as four squares). Neutral marks in
+// one ink, not the makers' logos (the Ledger style draws the same three ideas).
+const OS_MARKS = {
+  linux: [".k.....", "..k....", "...k...", "..k....", ".k..kkk"],
+  windows: ["kkkkkkk", "kkkkkkk", "k.....k", "k.....k", "k.....k", "kkkkkkk"],
+  macos: [".k...k.", "k.k.k.k", ".kkkkk.", "..k.k..", ".kkkkk.", "k.k.k.k", ".k...k."],
+};
 function osChip(x, y, os) {
   if (!os) return x;
   R(x + 1, y, 7, 9, "#d5ddea"); R(x, y + 1, 9, 7, "#d5ddea");
-  if (os === "linux") sprite([".kkk.", "kwkwk", "kkokk", "kwwwk", "kwwwk", ".kkk.", "o...o"], x + 2, y + 1, { k: "#1b1e26", w: "#ffffff", o: "#f0a020" });
-  else if (os === "macos") sprite(["...g.", "..g..", ".k.k.", "kkkkk", "kkkkk", "kkkkk", ".k.k."], x + 2, y + 1, { k: "#1b1e26", g: "#4f9a3a" });
-  else sprite(["bb.bb", "bb.bb", ".....", "bb.bb", "bb.bb"], x + 2, y + 2, { b: "#2f86e0" });
+  const m = OS_MARKS[os] || OS_MARKS.linux, w = m[0].length;
+  sprite(m, x + ((9 - w) >> 1), y + ((10 - m.length) >> 1), { k: "#1b1e26" });
   return x + 9;
 }
 function cloud(x, y) { sprite(["..www..", ".wwwww.", "wwwwwww", ".wwwww."], x, y, { w: "#cfe0ff" }); return x + 7; }
