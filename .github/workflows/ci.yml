@@ -84,7 +84,8 @@ jobs:
   # The TV page at screen sizes from 720p to 8K, ultrawide, portrait and high
   # DPR, and the settings page's previews of it at those sizes, in headless
   # Chromium (tools/uitest/README.md). Its own job, so the other jobs are not
-  # slowed by installing a browser; it runs alongside them.
+  # slowed by installing a browser; it runs alongside them. SIZES=all leaves
+  # out the heavy runs (16K, and Ledger at 8K); tv-heavy runs those.
   tv-sizes:
     runs-on: ubuntu-latest
     permissions:
@@ -105,14 +106,17 @@ jobs:
         run: |
           npm ci --prefix tools/uitest --ignore-scripts
           npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
-      - name: TV page at every size but 16K
+      - name: TV page at every size, but not the heavy runs
         run: make tv-sizes SIZES=all
       - name: settings page previews at every screen they offer
         run: make settings-preview SIZES=all
 
-  # 16K (15360x8640) takes about 2 minutes and over 1 GB of browser memory on
-  # its own, so it runs only after a merge to main, not on every pull request.
-  tv-16k:
+  # The heavy runs (tools/uitest/README.md): 16K (15360x8640) in every style,
+  # over 1 GB of browser memory, and Ledger at 8K and 16K, which draws at the
+  # screen's own resolution and is slow in software rendering. Too slow for
+  # every pull request, so they run after a merge to main, and the release
+  # workflow runs them again before it publishes anything.
+  tv-heavy:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -131,8 +135,8 @@ jobs:
         run: |
           npm ci --prefix tools/uitest --ignore-scripts
           npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
-      - name: TV page at 16K
-        run: make tv-sizes SIZES=16k
+      - name: TV page, the heavy runs (16K; Ledger at 8K)
+        run: make tv-sizes SIZES=heavy
 
   docker:
     runs-on: ubuntu-latest

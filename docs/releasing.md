@@ -49,7 +49,8 @@ The workflow:
 | `tag` | fails unless the tag is a plain `vX.Y.Z` or `vX.Y.Z-pre` version; every other job needs it, so a tag name can never carry shell or make syntax into a build |
 | `build` | runs the tests; `make dist OFFICIAL=1` with the Go version from `go.mod`; writes the release notes; uploads `dist/` and the notes as workflow artifacts. Read-only token, no secrets |
 | `sign` | runs in the `release` environment; stops at once if the `BW_RELEASE_SIGNING_KEY` secret is missing; downloads `dist/`, checks `checksums.txt` against the binaries, adds a `# version:` line for the tag and signs the file into `checksums.txt.sig` with `tools/sign -version`; checks that signature, and that it names the tag, against `deploy/release-key.pub` (with `tools/sign` and with `openssl`, as the install scripts do); uploads the signed set. It builds only `tools/sign` (the standard library and `pkg/buildinfo` only) and runs nothing the build made |
-| `image` | builds `ghcr.io/branchwall/branchwall` for amd64 and arm64 with `SOURCE=official` and pushes it. No secrets |
+| `tv-heavy` | the TV page's heavy size checks, `make tv-sizes SIZES=heavy`: 16K in every style, and Ledger at 8K. Pull requests leave these out because they are slow ([tools/uitest/README.md](../tools/uitest/README.md#tv-page-at-many-screen-sizes)), so they run here on the tagged commit. No secrets |
+| `image` | once `build` and `tv-heavy` have passed, builds `ghcr.io/branchwall/branchwall` for amd64 and arm64 with `SOURCE=official` and pushes it. No secrets |
 | `attest` | attests build provenance for every binary and for the image by digest. The only job with the `id-token` and `attestations` permissions; it runs no repository code |
 | `draft` | attaches the signed files to a **draft** release |
 | `publish` | publishes the draft, only once every job above has passed |

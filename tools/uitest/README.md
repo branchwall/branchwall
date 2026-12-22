@@ -5,7 +5,7 @@ Checks that run the real pages in headless Chromium. None is part of
 
 | Script | What | How it runs |
 |---|---|---|
-| [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-16k` CI jobs |
+| [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-heavy` CI jobs, and the release workflow's `tv-heavy` job |
 | [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
 | [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`views.js`](views.js) | the settings page's views (Repos tab: make, rename, delete, tick repos) and the TV page with `?view=`, an unknown view included | `TestSettingsViewsUI` in `pkg/server`, with `BW_UI_TEST=1` |
@@ -26,15 +26,42 @@ installs the system libraries it needs.
 
 The sizes are the list in [`web/settings/screens.js`](../../web/settings/screens.js),
 which the settings page's previews offer too (all but 16K); this script adds which
-are `fast` and that 16K is heavy.
+are `fast` and which runs are heavy.
 
 ```
-make tv-sizes                  # every size but 16K, both styles (about 4 minutes)
+make tv-sizes                  # SIZES=all: every size and style but the heavy runs (about 25 minutes in CI)
 make tv-sizes SIZES=fast       # 720p, 1080p, 4K, 3440x1440, portrait 1080, 4K at DPR 2, 1080p at DPR 1.5
-make tv-sizes SIZES=16k        # 15360x8640 alone
-make tv-sizes SIZES=every      # all of them
-make tv-sizes SIZES=1440p,8k   # by name (the list is SIZES in the script)
+make tv-sizes SIZES=heavy      # the heavy runs alone: 16K in every style, and Ledger at 8K
+make tv-sizes SIZES=every      # every size in every style (all + heavy)
+make tv-sizes SIZES=1440p,8k   # by name, every style (the list is SIZES in the script)
 ```
+
+`--styles` (no make variable; run the script directly) limits a run to some
+styles, for example `--styles ledger-right,ledger-up`. The names are `pipes`,
+`rail`, `lines-right` … `lines-left` and `ledger-right` … `ledger-left`.
+
+**Heavy runs** are a size in a style that costs far more than the rest
+(`isHeavy` in the script): 16K in every style, and Ledger at 8K. `SIZES=all`
+leaves them out and prints which it left; `SIZES=heavy` runs only them.
+Ledger draws at the screen's own resolution, so in software rendering its time
+grows with the pixel count: in CI its four directions take about 3 minutes at
+4K and about 25 minutes at 8K, more than every other size and style together.
+Ledger at 720p to 4K, ultrawide (up to 5120×1440) and portrait (up to 4K)
+stays in `all`, in every direction and scenario; Pipeworks, Branch Line and
+the scene engine (`lines-*`) run at 8K in `all` as before.
+
+Where they run in CI (`.github/workflows/`):
+
+| Job | Runs | When |
+|---|---|---|
+| `ci.yml` `tv-sizes` | `SIZES=all`, then `make settings-preview SIZES=all` | every pull request and push to `main` (a required check) |
+| `ci.yml` `tv-heavy` | `SIZES=heavy` | pushes to `main` (after a merge) |
+| `release.yml` `tv-heavy` | `SIZES=heavy` | every `v*` tag; the image push and the publish wait for it |
+
+So a pull request that touches the TV page is checked at every size but the
+heavy runs, and a release cannot be published until the heavy runs pass on its
+commit. Run `make tv-sizes SIZES=heavy` locally before merging a change that
+could matter only at 8K or 16K.
 
 `make tv-sizes` builds `bin/branchwall-server`, and the script starts it on
 `127.0.0.1:18370` with `--state-file web/tv/sample-state.json` and a throw-away
@@ -96,9 +123,10 @@ there may be 1/80.
 sizes, each with its reason. They print as `known` and do not fail the run; a
 listed gap that no longer happens prints a note, so the list can be trimmed.
 
-**Cost.** Each size takes 10 to 60 s (8K about 60 s) and the browser stays
-under about 750 MB. 16K (15360×8640) takes about 2 minutes and 1.1 GB, which is
-why it is its own CI job, run only on pushes to `main`.
+**Cost.** In CI, a size takes 1 to 5 minutes in `all` (4K about 5) and the
+browser stays under about 950 MB; with Ledger, 8K took about 28 minutes (Ledger
+26 of them) and 1.4 GB, which is why Ledger's 8K is a heavy run. 16K
+(15360×8640) takes 1.1 to 1.5 GB of browser memory.
 
 ## Settings page previews at each screen
 

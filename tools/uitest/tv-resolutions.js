@@ -8,7 +8,7 @@
 //   go build -o /tmp/bw-server ./cmd/branchwall-server
 //   npm ci --prefix tools/uitest && npx --prefix tools/uitest playwright-core install chromium   # once
 //   node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] \
-//     [--sizes fast|all|every|name,name] [--styles rail,ledger-up,...] [--port 18370] [--json <file>]
+//     [--sizes fast|all|heavy|every|name,name] [--styles rail,ledger-up,...] [--port 18370] [--json <file>]
 // or: make tv-sizes [SIZES=...] [CHROME=...]
 //
 // It starts its own server (--state-file web/tv/sample-state.json, a throw-away
@@ -30,15 +30,15 @@ const SERVER = opt("server", ""), CHROME = opt("chrome", "") || (() => { try { c
 const PORT = Number(opt("port", "18370"));
 const BASE = `http://127.0.0.1:${PORT}`;
 const JSON_OUT = opt("json", "");
-if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|16k|names] [--port N] [--json file]"); process.exit(2); }
+if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|heavy|every|names] [--styles a,b] [--port N] [--json file]"); process.exit(2); }
 
 // ---------------------------------------------------------------- what is checked
 // Screens: CSS viewport and device pixel ratio, from web/settings/screens.js (the
-// settings page's previews offer the same list). "fast" is the subset the required CI
-// job runs; "all" adds the rest; 16k is its own job (memory, see README).
+// settings page's previews offer the same list). "fast" is a quick subset; "all" is
+// every size but the heavy runs; "heavy" is those runs alone (see isHeavy and README).
 const FAST = new Set(["720p", "1080p", "4k", "ultrawide-3440", "portrait-1080", "4k-dpr2", "1080p-dpr1.5"]);
 const SIZES = require(path.join(ROOT, "web/settings/screens.js")).map(s =>
-  ({ name: s.name, w: s.w, h: s.h, dpr: s.dpr, fast: FAST.has(s.name), heavy: s.name === "16k" }));
+  ({ name: s.name, w: s.w, h: s.h, dpr: s.dpr, fast: FAST.has(s.name) }));
 // The scene engine (web/tv/engine.js) in each direction, with the example lines pack
 // (examples/packs/lines-example, copied into the server's packs folder). Up and down
 // always use pages, so they have no scroll scenario.
@@ -53,6 +53,13 @@ const isEngine = style => ENGINE.includes(style);
 const isLedger = style => LEDGER.includes(style);
 const columns = style => /-(up|down)$/.test(style); // lanes side by side: always pages
 const checkOverlap = style => isEngine(style) || isLedger(style);
+// Heavy runs: a size in a style that takes far longer than the rest, so --sizes all
+// leaves it out and --sizes heavy runs only these (CI: the tv-heavy job, on main and
+// before a release; see README). 16K in every style (over 1 GB of browser memory),
+// and Ledger at 8K: it draws at the screen's own resolution, and in software
+// rendering its four directions at 8K take about 25 minutes, longer than every other
+// size and style together. Ledger at 4K and below stays in "all" and "fast".
+const isHeavy = (size, style) => size.name === "16k" || (size.name === "8k" && isLedger(style));
 
 // Text must be at least this fraction of the screen's short side (its height on a
 // landscape TV). The page's design target is the 9-pixel font on a canvas at most
@@ -74,16 +81,20 @@ const KNOWN = [
 const isKnown = (size, style, check, msg) => KNOWN.find(k => (k.size === "*" || k.size.split("|").includes(size)) &&
   (k.style === "*" || k.style === style) && k.check === check && (!k.match || k.match.test(msg)));
 
+// The sizes to open, and which styles run at a size: "all" skips the heavy runs,
+// "heavy" runs nothing else; "fast", "every" and names run every style at each size.
+const SIZES_OPT = opt("sizes", "all");
+const runs = (size, style) => SIZES_OPT === "all" ? !isHeavy(size, style) : SIZES_OPT === "heavy" ? isHeavy(size, style) : true;
 function pickSizes(v) {
-  if (v === "all") return SIZES.filter(s => !s.heavy);
+  if (v === "all" || v === "heavy") return SIZES.filter(s => STYLES.some(st => runs(s, st)));
   if (v === "fast") return SIZES.filter(s => s.fast);
   if (v === "every") return SIZES;
   const want = v.split(",");
   const out = SIZES.filter(s => want.includes(s.name));
-  if (out.length !== want.length) { console.error("unknown size in --sizes; known: " + SIZES.map(s => s.name).join(", ")); process.exit(2); }
+  if (out.length !== want.length) { console.error("unknown size in --sizes; known: fast, all, heavy, every, " + SIZES.map(s => s.name).join(", ")); process.exit(2); }
   return out;
 }
-const sizes = pickSizes(opt("sizes", "all"));
+const sizes = pickSizes(SIZES_OPT);
 
 // ---------------------------------------------------------------- states
 const sample = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/sample-state.json"), "utf8"));
@@ -513,7 +524,8 @@ async function markers(browser, size, style, fail, note) {
 const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view]];
 (async () => {
   const results = [];
-  let failed = 0, known = 0, gone = 0;
+  let failed = 0, known = 0, gone = 0, ran = 0;
+  const skipped = [];
   const t0 = Date.now();
   await startServer();
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
@@ -521,9 +533,14 @@ const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["m
     for (const size of sizes) {
       const ts = Date.now(), hit = new Set();
       let peak = 0;
-      console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)`);
-      for (const style of STYLES) for (const [name, fn] of SCENARIOS) {
+      const styles = STYLES.filter(st => runs(size, st));
+      const left = STYLES.filter(st => !styles.includes(st));
+      console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)` +
+        (left.length ? `; not here: ${left.join(", ")} (heavy: --sizes heavy)` : ""));
+      for (const st of left) skipped.push(`${st}@${size.name}`);
+      for (const style of styles) for (const [name, fn] of SCENARIOS) {
         if (name === "scroll" && columns(style)) continue; // always pages
+        ran++;
         const msgs = [], notes = [];
         const fail = (check, msg) => msgs.push({ check, msg });
         try { await fn(browser, size, style, fail, s => notes.push(s)); }
@@ -547,6 +564,8 @@ const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["m
     await stopServer();
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
-  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
+  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}), ${ran} runs` +
+    (skipped.length ? ` (heavy, left for --sizes heavy: ${skipped.join(", ")})` : "") +
+    ` in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
   process.exit(failed ? 1 : 0);
 })().catch(async e => { console.error(e); await stopServer(); process.exit(1); });
