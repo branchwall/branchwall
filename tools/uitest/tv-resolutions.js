@@ -349,10 +349,11 @@ const settle = async (page, clock) => {
   // (the scene engine: once the lines pack has loaded and the engine was made again).
   for (let i = 0; i < 200; i++) {
     if (clock) await page.clock.runFor(100); else await sleep(50);
-    // (Ledger: once its font has loaded, or the 3 s fallback has passed.)
+    // (Ledger: once its font has loaded, or the 3 s fallback has passed, and a frame has
+    // been drawn with it: the font's arrival only asks for that frame, so wait for its text.)
     const ok = await page.evaluate(() => !!(window.__bw && __bw.active && __bw.active.sc && __bw.frames > 1 &&
       (!/^lines/.test(new URLSearchParams(location.search).get("style") || "") || (BWScene.lines() && __bw.active.lines)) &&
-      (!window.BWLedgerFont || !BWLedgerFont.started || BWLedgerFont.ready)));
+      (!window.BWLedgerFont || !BWLedgerFont.started || (BWLedgerFont.ready && (__bw.lists.get(document.getElementById("c")) || []).length > 0))));
     if (ok) return;
   }
   throw new Error("the TV page never drew a scene");

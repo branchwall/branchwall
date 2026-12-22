@@ -134,7 +134,8 @@
     // ?direction=up, quick settings, display.direction) picks one of the pack's directions.
     const qd = /^lines-(right|up|down|left)$/.exec(q || "");
     if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction((qd && qd[1]) || pref("direction") || (state && state.display && state.display.direction) || "");
-    return pixel ? ds : ledger();
+    // ?style=lines-up before its pack has loaded: Pipeworks for that moment, as before.
+    return pixel ? ds : qd ? "pipes" : ledger();
   }
 
   // ---------------------------------------------------------------- zoom
