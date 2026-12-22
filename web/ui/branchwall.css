@@ -16,16 +16,36 @@
    dark. Page-specific rules go in a page's own style sheet, using these custom
    properties.
 
+   Theme switch (Device / Light / Dark): /ui/theme.js, loaded in <head>, keeps
+   a person's choice per browser (localStorage, not a server setting) and sets
+   <html data-theme="light"> or <html data-theme="dark">; Device removes the
+   attribute. So:
+     :root                                 light (the default)
+     :root:not([data-theme="light"]) under prefers-color-scheme: dark   dark
+     [data-theme="dark"]:not(.top)         dark, whatever the device says
+   data-theme="light" on <html> only switches the device's dark off. Any other
+   rule for the dark scheme must be written the same way (inside the media
+   query, guarded with :not([data-theme="light"]), and again for
+   [data-theme="dark"]); TestSharedLookContrast checks that for this file and
+   the settings page's. The control:
+     <script src="/ui/theme.js"></script>                       in <head>
+     <div class="theme-switch" data-theme-switch hidden></div>   in the bar
+   The script fills it with three buttons and unhides it (see theme.js for
+   bringing your own buttons). Without the script it stays hidden. TV screens
+   do not load the script, and a page whose <html> fixes data-theme in its
+   markup is left alone by it.
+
    Keep copies identical: a service that embeds Branchwall may vendor this file
-   (the hosted service does, with a test that it matches); change it here, in
-   the public repo, and copy it across byte for byte.
+   and theme.js (the hosted service does, with a test that it matches); change
+   them here, in the public repo, and copy them across byte for byte.
 
    Contrast (WCAG AA, checked by TestSharedLookContrast in web/): body text,
    muted, dim, link, status and placeholder text meet 4.5:1 on every surface
    they sit on (--bg, --panel, --panel-2, --head, --field, and the notice
    tints), in both schemes; button text meets 4.5:1 on its button; field
    borders and the focus ring meet 3:1. The two dark blocks below must stay
-   identical (the test checks that too). */
+   identical (the test checks that too; light has one block, used both by
+   default and for data-theme="light"). */
 
 /* ---------------------------------------------------------------- tokens */
 /* Light ("forge light"): warm stone, amber. The default. */
@@ -72,9 +92,10 @@
   --shadow: rgba(60, 40, 10, .08);          /* the 1px drop under cards */
   --grid: transparent;
 }
-/* Dark ("furnace"): graphite, amber. Keep these two blocks identical. */
+/* Dark ("furnace"): graphite, amber. Keep these two blocks identical. The
+   device's dark applies unless the person chose Light (theme.js). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #161412;
     --bg-2: #2c2722;
@@ -238,6 +259,26 @@ main:focus { outline: none; }
 .top-links a:not(.btn):hover { color: var(--text); background: var(--bg-2); }
 .top-links a[aria-current="page"] { color: var(--text); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent); }
 .top-links .who { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+
+/* Theme switch: Device / Light / Dark, filled in and wired by /ui/theme.js.
+   <div class="theme-switch" data-theme-switch hidden></div>
+   A small segmented control, like a selector on a panel; the chosen one is
+   lifted with an amber edge (aria-pressed). Phones show the icons only. */
+.theme-switch {
+  display: inline-flex; align-items: stretch; flex: none; margin-left: auto;
+  border: 1px solid var(--head-line); border-radius: var(--radius); background: var(--head); padding: 1px; gap: 1px;
+}
+.top-links ~ .theme-switch { margin-left: 0; }
+.theme-switch button {
+  display: inline-flex; align-items: center; gap: .35rem; position: relative;
+  font: 600 .72rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--muted); background: transparent; border: 0; border-radius: var(--radius-sm);
+  padding: .3rem .5rem; min-height: 1.6rem; cursor: pointer;
+}
+.theme-switch button:hover { color: var(--text); background: var(--bg-2); }
+.theme-switch button[aria-pressed="true"] { color: var(--text); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent-line), 0 0 0 1px var(--line-2); }
+.theme-switch button:focus-visible { outline-offset: 1px; z-index: 1; }
+.theme-switch svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------------------------------------------------------------- layout */
 main { width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--space-5) 1.25rem 4rem; flex: 1 0 auto; }
@@ -403,6 +444,10 @@ body.tv .logo { width: clamp(32px, 5vw, 72px); height: auto; margin-bottom: 3vh;
   body { font-size: 16px; }
   .top { padding: .45rem .75rem; gap: var(--space-2); }
   .brand-sub { display: none; }
+  /* Icons only, a finger's width each; the words stay for screen readers. */
+  .theme-switch button { padding: .3rem; min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }
+  .theme-switch svg { width: 16px; height: 16px; }
+  .theme-switch-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .top-links { order: 3; flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; }
   .top-links a:not(.btn) { white-space: nowrap; }
   .steps { grid-template-columns: 1fr 1fr; }
@@ -410,5 +455,10 @@ body.tv .logo { width: clamp(32px, 5vw, 72px); height: auto; margin-bottom: 3vh;
   .grid-form { grid-template-columns: 1fr; }
   .copy-row { flex-direction: column; }
   .site-foot { padding-inline: .75rem; }
+}
+/* A narrow phone: room for the brand, a button and the theme switch on one line. */
+@media (max-width: 400px) {
+  .brand-name { letter-spacing: .14em; }
+  .theme-switch button { min-width: 2rem; min-height: 2rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -8,16 +8,24 @@ import (
 	"testing"
 )
 
-// The shared look's colour tokens (ui/branchwall.css) in each scheme.
-// lookTokens returns the light block (plain :root), the dark block in the
-// prefers-color-scheme: dark media query, and the data-theme="dark" block.
-func lookTokens(t *testing.T) (light, darkMedia, darkAttr map[string]string) {
+// stripComments reads a style sheet from FS without its comments.
+func stripComments(t *testing.T, name string) string {
 	t.Helper()
-	data, err := FS.ReadFile("ui/branchwall.css")
+	data, err := FS.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	css := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(data), "")
+	return regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(string(data), "")
+}
+
+// The shared look's colour tokens (ui/branchwall.css) in each scheme.
+// lookTokens returns the light block (plain :root, which is also what
+// data-theme="light" gets), the dark block in the prefers-color-scheme: dark
+// media query (for :root:not([data-theme="light"])), and the
+// data-theme="dark" block (a forced Dark, and TV screens).
+func lookTokens(t *testing.T) (light, darkMedia, darkAttr map[string]string) {
+	t.Helper()
+	css := stripComments(t, "ui/branchwall.css")
 	block := func(after, open string) map[string]string {
 		i := strings.Index(css, after)
 		if i < 0 {
@@ -38,7 +46,56 @@ func lookTokens(t *testing.T) (light, darkMedia, darkAttr map[string]string) {
 		}
 		return m
 	}
-	return block(":root {", "{"), block("@media (prefers-color-scheme: dark)", ":root {"), block(`[data-theme="dark"]:not(.top) {`, "{")
+	return block(":root {", "{"), block("@media (prefers-color-scheme: dark)", `:root:not([data-theme="light"]) {`), block(`[data-theme="dark"]:not(.top) {`, "{")
+}
+
+// TestThemeChoiceWins: the theme switch (ui/theme.js) sets data-theme on
+// <html>, and a choice must beat the device. So every rule under
+// prefers-color-scheme: dark, here and in the settings page's style sheet,
+// must step aside for data-theme="light", or a person who chose Light would
+// get parts of the dark scheme. And no rule may set colour tokens for
+// data-theme="light" beside the one light block (a second copy could drift).
+func TestThemeChoiceWins(t *testing.T) {
+	media := regexp.MustCompile(`@media\s*\(prefers-color-scheme:\s*dark\)\s*\{`)
+	for _, name := range []string{"ui/branchwall.css", "settings/style.css"} {
+		css := stripComments(t, name)
+		locs := media.FindAllStringIndex(css, -1)
+		if name == "ui/branchwall.css" && len(locs) != 1 {
+			t.Errorf("%s: %d prefers-color-scheme: dark blocks, want the one with the dark tokens", name, len(locs))
+		}
+		for _, loc := range locs {
+			// The rules inside the query, up to its closing brace.
+			depth, body := 1, css[loc[1]:]
+			end := 0
+			for end < len(body) && depth > 0 {
+				switch body[end] {
+				case '{':
+					depth++
+				case '}':
+					depth--
+				}
+				end++
+			}
+			body = body[:end-1]
+			for _, rule := range regexp.MustCompile(`([^{}]+)\{[^{}]*\}`).FindAllStringSubmatch(body, -1) {
+				for _, sel := range strings.Split(rule[1], ",") {
+					if sel = strings.TrimSpace(sel); !strings.HasPrefix(sel, `:root:not([data-theme="light"])`) {
+						t.Errorf("%s: %q under prefers-color-scheme: dark does not start with :root:not([data-theme=\"light\"]), so it would also apply after choosing Light", name, sel)
+					}
+				}
+			}
+		}
+		if strings.Contains(css, `[data-theme="light"]`) {
+			for _, m := range regexp.MustCompile(`([^{}]*\[data-theme="light"\][^{}]*)\{([^{}]*)\}`).FindAllStringSubmatch(css, -1) {
+				if strings.Contains(m[1], ":not(") {
+					continue
+				}
+				if strings.Contains(m[2], "--") {
+					t.Errorf("%s: %q sets tokens for data-theme=\"light\"; light has one block, :root", name, strings.TrimSpace(m[1]))
+				}
+			}
+		}
+	}
 }
 
 func luminance(t *testing.T, hex string) float64 {
@@ -101,7 +158,7 @@ func TestSharedLookContrast(t *testing.T) {
 		on  []string
 		min float64
 	}{
-		// Text.
+		// Text (the theme switch: --muted on --head, --text on --panel and --bg-2).
 		{"--text", with(pages, "--head", "--field", "--bg-2", "--warn-bg", "--accent-bg", "--ok-tint", "--bad-tint"), 4.5},
 		{"--muted", with(pages, "--head", "--field", "--bg-2", "--warn-bg", "--accent-bg"), 4.5},
 		{"--dim", with(pages, "--head", "--field", "--accent-bg"), 4.5},
@@ -117,7 +174,7 @@ func TestSharedLookContrast(t *testing.T) {
 		{"#ffffff", []string{"--ok-bg", "--bad-bg", "--bad-hover"}, 4.5},
 		// Non-text: control edges, the focus ring, the switch knob.
 		{"--field-line", with(pages, "--field"), 3},
-		{"--focus", with(pages, "--head", "--field"), 3},
+		{"--focus", with(pages, "--head", "--field", "--bg-2"), 3}, // and the theme switch on hover
 		{"--line-3", []string{"--panel-2"}, 3},
 	}
 	for _, scheme := range []struct {

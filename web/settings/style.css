@@ -17,6 +17,8 @@
 .tabs a:hover { color: var(--text); background: var(--bg-2); }
 .tabs a[aria-current="page"] { color: var(--text); border-color: var(--head-line); background: var(--panel); box-shadow: inset 0 -2px 0 var(--accent-line); }
 #signout { margin-left: .25rem; }
+/* The theme switch closes the bar; after the tabs, it sits beside them. */
+.tabs:not([hidden]) ~ .theme-switch { margin-left: 0; }
 .header-links { display: flex; gap: .4rem; flex-wrap: wrap; }
 .header-links .btn { text-decoration: none; }
 .whoami { color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
@@ -31,7 +33,8 @@
 fieldset[hidden] { display: none; }
 
 /* ---------------------------------------------------------------- forms */
-@media (prefers-color-scheme: dark) { input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(.8); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(.8); } }
+[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(.8); }
 #signin-form { display: grid; gap: .4rem; margin-top: 1rem; }
 #signin-form .btn { margin-top: .5rem; justify-self: start; }
 .btn.icon { padding: 0; width: 2.15rem; min-height: 2.15rem; font-size: 1rem; }

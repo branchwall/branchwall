@@ -9,6 +9,8 @@
 <link rel="icon" href="../ui/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../ui/branchwall.css">
 <link rel="stylesheet" href="style.css">
+<!-- Before the body: sets the person's Device / Light / Dark choice before the first paint. -->
+<script src="../ui/theme.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -35,6 +37,8 @@
   <nav class="header-links" id="header-links" aria-label="More" hidden></nav>
   <span class="whoami" id="whoami" hidden></span>
   <button type="button" class="btn ghost small" id="signout" hidden>Sign out</button>
+  <!-- Device / Light / Dark, per browser: ../ui/theme.js fills and shows it. -->
+  <div class="theme-switch" data-theme-switch hidden></div>
 </header>
 
 <main id="main" tabindex="-1">
