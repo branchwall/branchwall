@@ -94,15 +94,18 @@ const Adapter = (() => {
   // down directions) gives fixed extents: SIDE = { label, tag } in slots along the line.
   let SIDE = null;
   let MK = null; // display.markers (BWMarkers.settings), set per build
-  function tagSlots(b) {
+  // level: the row it would go on (ledger.js writes the state under the name on the lowest
+  // row, where nothing is below it but the trunk, and after the name on the others).
+  function tagSlots(b, level) {
     if (b.merged) return 0;
     if (SIDE) return b.state === "asleep" || b.state === "idle" ? SIDE.tag2 : SIDE.tag;
     const lw = LABEL_END ? 6 + textW(b.label) : 0;
     if (b.state === "none") return (14 + lw + (b.idleText ? 6 + textW(b.idleText) : 0)) / SEGPX;
-    let w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + 9 + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
-    if (PLAIN && PLAIN_WORD[b.state]) w1 += PLAIN_WORD[b.state]; // plain.js writes the state after the name
+    const w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + 9 + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
     let w2 = 0;
-    if (b.state === "asleep") w2 = 22 + 15 + textW("asleep " + b.since);
+    if (LEDGER && LEDGER_CHIP[b.state] && level !== 1) return (w1 + 5 + LEDGER_CHIP[b.state]) / SEGPX; // the state after the name
+    if (LEDGER) w2 = 10 + (LEDGER_CHIP[b.state] || 12 + textW((b.state === "asleep" ? "asleep " : "your turn ") + b.since)); // under it
+    else if (b.state === "asleep") w2 = 22 + 15 + textW("asleep " + b.since);
     else if (b.state === "idle") w2 = 22 + textW("your turn " + b.since);
     return Math.max(w1, w2) / SEGPX;
   }
@@ -123,9 +126,10 @@ const Adapter = (() => {
   // overlaps: sessions first, then open branches, then recent merges.
   // Extents are in slots and may be fractional: tagEnd covers the name tag right of the
   // tip, end also covers the branch label. Labels may run up to a riser.
-  // plain.js writes working, thinking and waiting as a word after the name: the extra room, in pixel-font pixels.
-  let PLAIN = false;
-  const PLAIN_WORD = { working: 30, thinking: 32, waiting: 52 };
+  // ledger.js writes a session's state in a chip: under the name on the lowest row (every
+  // state, not only asleep and your turn), else after it. The chips' widths, in scene pixels.
+  let LEDGER = false;
+  const LEDGER_CHIP = { working: 58, thinking: 60, waiting: 91 };
   let TIGHT = true; // set per build: false for Branch Line (opts.style === "rail")
   let HGAP = 0;     // set per build: display.branch_gap, extra slots kept between branches
   function conflict(a, b) {
@@ -159,7 +163,7 @@ const Adapter = (() => {
       cands = cands.map(c => Object.assign({}, c, { weight: c.weight + 200 }));
     }
     const opts = cands.map(c => {
-      const o = [], ls = labelSlots(c.b), ts = tagSlots(c.b);
+      const o = [], ls = labelSlots(c.b);
       for (const v0 of c.variants) for (const level of levels) {
         if (upOnlySessions && level > 2 && !c.session) continue;
         // A Branch Line riser climbs diagonally, about 2.2 slots per row above the usual
@@ -173,6 +177,7 @@ const Adapter = (() => {
         }
         // Prefer the usual two rows; each extra row costs, so branches share rows when they can.
         // A session's own label should end before its tip, where the worker and name tag stand.
+        const ts = tagSlots(c.b, level);
         const under = !c.b.merged && v0.from + ls > v0.to + 0.5 ? (c.b.who ? 30 : 15) : 0; // its label would run under its own tag
         o.push({ level, from: v.from, to: v.to, tagEnd: v.to + ts, end: Math.max(v.to + ts, v.from + ls), merged: c.b.merged, who: !!c.b.who, lend: v.from + ls, two: c.b.state === "asleep" || c.b.state === "idle", pen: v.pen + (level === 2 ? 0.1 : level > 2 ? 6 * (level - 2) : 0) + under });
       }
@@ -480,8 +485,8 @@ const Adapter = (() => {
   // opts: { now (ms), oddjobs (override, bool|null), style, slots, pageUnits (zoom: see app.js) }
   function build(state, now, opts) {
     opts = opts || {};
-    PLAIN = opts.style === "plain";
-    TIGHT = opts.style !== "rail" && !PLAIN && !/^lines/.test(opts.style || "");
+    LEDGER = /^ledger/.test(opts.style || "");
+    TIGHT = opts.style !== "rail" && !LEDGER && !/^lines/.test(opts.style || "");
     // opts.side (lines.js, up and down): names beside the lines, one row each side of the trunk.
     SIDE = opts.side && typeof opts.side === "object" ? { label: num(opts.side.label), tag: num(opts.side.tag), tag2: num(opts.side.tag2) || num(opts.side.tag) } : null;
     const disp0 = (state && state.display) || {};
@@ -552,6 +557,7 @@ const Adapter = (() => {
       rowGap: ROWGAP, // display.row_gap: the renderers space the rows (and lanes grow) // display.branch_label "end": branch names right of the tip
       snow: display.snow === "on" || display.snow === "off" ? display.snow : "", // "": the scene pack decides
       timezone: str(display.timezone),
+      theme: display.theme === "light" ? "light" : "dark", // display.theme (?theme=, quick settings): ledger.js's colours
     };
   }
 

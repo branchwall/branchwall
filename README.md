@@ -10,6 +10,8 @@ Branchwall is self-hosted: one Go binary with SQLite, plus a small agent on each
 
 The same board in the pipes style (Pipeworks): [office view](docs/shots/tv/pipes-1-office.png). On a TV hung on its side: [Branch Line](docs/shots/tv/rail-10-portrait.png), [Pipeworks](docs/shots/tv/pipes-10-portrait.png).
 
+For an office that would rather the board looked like a tool than a game, the Ledger style has no pixel art: clean lines, people as initials, dark or light, its lanes in any direction ([dark](docs/shots/tv/ledger-1-office.png), [light, upwards](docs/shots/tv/ledger-2-light-up.png)).
+
 ## What it shows
 
 - **One lane per repo.** The trunk runs along the bottom and branches rise above it. A `develop` branch shows as a second trunk with how far ahead it is.

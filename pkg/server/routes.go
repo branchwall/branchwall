@@ -91,7 +91,8 @@ func (s *Server) staticRoutes(mux *http.ServeMux) {
 		mux.Handle("GET /tv/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Scripts hold drawing code only, no names or state, and the
 			// settings page loads the worker sprites from here for its previews.
-			if strings.HasSuffix(r.URL.Path, ".js") {
+			// The fonts (fonts/*.woff2, the Ledger style's) are public files too.
+			if strings.HasSuffix(r.URL.Path, ".js") || (strings.HasPrefix(r.URL.Path, "/tv/fonts/") && strings.HasSuffix(r.URL.Path, ".woff2")) {
 				st.ServeHTTP(w, r)
 				return
 			}
@@ -572,5 +573,10 @@ func (st *static) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", tag)
 	}
 	w.Header().Set("Cache-Control", "no-cache")
+	if strings.HasSuffix(p, ".woff2") {
+		// Not in Go's built-in table; without it the type depends on the
+		// host's mime.types (none in the container image).
+		w.Header().Set("Content-Type", "font/woff2")
+	}
 	st.fs.ServeHTTP(w, r)
 }

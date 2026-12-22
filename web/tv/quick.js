@@ -1,6 +1,6 @@
 "use strict";
 // Quick settings: the cog in the bottom-right corner (it shows while the mouse moves)
-// opens a small dialog with this screen's look: style, direction (a scene pack that can turn), orientation, layout, zoom, snow,
+// opens a small dialog with this screen's look: style, theme (Ledger), direction (a scene pack that can turn), orientation, layout, zoom, snow,
 // mouse pointer and the footer height. Choices are kept in this browser (localStorage
 // "branchwall.tv.<name>", read by app.js) and win over the server's display
 // settings; "Server setting" clears one. ?name= in the address still wins over both.
@@ -10,8 +10,9 @@
   const set = (k, v) => { try { if (v) localStorage.setItem(KEY(k), v); else localStorage.removeItem(KEY(k)); } catch (e) { /* storage off */ } };
   const Q = new URLSearchParams(location.search);
 
-  const STYLE = { pipes: "Pipeworks", rail: "Branch Line", plain: "Plain (no pixel art)" };
-  const isPlain = () => (Q.get("style") || get("style") || d().style) === "plain";
+  const STYLE = { pipes: "Pipeworks", rail: "Branch Line", ledger: "Ledger (no pixel art)" };
+  const isLedger = () => /^ledger/.test(Q.get("style") || get("style") || d().style || "");
+  const THEME = { dark: "Dark", light: "Light (bright rooms)" };
   const LAYOUT = { pages: "Rotate screens", scroll: "One scrolling column" };
   const SNOW = { "": "When the scene has it", on: "On", off: "Off" };
   const HIST = { 0: "As far as fits", 1: "1 day", 3: "3 days", 7: "1 week", 14: "2 weeks", 30: "30 days", 90: "90 days" };
@@ -20,10 +21,11 @@
   const DIRN = { right: "Left to right", left: "Right to left", up: "Upwards", down: "Downwards" };
   const packDirs = () => { const L = window.BWScene && BWScene.lines(); return L ? L.directions : []; };
   const FIELDS = [
-    { k: "style", label: "Style", opts: STYLE, server: () => STYLE[d().style === "rail" || d().style === "plain" ? d().style : "pipes"] },
-    { k: "theme", label: "Theme", when: isPlain, first: "Dark (the default)", opts: { light: "Light (bright rooms)" }, hint: "Plain only. Light suits a bright office; dark glows less." },
-    { k: "direction", label: "Direction", when: () => packDirs().length > 1, opts: () => Object.fromEntries(packDirs().map(x => [x, DIRN[x]])),
-      server: () => DIRN[BWScene.direction(d().direction || "")], hint: "Which way the scene pack's lines grow. It offers only the directions it was drawn for." },
+    { k: "style", label: "Style", opts: STYLE, server: () => STYLE[d().style === "rail" || d().style === "ledger" ? d().style : "pipes"] },
+    { k: "theme", label: "Theme", when: isLedger, opts: THEME, server: () => (d().theme === "light" ? "light" : "dark"), hint: "Ledger only. Light suits a bright office; dark glows less." },
+    { k: "direction", label: "Direction", when: () => isLedger() || packDirs().length > 1, opts: () => (isLedger() ? DIRN : Object.fromEntries(packDirs().map(x => [x, DIRN[x]]))),
+      server: () => (isLedger() ? DIRN[DIRN[d().direction] ? d().direction : "right"] : DIRN[BWScene.direction(d().direction || "")]),
+      hint: () => (isLedger() ? "Which way Ledger's lines grow. Up and down put the repos side by side." : "Which way the scene pack's lines grow. It offers only the directions it was drawn for.") },
     { k: "orientation", label: "Orientation", first: "Automatic (by the screen's shape)", opts: { landscape: "Landscape", portrait: "Portrait (TV on its side)" }, hint: "Portrait stacks more, shorter lanes on a tall screen." },
     { k: "layout", label: "When repos don't fit", opts: LAYOUT, server: () => LAYOUT[d().layout === "scroll" ? "scroll" : "pages"] },
     { k: "zoom", label: "Zoom", slider: true, hint: "Screen pixels per scene pixel: smaller fits more. Below 1 the art is smoothed." },
@@ -122,7 +124,7 @@
     for (const f of FIELDS) {
       if (f.slider) {
         fields.append(zoomField(f));
-        if (f.hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = f.hint; fields.append(h); }
+        if (f.hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = typeof f.hint === "function" ? f.hint() : f.hint; fields.append(h); }
         if (Q.has(f.k)) { const u = document.createElement("div"); u.className = "url"; u.textContent = `The address sets ${f.k}=${Q.get(f.k)}, which wins over this.`; fields.append(u); }
         continue;
       }
@@ -135,7 +137,7 @@
       if (sel.value !== get(f.k)) sel.value = ""; // a stale stored value
       sel.addEventListener("change", () => { set(f.k, sel.value); if (window.BWTV) BWTV.refresh(); if (f.k === "style") render(); }); // style: the theme field comes and goes
       fields.append(lab, sel);
-      if (f.hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = f.hint; fields.append(h); }
+      if (f.hint) { const h = document.createElement("div"); h.className = "hint"; h.textContent = typeof f.hint === "function" ? f.hint() : f.hint; fields.append(h); }
       if (Q.has(f.k)) { const u = document.createElement("div"); u.className = "url"; u.textContent = `The address sets ${f.k}=${Q.get(f.k)}, which wins over this.`; fields.append(u); }
     }
   }

@@ -166,6 +166,20 @@
             <span class="style-name">Railway</span>
             <span class="hint">stations, branch lines and trains for releases</span>
           </label>
+          <label class="style-opt">
+            <input type="radio" name="style" value="ledger">
+            <img class="smooth" src="img/ledger.png" width="384" height="216" alt="">
+            <span class="style-name">Ledger</span>
+            <span class="hint">no pixel art: clean lines, people as initials, in any direction</span>
+          </label>
+        </div>
+        <div class="field" id="theme-field" hidden>
+          <label for="theme">Theme</label>
+          <select id="theme" name="theme">
+            <option value="">Dark (the default): glows less in a dim office</option>
+            <option value="light">Light: for bright rooms</option>
+          </select>
+          <span class="hint">Ledger's colours. A TV's quick settings, or <code>?theme=</code> in its address, can change it for that screen.</span>
         </div>
       </fieldset>
 
@@ -179,7 +193,7 @@
         <div class="field" id="direction-field" hidden>
           <label for="direction">Direction</label>
           <select id="direction" name="direction"></select>
-          <span class="hint">Which way this scene's lines grow. A pack that draws its own lines offers the directions it was drawn for; the TV uses the first if a direction isn't one of them.</span>
+          <span class="hint">Which way the lines grow. Ledger goes any way (up and down put the repos side by side); a pack that draws its own lines offers the directions it was drawn for, and the TV uses the first if a direction isn't one of them.</span>
         </div>
         <div class="field">
           <label for="snow">Snow</label>

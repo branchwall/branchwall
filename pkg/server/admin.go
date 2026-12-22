@@ -261,8 +261,8 @@ func (s *Server) getDisplay(w http.ResponseWriter, r *http.Request) {
 // validateDisplay checks a display setting; ps is the installed packs, for
 // worker and scene choices.
 func validateDisplay(d protocol.Display, ps packSet) error {
-	if d.Style != "pipes" && d.Style != "rail" {
-		return errors.New(`style must be "pipes" or "rail"`)
+	if d.Style != "pipes" && d.Style != "rail" && d.Style != "ledger" {
+		return errors.New(`style must be "pipes", "rail" or "ledger"`)
 	}
 	if d.Timezone != "" {
 		if len(d.Timezone) > 64 {
@@ -302,6 +302,7 @@ func validateDisplay(d protocol.Display, ps packSet) error {
 		{"merge_anim", d.MergeAnim, []string{"", "confetti", "none"}},
 		{"delete_anim", d.DeleteAnim, []string{"", "fade", "none"}},
 		{"header_people", d.HeaderPeople, []string{"", "people", "totals", "none"}},
+		{"theme", d.Theme, []string{"", "dark", "light"}},
 	} {
 		if !slices.Contains(f.ok, f.v) {
 			return fmt.Errorf("%s must be one of %q", f.name, f.ok)

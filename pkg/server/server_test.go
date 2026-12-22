@@ -46,6 +46,8 @@ func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, n
 var testStatic = fstest.MapFS{
 	"tv/index.html":       {Data: []byte("<!doctype html><title>tv</title>")},
 	"tv/app.js":           {Data: []byte("console.log(1)")},
+	"tv/fonts/f.woff2":    {Data: []byte("wOF2")},
+	"tv/secret.json":      {Data: []byte("{}")},
 	"settings/index.html": {Data: []byte("<!doctype html><title>settings</title>")},
 }
 
