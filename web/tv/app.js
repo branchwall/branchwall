@@ -115,22 +115,26 @@
   // A scene pack that draws its own lines (scene.lines) is drawn by the scene engine
   // (engine.js), in a direction it declares: ?direction= (or the quick settings), else
   // display.direction, else the pack's first (BWScene.direction). ?style= still wins.
+  // Ledger is the default: display.style "ledger", or a state that names no style.
   function pickStyle() {
     const q = pref("style");
     if (q === "pipes" || q === "rail") return q;
+    const ds = state && state.display && state.display.style;
+    const pixel = ds === "pipes" || ds === "rail";
     // Ledger (ledger.js) draws its own lines in any direction, and a scene pack does not
     // apply to it: ?style=ledger or ledger-up (or display.style "ledger"), its direction
     // from the address, the quick settings or display.direction. view=states: left to right.
     const ql = /^ledger(?:-(right|up|down|left))?$/.exec(q || "");
-    if (ql || (!q && state && state.display && state.display.style === "ledger")) {
+    const ledger = () => {
       const d = VIEW === "states" ? "right" : (ql && ql[1]) || pref("direction") || (state && state.display && state.display.direction) || "";
       return "ledger-" + (["right", "up", "down", "left"].includes(d) ? d : "right");
-    }
+    };
+    if (ql || (!q && !pixel)) return ledger();
     // The scene engine, for a scene pack with its own lines: ?style=lines-up (or
     // ?direction=up, quick settings, display.direction) picks one of the pack's directions.
     const qd = /^lines-(right|up|down|left)$/.exec(q || "");
     if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction((qd && qd[1]) || pref("direction") || (state && state.display && state.display.direction) || "");
-    return (state && state.display && state.display.style === "rail") ? "rail" : "pipes";
+    return pixel ? ds : ledger();
   }
 
   // ---------------------------------------------------------------- zoom

@@ -245,12 +245,16 @@ function gClock(x, yc, s, c) { const cx = x + s / 2, r = s * 0.36; ring(cx, yc, 
 function gBang(x, yc, s, c, bg) { const cx = x + s / 2; dot(cx, yc, s * 0.42, c); g.fillStyle = bg || TH.card; g.fillRect(cx - s * 0.06, yc - s * 0.24, s * 0.12, s * 0.28); dot(cx, yc + s * 0.18, s * 0.065, bg || TH.card); }
 function gMerge(x, yc, s, c) { const a = x + s * 0.25, b = x + s * 0.75; g.beginPath(); g.moveTo(a, yc - s * 0.35); g.lineTo(a, yc + s * 0.35); g.moveTo(a, yc - s * 0.15); g.quadraticCurveTo(a, yc + s * 0.1, b, yc + s * 0.1); g.strokeStyle = c; g.lineWidth = s * 0.13; g.stroke(); dot(b, yc + s * 0.1, s * 0.13, c); }
 function gZ(x, yc, s, c) { mark(() => text("z", x + s / 2, yc, s * 0.95, 700, c, "center")); }
-// Where a session runs: Linux a terminal prompt, Windows four panes, macOS a command-key
+// Where a session runs: Linux a terminal prompt, Windows an app window, macOS a command-key
 // loop; a remote session a cloud. Neutral marks, not the makers' logos.
 function gOS(x, yc, s, os, c) {
   const y = yc - s / 2;
   g.save(); g.strokeStyle = c; g.fillStyle = c; g.lineWidth = Math.max(1, s * 0.11); g.lineCap = "round"; g.lineJoin = "round";
-  if (os === "windows") { const q = s * 0.42, d = s * 0.1; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g.fillRect(x + i * (q + d), y + j * (q + d) + s * 0.02, q, q); }
+  if (os === "windows") { // an app window: an outline with a solid title bar, square corners
+    const t = y + s * 0.1, h = s * 0.8, bar = s * 0.26;
+    g.lineCap = "butt"; g.lineJoin = "miter";
+    g.strokeRect(x + 0.5, t, s - 1, h); g.fillRect(x + 0.5, t, s - 1, bar);
+  }
   else if (os === "macos") {
     const r = s * 0.15, a = x + s * 0.32, b = x + s * 0.68, t = y + s * 0.32, u = y + s * 0.68;
     g.beginPath(); g.moveTo(a, t); g.lineTo(b, t); g.lineTo(b, u); g.lineTo(a, u); g.closePath(); g.stroke();

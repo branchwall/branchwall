@@ -31,13 +31,19 @@ function check(cond, msg) { if (!cond) throw new Error("check failed: " + msg); 
 
     await page.goto(BASE + "/settings/#display/scene");
     await page.waitForSelector(".style-opt img.smooth", { state: "visible" });
-    // Pipes by default: no theme, and no directions without a pack that draws its own lines.
-    check(await page.isChecked('input[name="style"][value="pipes"]'), "pipes by default");
-    check(!(await visible("#theme-field")), "theme hidden for pipes");
-    check(!(await visible("#direction-field")), "direction hidden without a lines pack");
+    // Ledger by default (nothing saved yet), with its theme and directions.
+    check(await page.isChecked(ledgerRadio), "ledger by default");
+    check(await visible("#theme-field"), "theme shows for the default ledger");
+    check(await visible("#direction-field"), "direction shows for the default ledger");
+    check(await page.isDisabled("#display-save"), "clean with the default");
     check(await page.evaluate(() => { const i = document.querySelector(".style-opt img.smooth"); return i.complete && i.naturalWidth === 384; }), "Ledger's preview image loads");
 
-    // Ledger: the theme and the four directions show.
+    // Pipes: no theme, and no directions without a pack that draws its own lines.
+    await page.click('.style-opt:has(input[name="style"][value="pipes"])');
+    check(!(await visible("#theme-field")), "theme hidden for pipes");
+    check(!(await visible("#direction-field")), "direction hidden without a lines pack");
+
+    // Ledger again: the theme and the four directions show.
     await page.click(".style-opt:has(" + ledgerRadio + ")");
     check(await page.isChecked(ledgerRadio), "ledger picked");
     check(await visible("#theme-field"), "theme shows for ledger");

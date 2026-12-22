@@ -8,3 +8,12 @@
   the same. Dark by default, with a light theme for bright rooms. Pick it in Settings →
   Display → Scene (with its theme and direction), with `?style=ledger` (`&theme=light`,
   `&direction=up`), or from a TV's quick settings.
+
+### Changed
+- TV: Ledger is now the default style, dark, with its lanes left to right. A server whose
+  display settings were saved at least once (any save on Settings → Display) keeps the style
+  it saved, Pipeworks included. A server where Display was never saved was showing Pipeworks
+  by default and shows Ledger after the upgrade. To go back, pick Pipes or Railway in
+  Settings → Display → Scene and save, or add `?style=pipes` (or `?style=rail`) to one TV's
+  address, or choose it in that TV's quick settings. Scene packs apply to Pipeworks and
+  Branch Line only, so a board that uses one needs one of those styles.

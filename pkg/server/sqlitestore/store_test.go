@@ -490,3 +490,33 @@ func TestViewsRoundTrip(t *testing.T) {
 		t.Fatalf("cleared: %+v %v", got, err)
 	}
 }
+
+// Ledger is the default style for a store that never saved display settings;
+// a saved display keeps its style, including one saved before Ledger was the
+// default (the style was always written out).
+func TestDisplayDefaultStyleAndSavedStyle(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if d, err := st.Display(ctx); err != nil || d.Style != "ledger" {
+		t.Fatalf("never saved: style %q, %v", d.Style, err)
+	}
+	// As an older version wrote it (Pipeworks, no theme or direction).
+	if err := st.setMeta(ctx, "display", `{"style":"pipes","oddjobs":true,"nicks":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.Display(ctx); err != nil || d.Style != "pipes" {
+		t.Fatalf("saved pipes: style %q, %v", d.Style, err)
+	}
+	d, _ := st.Display(ctx)
+	d.Style = "rail"
+	if err := st.SetDisplay(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.Display(ctx); err != nil || d.Style != "rail" {
+		t.Fatalf("saved rail: style %q, %v", d.Style, err)
+	}
+}

@@ -1250,7 +1250,7 @@ ${run}
     if (box.dataset.ready) return;
     box.dataset.ready = "1";
     const sel = document.getElementById(box.dataset.for), names = { pipes: "Pipes", rail: "Railway", ledger: "Ledger" };
-    let style = "pipes";
+    let style = form.elements.style.value || "ledger";
     const key = box.dataset.demo === "merge" ? "merge_anim" : "delete_anim";
     const src = () => "../tv/?state=sample-state.json&now=state&fps=24&layout=pages&snow=off&style=" + style +
       "&demo=" + box.dataset.demo + "&" + key + "=" + encodeURIComponent(sel.value || "full");
@@ -1379,7 +1379,7 @@ ${run}
   // Ledger draws its own lines in any of the four (and no pack's): left to right is its default.
   const LEDGER_DIRS = ["right", "up", "down", "left"];
   const packDirections = id => { const p = validPacks().find(p => p.id === id); return p && p.scene?.includes("lines") ? (p.directions?.length ? p.directions : ["right"]) : []; };
-  const styleNow = () => form.elements.style.value || "pipes";
+  const styleNow = () => form.elements.style.value || "ledger";
   const directionsFor = (style, scene) => (style === "ledger" ? LEDGER_DIRS : packDirections(scene));
   function fillDirections(value) {
     const ledger = styleNow() === "ledger";
@@ -1390,7 +1390,7 @@ ${run}
   }
   // The saved direction, as the select holds it: "" for the first (or no choice).
   const normDirection = (d, scene, style) => { const dirs = directionsFor(style, scene); return dirs.indexOf(d) > 0 ? d : ""; };
-  const normStyle = v => (v === "rail" || v === "ledger" ? v : "pipes");
+  const normStyle = v => (v === "pipes" || v === "rail" ? v : "ledger"); // Ledger is the default
   // Ledger's theme only shows with Ledger; its directions replace the pack's.
   function styleChanged() {
     $("#theme-field").hidden = styleNow() !== "ledger";
@@ -1539,7 +1539,7 @@ ${run}
     const dimOn = $("#dim-on").checked;
     return {
       ...displaySaved,
-      style: form.elements.style.value || "pipes",
+      style: form.elements.style.value || "ledger",
       theme: $("#theme").value === "light" ? "light" : "",
       oddjobs: form.elements.oddjobs.checked,
       nicks: form.elements.nicks.checked,
@@ -1751,7 +1751,7 @@ ${run}
     for (const d of dirs) names["lines:" + d] = DIRECTION_NAMES[d];
     const box = h("div.pack-preview", { hidden: true });
     const src = st => "../tv/?state=sample-state.json&now=state&fps=12" +
-      (st.startsWith("lines:") ? "&scene=" + encodeURIComponent(p.id) + "&direction=" + st.slice(6)
+      (st.startsWith("lines:") ? "&style=lines-" + st.slice(6) + "&scene=" + encodeURIComponent(p.id) + "&direction=" + st.slice(6)
         : "&style=" + st + "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "")) +
       (p.workers ? "&workers=" + encodeURIComponent(p.id) : "");
     const show = st => {

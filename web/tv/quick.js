@@ -11,7 +11,7 @@
   const Q = new URLSearchParams(location.search);
 
   const STYLE = { pipes: "Pipeworks", rail: "Branch Line", ledger: "Ledger (no pixel art)" };
-  const isLedger = () => /^ledger/.test(Q.get("style") || get("style") || d().style || "");
+  const isLedger = () => { const s = Q.get("style") || get("style") || d().style || ""; return /^ledger/.test(s) || (s !== "pipes" && s !== "rail" && !/^lines/.test(s)); }; // Ledger is the default
   const THEME = { dark: "Dark", light: "Light (bright rooms)" };
   const LAYOUT = { pages: "Rotate screens", scroll: "One scrolling column" };
   const SNOW = { "": "When the scene has it", on: "On", off: "Off" };
@@ -21,7 +21,7 @@
   const DIRN = { right: "Left to right", left: "Right to left", up: "Upwards", down: "Downwards" };
   const packDirs = () => { const L = window.BWScene && BWScene.lines(); return L ? L.directions : []; };
   const FIELDS = [
-    { k: "style", label: "Style", opts: STYLE, server: () => STYLE[d().style === "rail" || d().style === "ledger" ? d().style : "pipes"] },
+    { k: "style", label: "Style", opts: STYLE, server: () => STYLE[d().style === "pipes" || d().style === "rail" ? d().style : "ledger"] },
     { k: "theme", label: "Theme", when: isLedger, opts: THEME, server: () => (d().theme === "light" ? "light" : "dark"), hint: "Ledger only. Light suits a bright office; dark glows less." },
     { k: "direction", label: "Direction", when: () => isLedger() || packDirs().length > 1, opts: () => (isLedger() ? DIRN : Object.fromEntries(packDirs().map(x => [x, DIRN[x]]))),
       server: () => (isLedger() ? DIRN[DIRN[d().direction] ? d().direction : "right"] : DIRN[BWScene.direction(d().direction || "")]),

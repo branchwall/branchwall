@@ -186,6 +186,12 @@ async function tvShots() {
       await tvShot(`${TV}/workers-${w}-${k}-${style}-office.png`, s + OFFICE + "&workers=" + w);
     }
   }
+  // Ledger, the default style: dark, and light with its lanes going up. Its settings picture
+  // is scaled smoothly, as it is drawn.
+  const ledger = await tvShot(`${TV}/ledger-1-office.png`, "style=ledger&" + OFFICE);
+  const lthumb = path.join(ROOT, "web/settings/img/ledger.png");
+  fs.writeFileSync(lthumb, await compose(384, 216, "#000000", [{ png: ledger, x: 0, y: 0, w: 384, h: 216 }])); done(lthumb);
+  await tvShot(`${TV}/ledger-2-light-up.png`, "style=ledger&theme=light&direction=up&" + OFFICE);
   await tvShot(`${TV}/pipes-9-offline.png`, "style=pipes&state=sample-state.json&now=state", { offline: generated });
   await tvShot(`${TV}/rail-9-workers-original.png`, "style=rail&" + OFFICE + "&workers=peg");
 }
