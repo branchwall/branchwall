@@ -8,8 +8,9 @@
 //   go build -o /tmp/bw-server ./cmd/branchwall-server
 //   npm ci --prefix tools/uitest && npx --prefix tools/uitest playwright-core install chromium   # once
 //   node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] \
-//     [--sizes fast|all|heavy|every|name,name] [--styles rail,ledger-up,...] [--port 18370] [--json <file>]
-// or: make tv-sizes [SIZES=...] [CHROME=...]
+//     [--sizes fast|all|heavy|every|name,name] [--styles rail,ledger-up,...] [--part k/n] [--plan]
+//     [--port 18370] [--json <file>]
+// or: make tv-sizes [SIZES=...] [STYLES=...] [PART=k/n] [CHROME=...]
 //
 // It starts its own server (--state-file web/tv/sample-state.json, a throw-away
 // data directory, the example lines pack in its packs folder) and stops it at the end.
@@ -30,7 +31,8 @@ const SERVER = opt("server", ""), CHROME = opt("chrome", "") || (() => { try { c
 const PORT = Number(opt("port", "18370"));
 const BASE = `http://127.0.0.1:${PORT}`;
 const JSON_OUT = opt("json", "");
-if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|heavy|every|names] [--styles a,b] [--port N] [--json file]"); process.exit(2); }
+const PLAN = args.includes("--plan"); // print which size runs which styles (in this part) and stop
+if (!PLAN && (!SERVER || !CHROME)) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|heavy|every|names] [--styles a,b] [--part k/n] [--plan] [--port N] [--json file]"); process.exit(2); }
 
 // ---------------------------------------------------------------- what is checked
 // Screens: CSS viewport and device pixel ratio, from web/settings/screens.js (the
@@ -84,17 +86,48 @@ const isKnown = (size, style, check, msg) => KNOWN.find(k => (k.size === "*" || 
 // The sizes to open, and which styles run at a size: "all" skips the heavy runs,
 // "heavy" runs nothing else; "fast", "every" and names run every style at each size.
 const SIZES_OPT = opt("sizes", "all");
-const runs = (size, style) => SIZES_OPT === "all" ? !isHeavy(size, style) : SIZES_OPT === "heavy" ? isHeavy(size, style) : true;
+const inSet = (size, style) => SIZES_OPT === "all" ? !isHeavy(size, style) : SIZES_OPT === "heavy" ? isHeavy(size, style) : true;
 function pickSizes(v) {
-  if (v === "all" || v === "heavy") return SIZES.filter(s => STYLES.some(st => runs(s, st)));
+  if (v === "all" || v === "heavy" || v === "every") return SIZES;
   if (v === "fast") return SIZES.filter(s => s.fast);
-  if (v === "every") return SIZES;
   const want = v.split(",");
   const out = SIZES.filter(s => want.includes(s.name));
   if (out.length !== want.length) { console.error("unknown size in --sizes; known: fast, all, heavy, every, " + SIZES.map(s => s.name).join(", ")); process.exit(2); }
   return out;
 }
-const sizes = pickSizes(SIZES_OPT);
+// --part k/n: this process runs one of n parts of the chosen runs, so CI can run the
+// parts side by side on separate machines (ci.yml and release.yml). Every size in every
+// style it runs at is one unit; the units are shared out by a rough guess at their time
+// (seconds in CI's software rendering, from past runs: it grows with the screen's device
+// pixels, far faster for Ledger, which draws at the screen's resolution), heaviest
+// first, each to the lightest part so far. The split depends only on --sizes, --styles
+// and n, so the n processes agree on it and together run everything exactly once.
+const PART = (v => {
+  if (!v) return null;
+  const m = /^(\d+)\/(\d+)$/.exec(v), k = m && Number(m[1]), n = m && Number(m[2]);
+  if (!m || n < 1 || k < 1 || k > n) { console.error("--part is k/n, for example 2/4"); process.exit(2); }
+  return { k, n };
+})(opt("part", ""));
+const guess = (size, style) => 8 + (columns(style) ? 0 : 40) /* the scroll scenario waits for the scroll */ + size.w * size.h * size.dpr * size.dpr / 1e6 * (isLedger(style) ? 8 : 0.75);
+const PART_OF = (() => {
+  const of = new Map();
+  if (!PART) return of;
+  const units = [];
+  for (const size of pickSizes(SIZES_OPT)) for (const style of STYLES) if (inSet(size, style)) units.push({ key: size.name + "|" + style, t: guess(size, style) });
+  const load = new Array(PART.n).fill(0);
+  units.map((u, i) => ({ ...u, i })).sort((x, y) => y.t - x.t || x.i - y.i).forEach(u => {
+    const to = load.indexOf(Math.min(...load));
+    load[to] += u.t; of.set(u.key, to + 1);
+  });
+  of.total = units.length;
+  return of;
+})();
+const runs = (size, style) => inSet(size, style) && (!PART || PART_OF.get(size.name + "|" + style) === PART.k);
+const sizes = pickSizes(SIZES_OPT).filter(s => STYLES.some(st => runs(s, st)));
+if (PLAN) {
+  for (const size of sizes) console.log(size.name + ": " + STYLES.filter(st => runs(size, st)).join(" "));
+  process.exit(0);
+}
 
 // ---------------------------------------------------------------- states
 const sample = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/sample-state.json"), "utf8"));
@@ -489,8 +522,15 @@ async function view(browser, size, style, fail, note) {
   }));
   try {
     await settle(page);
-    await sleep(300);
-    const v = await page.evaluate(() => __bw.inspect());
+    // The first frame may be drawn before the stream's state (with the unknown-view
+    // notice) arrives, and at 16K a Ledger frame takes seconds in software rendering:
+    // wait for the frame that has the message, up to 60 s, not a fixed 300 ms.
+    let v = null;
+    for (let i = 0; i < 200; i++) {
+      await sleep(300);
+      v = await page.evaluate(() => __bw.inspect());
+      if (v.sc.repoCount === 0 && v.texts.some(t => t.s.includes("view does not exist"))) break;
+    }
     if (v.sc.repoCount !== 0) fail("view", `unknown view shows ${v.sc.repoCount} lanes`);
     if (!v.texts.some(t => t.s.includes("view does not exist"))) fail("view", "no unknown-view message");
     if (!asked.length || asked.some(u => !u.endsWith("?view=nope"))) fail("view", `requests without the view: ${asked.join(" ")}`);
@@ -565,7 +605,7 @@ const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["m
       const ts = Date.now(), hit = new Set();
       let peak = 0;
       const styles = STYLES.filter(st => runs(size, st));
-      const left = STYLES.filter(st => !styles.includes(st));
+      const left = STYLES.filter(st => !inSet(size, st)); // heavy runs; another part's are not listed
       console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)` +
         (left.length ? `; not here: ${left.join(", ")} (heavy: --sizes heavy)` : ""));
       for (const st of left) skipped.push(`${st}@${size.name}`);
@@ -595,7 +635,7 @@ const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["m
     await stopServer();
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
-  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}), ${ran} runs` +
+  console.log(`\n${PART ? `part ${PART.k} of ${PART.n}: ` : ""}${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}), ${ran} runs` +
     (skipped.length ? ` (heavy, left for --sizes heavy: ${skipped.join(", ")})` : "") +
     ` in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
   process.exit(failed ? 1 : 0);

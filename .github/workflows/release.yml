@@ -8,7 +8,8 @@
 #             that signature against deploy/release-key.pub, upload the
 #             signed set. Runs nothing from the build but the files it made.
 #   tv-heavy  the TV page's heavy size checks (make tv-sizes SIZES=heavy: 16K,
-#             and Ledger at 8K), which pull requests leave out. No secrets.
+#             and Ledger at 8K), which pull requests leave out; four
+#             machines side by side. No secrets.
 #   image     build and push the server image to GHCR (marked official), once
 #             build and tv-heavy have passed. No secrets.
 #   attest    attest build provenance for every binary and the image. The
@@ -172,6 +173,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4] # side by side: PART=k/4 shares the runs out (tools/uitest/README.md)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,7 +193,9 @@ jobs:
         run: |
           npm ci --prefix tools/uitest --ignore-scripts
           npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
-      - name: TV page, the heavy runs (16K; Ledger at 8K)
+      - name: TV page, the heavy runs (16K; Ledger at 8K), one part of four
+        env:
+          PART: ${{ matrix.part }}/4
         run: make tv-sizes SIZES=heavy
 
   image:

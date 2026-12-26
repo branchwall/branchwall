@@ -81,12 +81,66 @@ jobs:
           $positional = $params.Values | Where-Object { $_.ParameterSets.Values | Where-Object { $_.Position -ge 0 } }
           $positional = @($positional); if ($positional.Count -ne 1 -or $positional[0].Name -ne "Code") { "positional parameters: $($positional.Name)"; exit 1 }
 
-  # The TV page at screen sizes from 720p to 8K, ultrawide, portrait and high
-  # DPR, and the settings page's previews of it at those sizes, in headless
-  # Chromium (tools/uitest/README.md). Its own job, so the other jobs are not
-  # slowed by installing a browser; it runs alongside them. SIZES=all leaves
-  # out the heavy runs (16K, and Ledger at 8K); tv-heavy runs those.
+  # The TV page at every screen size and device pixel ratio, in headless
+  # Chromium (tools/uitest/README.md). SIZES=all leaves out the heavy runs
+  # (16K, and Ledger at 8K). The runs are shared between four machines that
+  # work side by side (PART=k/4: the script splits them so that together the
+  # parts run everything exactly once), which takes about a third of the time
+  # of one machine doing them all.
+  tv-sizes-part:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false # a failure in one part should not hide the others'
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: install playwright-core and its Chromium
+        # Versions pinned in tools/uitest/package-lock.json; the browser build
+        # is the one that playwright-core version names.
+        run: |
+          npm ci --prefix tools/uitest --ignore-scripts
+          npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
+      - name: TV page at every size, but not the heavy runs (one part of four)
+        env:
+          PART: ${{ matrix.part }}/4
+        run: make tv-sizes SIZES=all
+      - name: settings page previews at every screen they offer
+        if: matrix.part == 1
+        run: make settings-preview SIZES=all
+
+  # The one check that branch rules require: it passes only when every part
+  # above passed. (A required check must have one fixed name, and the parts
+  # are named "tv-sizes-part (1)" and so on.)
   tv-sizes:
+    if: always()
+    needs: tv-sizes-part
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: every part passed
+        env:
+          RESULT: ${{ needs.tv-sizes-part.result }}
+        run: |
+          echo "tv-sizes-part: $RESULT"
+          test "$RESULT" = success
+
+  # Ledger at 8K (tools/uitest/README.md): it draws at the screen's own
+  # resolution and is slow in software rendering, too slow for every pull
+  # request, so it runs after a merge to main. The release workflow runs all
+  # the heavy runs (this, and 16K in every style) before it publishes anything.
+  tv-ledger-8k:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,37 +160,8 @@ jobs:
         run: |
           npm ci --prefix tools/uitest --ignore-scripts
           npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
-      - name: TV page at every size, but not the heavy runs
-        run: make tv-sizes SIZES=all
-      - name: settings page previews at every screen they offer
-        run: make settings-preview SIZES=all
-
-  # The heavy runs (tools/uitest/README.md): 16K (15360x8640) in every style,
-  # over 1 GB of browser memory, and Ledger at 8K and 16K, which draws at the
-  # screen's own resolution and is slow in software rendering. Too slow for
-  # every pull request, so they run after a merge to main, and the release
-  # workflow runs them again before it publishes anything.
-  tv-heavy:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      - name: install playwright-core and its Chromium
-        run: |
-          npm ci --prefix tools/uitest --ignore-scripts
-          npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
-      - name: TV page, the heavy runs (16K; Ledger at 8K)
-        run: make tv-sizes SIZES=heavy
+      - name: TV page, Ledger at 8K in every direction
+        run: make tv-sizes SIZES=8k STYLES=ledger-right,ledger-up,ledger-down,ledger-left
 
   docker:
     runs-on: ubuntu-latest
