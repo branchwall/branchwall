@@ -5,7 +5,7 @@ Checks that run the real pages in headless Chromium. None is part of
 
 | Script | What | How it runs |
 |---|---|---|
-| [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes` and `tv-heavy` CI jobs, and the release workflow's `tv-heavy` job |
+| [`tv-resolutions.js`](tv-resolutions.js) | the TV page at screen sizes from 720p to 16K | `make tv-sizes`; the `tv-sizes-part` and `tv-ledger-8k` CI jobs, and the release workflow's `tv-heavy` job |
 | [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
 | [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`views.js`](views.js) | the settings page's views (Repos tab: make, rename, delete, tick repos) and the TV page with `?view=`, an unknown view included | `TestSettingsViewsUI` in `pkg/server`, with `BW_UI_TEST=1` |
@@ -31,14 +31,16 @@ which the settings page's previews offer too (all but 16K); this script adds whi
 are `fast` and which runs are heavy.
 
 ```
-make tv-sizes                  # SIZES=all: every size and style but the heavy runs (about 25 minutes in CI)
+make tv-sizes                  # SIZES=all: every size and style but the heavy runs (about 25 minutes on one CI machine)
 make tv-sizes SIZES=fast       # 720p, 1080p, 4K, 3440x1440, portrait 1080, 4K at DPR 2, 1080p at DPR 1.5
 make tv-sizes SIZES=heavy      # the heavy runs alone: 16K in every style, and Ledger at 8K
 make tv-sizes SIZES=every      # every size in every style (all + heavy)
 make tv-sizes SIZES=1440p,8k   # by name, every style (the list is SIZES in the script)
+make tv-sizes PART=2/4          # the second of four parts of the chosen runs (below)
+make tv-sizes SIZES=8k STYLES=ledger-up,ledger-down   # only these styles
 ```
 
-`--styles` (no make variable; run the script directly) limits a run to some
+`--styles` (`STYLES=` with make) limits a run to some
 styles, for example `--styles ledger-right,ledger-up`. The names are `pipes`,
 `rail`, `lines-right` … `lines-left` and `ledger-right` … `ledger-left`.
 
@@ -52,18 +54,28 @@ Ledger at 720p to 4K, ultrawide (up to 5120×1440) and portrait (up to 4K)
 stays in `all`, in every direction and scenario; Pipeworks, Branch Line and
 the scene engine (`lines-*`) run at 8K in `all` as before.
 
+**Parts.** `--part k/n` (`PART=k/n` with make) runs one of `n` parts of the
+chosen runs, so CI can run the parts side by side on separate machines. Each
+size in each style is one unit; the script shares the units out by a rough
+guess at their time, and the split depends only on `--sizes`, `--styles` and
+`n`, so the `n` processes together run everything exactly once. `--plan`
+prints which sizes and styles a command would run, and stops.
+
 Where they run in CI (`.github/workflows/`):
 
 | Job | Runs | When |
 |---|---|---|
-| `ci.yml` `tv-sizes` | `SIZES=all`, then `make settings-preview SIZES=all` | every pull request and push to `main` (a required check) |
-| `ci.yml` `tv-heavy` | `SIZES=heavy` | pushes to `main` (after a merge) |
-| `release.yml` `tv-heavy` | `SIZES=heavy` | every `v*` tag; the image push and the publish wait for it |
+| `ci.yml` `tv-sizes-part` (four machines) | `SIZES=all PART=k/4`; part 1 then runs `make settings-preview SIZES=all` | every pull request and push to `main` |
+| `ci.yml` `tv-sizes` | nothing itself: passes when all four parts passed | with them (the required check) |
+| `ci.yml` `tv-ledger-8k` | `SIZES=8k`, the four Ledger styles | pushes to `main` (after a merge) |
+| `release.yml` `tv-heavy` (four machines) | `SIZES=heavy PART=k/4` | every `v*` tag; the image push and the publish wait for it |
 
 So a pull request that touches the TV page is checked at every size but the
-heavy runs, and a release cannot be published until the heavy runs pass on its
-commit. Run `make tv-sizes SIZES=heavy` locally before merging a change that
-could matter only at 8K or 16K.
+heavy runs, Ledger at 8K is checked after each merge, and a release cannot be
+published until every heavy run passes on its commit: 16K runs only there (no
+real screen is 16K; it is the margin beyond 8K). Run
+`make tv-sizes SIZES=heavy` locally before merging a change that could matter
+only at 8K or 16K.
 
 `make tv-sizes` builds `bin/branchwall-server`, and the script starts it on
 `127.0.0.1:18370` with `--state-file web/tv/sample-state.json` and a throw-away
