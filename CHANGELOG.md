@@ -7,6 +7,38 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.3.0 (2026-12-26)
+
+A new default TV style, Ledger, with no pixel art; a new look for the settings page with a Device / Light / Dark switch; and a choice of how the TV shows each session's operating system. Servers that never saved their Display settings move from Pipeworks to Ledger (see Changed).
+
+### Added
+- Settings page: a Device / Light / Dark switch in the top bar, on the sign-in screen too. Device follows the browser or system, as before; Light and Dark stick. The choice is kept in this browser only (each browser and device chooses for itself), not on the server. TV screens are not affected.
+- TV: a third built-in style, Ledger, for offices that want the board to look like a tool
+  rather than a game: no pixel art, smooth lines with rounded corners, commit dots, people
+  as their initials on a disc in their colour, states, CI and pull request markers as flat
+  chips, and a calm fade when a branch is deleted. Its lanes run in any direction (left to
+  right, right to left, up or down), in landscape and portrait. It draws at the screen's
+  own resolution with a bundled font (Inter, SIL Open Font License 1.1), so every TV looks
+  the same. Dark by default, with a light theme for bright rooms. Pick it in Settings →
+  Display → Scene (with its theme and direction), with `?style=ledger` (`&theme=light`,
+  `&direction=up`), or from a TV's quick settings.
+  It follows the setting for the operating system after a person's name: its own icons, the
+  words `linux`, `win` and `mac` on a flat chip, or nothing.
+- Display setting for how the TV shows the operating system each session runs on, after the worker's name: the icons as before (the default), a short word (`linux`, `win`, `mac`), or nothing. On the settings page under Display → Workers, per screen in the TV's quick settings, or with `?os=icons`, `text` or `none` in its address. The cloud on a remote session is not affected.
+
+### Changed
+- Settings page: a new look, warm stone and amber in light and graphite and amber in dark, with square status lights, denser ruled tables and small mono section labels. Light is now the default; the page turns dark when the browser or system asks for dark. The brand bar is light in the light scheme too. TV screens are unchanged.
+- TV: Ledger is now the default style, dark, with its lanes left to right. A server whose
+  display settings were saved at least once (any save on Settings → Display) keeps the style
+  it saved, Pipeworks included. A server where Display was never saved was showing Pipeworks
+  by default and shows Ledger after the upgrade. To go back, pick Pipes or Railway in
+  Settings → Display → Scene and save, or add `?style=pipes` (or `?style=rail`) to one TV's
+  address, or choose it in that TV's quick settings. Scene packs apply to Pipeworks and
+  Branch Line only, so a board that uses one needs one of those styles.
+
+### Fixed
+- TV: on the states sheet (`?view=states`), the walking worker has a cell of its own, "On the move", with a track to walk on and what it means, instead of pacing over the key.
+
 ## v0.2.0 (2026-12-20)
 
 Per-field privacy settings and a team policy, views for TVs that show only some repos, markers for the PR facts teams track, and scene packs that draw their own lines in any direction. The agent sends nothing about work outside the board's repos, and the server reads GitHub through a fixed list of calls.
