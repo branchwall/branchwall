@@ -1054,8 +1054,11 @@ function render(ctx, t, overlay) {
 }
 // The screen's device pixels per scene pixel (app.js, from the zoom): the canvas is drawn
 // that many times the scene's size, rounded up to a whole number (then shrunk smoothly).
+// MAX_DETAIL caps it: 8 is an 8K screen's own resolution, and a 16K canvas would cost
+// four times the memory for detail nobody can see; past it the canvas is scaled up smoothly.
+const MAX_DETAIL = 8;
 function setScale(s) {
-  const d = Math.max(1, Math.min(8, Math.ceil((Number(s) || 1) - 1e-6)));
+  const d = Math.max(1, Math.min(MAX_DETAIL, Math.ceil((Number(s) || 1) - 1e-6)));
   if (d === DET) return false;
   DET = d; if (STATIC) { STATIC = buildStatic(); BUILT = builtKey(); }
   return true;
@@ -1075,7 +1078,7 @@ function layoutFor(w, h) {
 return {
   W, H, W0, H0, portrait: PORT, direction: DIR, vertical: VERT, scale: 2, layoutFor, header: HEADER, footFor,
   foot0: VERT ? FOOT0V : H0 - Math.round(HEADER + PAGE_U0 * LANE_H),
-  setScene: sc => { HAS_SCENE = true; setScene(sc); }, render, setScale, drawStatus, smooth: true, get detail() { return DET; },
+  setScene: sc => { HAS_SCENE = true; setScene(sc); }, render, setScale, drawStatus, smooth: true, get detail() { return DET; }, maxDetail: MAX_DETAIL,
 };
 };
 // One renderer per direction, so app.js can switch between them as styles ("ledger" is right).

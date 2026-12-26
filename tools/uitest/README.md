@@ -99,7 +99,7 @@ drawn differently. For every view:
 | scroll, viewport, centre | the page has no scrollbars; the canvas is inside the window and centred |
 | orientation | a window taller than wide gets the portrait layout (a 9:16 canvas), any other the landscape one |
 | fill | the canvas fills at least 82% of the window in its limiting direction (a 16:9 scene, or 9:16 in portrait, cannot fill an ultrawide screen both ways; 82% is fitCanvas's own limit for keeping a whole-number scale) |
-| crisp | `image-rendering` is pixelated, scene pixels are square, and the device pixels per scene pixel are a whole number whenever the window allows one (a whole-number scale that fills at least 82%, counted in device pixels) or the canvas is zoomed out |
+| crisp | `image-rendering` is pixelated, scene pixels are square, and the device pixels per scene pixel are a whole number whenever the window allows one (a whole-number scale that fills at least 82%, counted in device pixels) or the canvas is zoomed out. Ledger, which is not pixel art, must instead draw at the screen's resolution or finer, up to its cap of 8 canvas pixels per scene pixel (an 8K screen); at 16K it draws at the cap and is scaled up smoothly |
 | text | the smallest text line is at least 1/75 of the screen's short side (1/80 below 1080 device pixels), see below |
 | labels | every text box is inside the visible canvas and not cut off (in the scroll layout the window's edges may cut lane text: that is the scrolling) |
 | header, ticker | there is text in the header band and in the footer below the lanes |

@@ -225,7 +225,7 @@ function instrument() {
       scroll: [de.scrollWidth, de.scrollHeight, document.body.scrollWidth, document.body.scrollHeight],
       rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height }, cv: [cv.width / D, cv.height / D],
       rendering: getComputedStyle(cv).imageRendering,
-      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null, smooth: !!r.smooth, detail: r.detail || 1 },
+      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null, smooth: !!r.smooth, detail: r.detail || 1, maxDetail: r.maxDetail || Infinity },
       composite: !!off,
       sc: sc && { page: sc.page, pages: sc.pages, repoCount: sc.repoCount, lanes: sc.lanes.map(l => l.id), hidden: sc.lanes.reduce((n, l) => n + (l.hidden || 0), 0) },
       texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x / D, y: t.y / D, w: t.w / D, h: t.h / D, clipped: !!t.clipped, m: !!t.m })),
@@ -258,7 +258,9 @@ function layoutChecks(v, size, fail, opts) {
   if (Math.abs(kx - ky) > 0.02) fail("aspect", `scene pixels not square: ${kx.toFixed(3)} x ${ky.toFixed(3)}`);
   // A smooth renderer (Ledger) draws at the screen's resolution or finer instead: at
   // most one device pixel per canvas pixel, so lines and text are never blown up.
-  if (v.r.smooth) { if (k / v.r.detail > 1.01) fail("crisp", `canvas drawn at 1/${(k / v.r.detail).toFixed(2)} of the screen's resolution (detail ${v.r.detail})`); }
+  // Past the renderer's own cap (maxDetail: 8, an 8K screen's resolution, so only at
+  // 16K) it draws at the cap and the browser scales the canvas up smoothly: accepted.
+  if (v.r.smooth) { if (k / v.r.detail > 1.01 && v.r.detail < v.r.maxDetail) fail("crisp", `canvas drawn at 1/${(k / v.r.detail).toFixed(2)} of the screen's resolution (detail ${v.r.detail}, cap ${v.r.maxDetail})`); }
   else if (k >= 1 && !/pixelated|crisp-edges/.test(v.rendering)) fail("crisp", `image-rendering is ${v.rendering}`);
   const fitD = Math.min(iw * dpr / v.r.W0, ih * dpr / v.r.H0), whole = Math.floor(fitD) >= 1 && Math.floor(fitD) / fitD > 0.82;
   const intended = whole || v.r.W !== v.r.W0; // a zoomed-out canvas is always at a whole number
