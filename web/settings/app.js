@@ -1536,6 +1536,7 @@ ${run}
       show_cursor: form.elements.show_cursor.checked,
       offline_after: normOffline($("#offline-after").value),
       header_people: oneOf($("#header-people").value, ["totals", "none"]),
+      os_marks: oneOf($("#os-marks").value, ["text", "none"]),
       zoom: $("#zoom-auto").checked ? 0 : normZoom($("#zoom").value),
       cobweb_hours: normCobweb($("#cobweb").value),
       snow: normSnow($("#snow").value),
@@ -1594,6 +1595,7 @@ ${run}
     $("#branch-label").value = d.branch_label === "end" ? "end" : "";
     $("#idle-text").value = oneOf(d.idle_text, ["time", "none"]);
     $("#header-people").value = oneOf(d.header_people, ["totals", "none"]);
+    $("#os-marks").value = oneOf(d.os_marks, ["text", "none"]);
     $("#ahead-text").value = oneOf(d.ahead_text, ["ahead", "count", "none"]);
     $("#row-gap").value = String(normInt(d.row_gap, 4));
     $("#branch-gap").value = String(normInt(d.branch_gap, 8));
@@ -1641,7 +1643,7 @@ ${run}
       oddjobs: !!d.oddjobs, nicks: !!d.nicks, chat_names: !!d.chat_names,
       layout: d.layout === "scroll" ? "scroll" : "pages", show_cursor: !!d.show_cursor, offline_after: normOffline(d.offline_after), zoom: normZoom(d.zoom), cobweb_hours: normCobweb(d.cobweb_hours), snow: normSnow(d.snow), sleep_at: d.sleep_at === "home" ? "home" : "",
       branch_label: d.branch_label === "end" ? "end" : "", idle_text: oneOf(d.idle_text, ["time", "none"]),
-      header_people: oneOf(d.header_people, ["totals", "none"]),
+      header_people: oneOf(d.header_people, ["totals", "none"]), os_marks: oneOf(d.os_marks, ["text", "none"]),
       ahead_text: oneOf(d.ahead_text, ["ahead", "count", "none"]), history_days: normHistory(d.history_days),
       row_gap: normInt(d.row_gap, 4), branch_gap: normInt(d.branch_gap, 8),
       merge_anim: oneOf(d.merge_anim, ["confetti", "none"]), delete_anim: oneOf(d.delete_anim, ["fade", "none"]),
