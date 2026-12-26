@@ -8,6 +8,8 @@
   the same. Dark by default, with a light theme for bright rooms. Pick it in Settings →
   Display → Scene (with its theme and direction), with `?style=ledger` (`&theme=light`,
   `&direction=up`), or from a TV's quick settings.
+  It follows the setting for the operating system after a person's name: its own icons, the
+  words `linux`, `win` and `mac` on a flat chip, or nothing.
 
 ### Changed
 - TV: Ledger is now the default style, dark, with its lanes left to right. A server whose

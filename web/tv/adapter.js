@@ -101,7 +101,7 @@ const Adapter = (() => {
     if (SIDE) return b.state === "asleep" || b.state === "idle" ? SIDE.tag2 : SIDE.tag;
     const lw = LABEL_END ? 6 + textW(b.label) : 0;
     if (b.state === "none") return (14 + lw + (b.idleText ? 6 + textW(b.idleText) : 0)) / SEGPX;
-    let w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + (OS_MARKS === "icons" ? 9 : osMarkW(b.os)) + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
+    let w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + (OS_MARKS === "icons" ? 9 : LEDGER && OS_MARKS === "text" ? LEDGER_OS[b.os] || 0 : osMarkW(b.os)) + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
     let w2 = 0;
     if (LEDGER && LEDGER_CHIP[b.state] && level !== 1) return (w1 + 5 + LEDGER_CHIP[b.state]) / SEGPX; // the state after the name
     if (LEDGER) w2 = 10 + (LEDGER_CHIP[b.state] || 12 + textW((b.state === "asleep" ? "asleep " : "your turn ") + b.since)); // under it
@@ -130,6 +130,7 @@ const Adapter = (() => {
   // state, not only asleep and your turn), else after it. The chips' widths, in scene pixels.
   let LEDGER = false;
   const LEDGER_CHIP = { working: 58, thinking: 60, waiting: 91 };
+  const LEDGER_OS = { linux: 29, windows: 24, macos: 27 }; // its operating-system words (display.os_marks "text"), likewise
   let TIGHT = true; // set per build: false for Branch Line (opts.style === "rail")
   let HGAP = 0;     // set per build: display.branch_gap, extra slots kept between branches
   function conflict(a, b) {
@@ -174,6 +175,12 @@ const Adapter = (() => {
           const to = Math.min(SLOT_MAX, v.from + need);
           if (to - v.from < need) continue;
           v = Object.assign({}, v0, { to });
+        }
+        // Ledger's operating-system words make a tag wide enough to pass the card's edge from a
+        // tip near the end of the lane: draw the branch shorter (its slots are 12 px, with 128 px right of the last).
+        if (LEDGER && !SIDE && OS_MARKS === "text" && c.b.who) {
+          const to = Math.max(v.from + 8, Math.floor(SLOT_MAX + (128 - tagSlots(c.b, level) * SEGPX) / 12));
+          if (to < v.to) v = Object.assign({}, v, { to });
         }
         // Prefer the usual two rows; each extra row costs, so branches share rows when they can.
         // A session's own label should end before its tip, where the worker and name tag stand.

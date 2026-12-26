@@ -363,6 +363,11 @@ func TestOSMarksDisplay(t *testing.T) {
 			t.Fatalf("GET display: %d %s", code, body)
 		}
 	}
+	// Ledger keeps it beside its own fields.
+	a.do("PUT", "display", `{"style":"ledger","theme":"light","os_marks":"text"}`, true)
+	if d := getState(t, f).Display; d.Style != "ledger" || d.Theme != "light" || d.OSMarks != "text" {
+		t.Fatalf("ledger with os_marks: %+v", d)
+	}
 	// A display saved without the field (before it existed) means the icons:
 	// the field is left out of what the TV gets, which it draws as icons.
 	a.do("PUT", "display", `{"style":"pipes"}`, true)

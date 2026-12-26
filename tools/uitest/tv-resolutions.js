@@ -533,12 +533,17 @@ async function osText(browser, size, style, fail, note) {
   try {
     await settle(page, true);
     const v = await page.evaluate(() => __bw.inspect());
-    const r = layoutChecks(v, size, fail, { overlap: eng });
+    const r = layoutChecks(v, size, fail, { overlap: checkOverlap(style) });
     const k = r.k || 1, texts = v.texts.filter(t => t.s.trim()), words = texts.filter(t => t.s === "linux");
     if (!words.length) fail("os", "no operating system drawn as a word");
     const bad = [];
     for (const a of words) for (const b of texts) if (a !== b && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 * k && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2 * k) bad.push(JSON.stringify(b.s));
     if (bad.length) fail("os", `the word overlaps ${bad.slice(0, 4).join(", ")}`);
+    // Ledger: nothing in the lanes runs past the cards' edges (6 scene pixels in).
+    if (isLedger(style)) {
+      const past = texts.filter(t => t.y >= v.r.header && t.y < v.r.foot && (t.x < 6 || t.x + t.w > v.cv[0] - 6));
+      if (past.length) fail("os", `past the card's edge: ${past.slice(0, 4).map(t => JSON.stringify(t.s)).join(", ")}`);
+    }
     note(`${words.length} words`);
   } finally {
     for (const e of errors) fail("console", e);

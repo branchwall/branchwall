@@ -9,7 +9,7 @@ Checks that run the real pages in headless Chromium. None is part of
 | [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
 | [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`views.js`](views.js) | the settings page's views (Repos tab: make, rename, delete, tick repos) and the TV page with `?view=`, an unknown view included | `TestSettingsViewsUI` in `pkg/server`, with `BW_UI_TEST=1` |
-| [`os-marks.js`](os-marks.js) | Display → Workers → the operating system after a worker's name (`display.os_marks`): saved, and drawn by the TV page as icons, text or nothing; `?os=` and the quick settings; a display saved without it | `TestOSMarksUI` in `pkg/server`, with `BW_UI_TEST=1` |
+| [`os-marks.js`](os-marks.js) | Display → Workers → the operating system after a worker's name (`display.os_marks`): saved, and drawn by the TV page as icons, text or nothing, in Pipeworks, Branch Line and Ledger (every direction, its guide and states sheet); `?os=` and the quick settings; a display saved without it | `TestOSMarksUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`theme.js`](theme.js) | the theme switch (`web/ui/theme.js`): Device / Light / Dark with the device in light and in dark, kept across a reload and signing in, by keyboard, no CSP violations, hidden without the script, on a phone; the TV page ignores a stored choice | `TestThemeSwitchUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`tv-replaced.js`](tv-replaced.js) | a TV whose display is opened on another screen (`Limits.OneStreamPerDisplay`): its message, no polling, the retry a minute later | `TestTVReplacedUI` in `pkg/server`, with `BW_UI_TEST=1` |
 
@@ -87,7 +87,8 @@ the scene engine's four directions (`style=lines-right` … `lines-left` with
 - **markers**: `web/tv/samples/markers.json` (milestones, release tags, labels,
   review states, a WIP limit), frozen; no marker text may sit on other text.
 - **os**: the sample with every session's operating system as a word (`os=text`),
-  frozen; no word may sit on other text.
+  frozen; no word may sit on other text
+  or, in Ledger, run past its card.
 - **view**: a view's state (three of the twelve repos, `"view":"platform"`) with
   every layout check; then `/tv/?view=nope` against the server, which has no views
   in state-file mode, so it answers with the unknown-view notice.

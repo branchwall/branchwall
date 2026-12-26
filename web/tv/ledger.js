@@ -271,7 +271,12 @@ function gCloud(x, yc, s, c) {
   g.arc(x + s * 0.74, y - s * 0.02, s * 0.2, Math.PI * 1.4, Math.PI * 0.5); g.closePath(); g.fillStyle = c; g.fill();
 }
 const OS_NAME = { linux: "Linux", windows: "Windows", macos: "macOS" };
-const osItem = os => (os ? glyphItem(10, (x, y) => gOS(x, y, 10, os, TH.muted)) : null);
+// As display.os_marks says (common.js OS_MARKS): the marks above, a word on a small flat chip
+// (its widths: adapter.js LEDGER_OS), or nothing.
+const osChipLook = () => ({ size: 9, h: 13, pad: 4, fg: TH.muted, bg: TH.chip });
+const osItem = os => (!os || OS_MARKS === "none" ? null
+  : OS_MARKS === "text" ? chipItem(OS_WORDS[os] || os, osChipLook())
+  : glyphItem(10, (x, y) => gOS(x, y, 10, os, TH.muted)));
 const cloudItem = on => (on ? glyphItem(12, (x, y) => gCloud(x, y, 12, TH.muted)) : null);
 
 // CI badge: a filled circle with a check or cross; running is a ring (its sweep drawn every frame).
@@ -293,13 +298,14 @@ function key(kind, x, y) {
   for (let k = 0; k < 8 && [...KEY.values()].some(([a, b]) => Math.abs(a - x) < 17 && Math.abs(b - y) < 13); k++) x += 18;
   KEY.set(kind, [x, y]);
 }
+const keyText = k => (typeof KEY_TEXT[k] === "function" ? KEY_TEXT[k]() : KEY_TEXT[k]);
 const KEY_TEXT = {
   repo: "card = a repo", trunk: "thick line = main or master", commit: "dot = a commit", branch: "line = a branch",
   merged: "arch = merged (dashed: squashed or rebased)", develop: "blue line = develop", local: "dashed blue = only on a computer",
   session: "disc = a session: initials, the person's colour", working: "green = working", thinking: "blue = thinking",
   waiting: "amber, filled = needs approval", idle: "amber outline = your turn", asleep: "dimmed = asleep",
   none: "open ring = no session (dotted: for a while)", ci: "\u2713 / \u2715 = CI passed / failed", ciRun: "turning ring = CI running",
-  os: "mark = where it runs (Linux, Windows, macOS)", remote: "cloud = remote session", helpers: "count on the disc = sub-agents",
+  os: () => (OS_MARKS === "text" ? "linux / win / mac = where it runs" : "mark = where it runs (Linux, Windows, macOS)"), remote: "cloud = remote session", helpers: "count on the disc = sub-agents",
   tag: "tag = a release tag (amber: new)", review: "chips = review state", label: "chip with a dot = a label",
   milestone: "bar = milestone progress", wip: "red chip = more open PRs than the limit",
 };
@@ -629,8 +635,12 @@ function sessionTag(i, P, b) {
     key("helpers", bx + 4, by - 4);
   }
   const extra = b.extra ? chipItem("+" + b.extra, { size: 9, fg: TH.muted, bg: TH.chip }) : null;
-  const os = osItem(b.os), cl = cloudItem(b.remote);
-  if (b.os) key("os", T0.x + 30, T0.y); if (b.remote) key("remote", T0.x + 44, T0.y);
+  let os = osItem(b.os), cl = cloudItem(b.remote);
+  // In a column the word shares a narrow line: the name gives way to it down to 24 px, and
+  // where even that does not fit the word goes (as in engine.js).
+  const word = OS_MARKS === "text" && T0.two;
+  if (word && os && T0.room < (b.anon ? 0 : Math.min(24, tw(b.who, 10.5, 700)) + GAP) + runW([os, cl, extra])) os = null;
+  if (os) key("os", T0.x + 30, T0.y); if (b.remote) key("remote", T0.x + 44, T0.y);
   const fixedW = runW([os, cl, extra]) + (os || cl || extra ? GAP : 0);
   const nameS = b.anon ? "" : T0.two ? fit(b.who, Math.max(16, T0.room - fixedW), 10.5, 700) : b.who;
   const line1 = [tItem(nameS, 10.5, 700, asleep ? TH.muted : personInk(b.color)), os, cl, extra];
@@ -654,7 +664,8 @@ function sessionTag(i, P, b) {
   if (SC.labelEnd && !VERT) line1.push(tItem(b.label, 10, 500, TH.muted));
   // Bands: the state after the name, except on the lowest row and for your turn and asleep (adapter.js tagSlots).
   if (!T0.two && b.level !== 1 && b.state !== "idle" && b.state !== "asleep") { run(line1.concat([stateItem]), T0.x, T0.y, T0.align); return; }
-  if (b.anon && T0.two) { run([os, cl, extra, stateItem], T0.x, T0.dy, T0.align); return; }
+  const oneLine = [os, cl, extra, stateItem];
+  if (b.anon && T0.two && !(word && os && runW(oneLine) > T0.room)) { run(oneLine, T0.x, T0.dy, T0.align); return; }
   run(line1, T0.x, T0.y, T0.align);
   run([stateItem], T0.two ? T0.x : T0.x + (FLIP ? 4 : -4), T0.y2, T0.align);
 }
@@ -941,12 +952,13 @@ function drawStates(t) {
     }
     const F = BWLines.frame("right", cx + 12, cy + 92);
     const b = Object.assign({ label: "feat/" + c.title.toLowerCase().replace(/[^a-z]+/g, "-") }, c.b, { color: DEMO[c.b.who] || TH.line });
-    const P = { F, cp: 0, cr: 0, af: 0, at: 150, side: 1, fork: F.pt(0, 0), tip: F.pt(150, 0) };
+    const len = OS_MARKS === "text" ? 130 : 150; // room for the wider words after the tip
+    const P = { F, cp: 0, cr: 0, af: 0, at: len, side: 1, fork: F.pt(0, 0), tip: F.pt(len, 0) };
     const st = lineStyle(b);
-    poly(F, [[0, 0], [150, 0]]); strokeLine(st.c, st.w, st.dash);
+    poly(F, [[0, 0], [len, 0]]); strokeLine(st.c, st.w, st.dash);
     if (!b.who) { dot(P.tip[0], P.tip[1], 4.6, TH.card); ring(P.tip[0], P.tip[1], 3.2, st.c, 1.8); }
     run([tItem(b.label, 10.5, 600, b.who ? TH.text : TH.muted), ciItem(b.ci, 4.5)], cx + 20, cy + 82.5, "left");
-    if (b.helpers) DYN.push({ k: "helpers", F, a1: 20, a2: 130, c: 0, n: b.helpers, col: personLine(b.color) });
+    if (b.helpers) DYN.push({ k: "helpers", F, a1: 20, a2: len - 20, c: 0, n: b.helpers, col: personLine(b.color) });
     if (b.who) sessionTag(0, P, b); else idleNote(0, P, b);
   });
   // Releases, where sessions run, whose they are, and the PR markers.
@@ -960,7 +972,8 @@ function drawStates(t) {
     for (const [a, label, fresh] of [[150, "v2.3.0", false], [300, "v2.4.0", true]]) tagChip(F, { at: (a - X0) / SEG, label, release: true }, fresh); }
   const rx = 430;
   let x = rx + text("Where it runs:", rx, y0 + 16, 9.5, 600, TH.muted) + 10;
-  for (const os of ["linux", "windows", "macos"]) { gOS(x, y0 + 16, 10, os, TH.text); x += 14; x += text(OS_NAME[os], x, y0 + 16, 10, 600, TH.text) + 12; }
+  if (OS_MARKS === "text") { for (const os of ["linux", "windows", "macos"]) x += chip(x, y0 + 16, OS_WORDS[os], osChipLook()) + 6; x += 6; }
+  else if (OS_MARKS !== "none") for (const os of ["linux", "windows", "macos"]) { gOS(x, y0 + 16, 10, os, TH.text); x += 14; x += text(OS_NAME[os], x, y0 + 16, 10, 600, TH.text) + 12; }
   gCloud(x, y0 + 16, 12, TH.text); x += 16; text("remote", x, y0 + 16, 10, 600, TH.text);
   x = rx + text("Whose it is:", rx, y0 + 38, 9.5, 600, TH.muted) + 10;
   for (const [name, c] of Object.entries(DEMO)) { disc(x + 7, y0 + 38, 7, c, name, false); x += 18; x += text(name, x, y0 + 38, 10, 600, personInk(c)) + 10; }
@@ -993,7 +1006,7 @@ function drawGuide() {
   items.forEach(([k], n) => {
     const c = Math.floor(n / rows), rI = n % rows, x = 14 + c * colW1, y = y0 + 11 + rI * rowH;
     const nw = text(String(n + 1), x, y, 9, 700, TH.warn) + 6;
-    text(fit(KEY_TEXT[k], colW1 - nw - 10, 9.5, 500), x + nw, y, 9.5, 500, TH.text);
+    text(fit(keyText(k), colW1 - nw - 10, 9.5, 500), x + nw, y, 9.5, 500, TH.text);
   });
 }
 
@@ -1008,7 +1021,7 @@ function goneBoxes(gone) {
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     let x1 = Math.min(...xs) - 8, x2 = Math.max(...xs) + 8;
     const y1 = Math.min(...ys) - 18, y2 = Math.max(...ys) + 22;
-    if (!VERT) { if (FLIP) x1 -= 220; else x2 += 220; } // the words after the tip
+    if (!VERT) { const w = OS_MARKS === "text" ? 245 : 220; if (FLIP) x1 -= w; else x2 += w; } // the words after the tip
     else { const R = laneRect(i); if (P.side > 0) x2 = R.x + R.w; else x1 = R.x; }
     out.rects.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
     out.tipX = Math.max(out.tipX, P.tip[0]);
@@ -1017,7 +1030,7 @@ function goneBoxes(gone) {
 }
 
 // ---------------------------------------------------------------- public
-const builtKey = () => themeName() + "|" + DET + "|" + BWLedgerFont.ready;
+const builtKey = () => themeName() + "|" + DET + "|" + BWLedgerFont.ready + "|" + OS_MARKS;
 function setScene(sc) {
   const prev = STATIC, boxes = prev && sc.deleteAnim !== "none" && sc.gone && sc.gone.length && window.BWDemolish && BUILT === builtKey() ? goneBoxes(sc.gone) : null;
   setGap(sc);
