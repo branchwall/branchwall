@@ -227,3 +227,51 @@ func TestSettingsViewsUI(t *testing.T) {
 	}
 	t.Logf("%s", out)
 }
+
+// TestThemeSwitchUI drives the theme switch (web/ui/theme.js: Device, Light,
+// Dark) on the settings page and its sign-in view in a browser
+// (tools/uitest/theme.js), with the device in light and in dark, and checks
+// the TV page ignores a stored choice. Opt-in like the ones above:
+//
+//	BW_UI_TEST=1 NODE_PATH=<dir with playwright-core> BW_CHROME=<chrome> \
+//	  [BW_UI_THEME_ADDR=127.0.0.1:18393] [BW_UI_SHOTS=<dir>] go test ./pkg/server -run ThemeSwitchUI
+func TestThemeSwitchUI(t *testing.T) {
+	if os.Getenv("BW_UI_TEST") != "1" {
+		t.Skip("set BW_UI_TEST=1 (with NODE_PATH and BW_CHROME) to run the browser check")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil || os.Getenv("BW_CHROME") == "" {
+		t.Fatal("needs node and BW_CHROME")
+	}
+	addr := os.Getenv("BW_UI_THEME_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:18393"
+	}
+	srv, err := New(Options{Config: Config{AdminPassword: "ui-test-pw", DataDir: t.TempDir()}, Store: newTestStore(), Static: web.FS, Logger: quietLog()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.Start(ctx)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: srv.Handler()}
+	go hs.Serve(ln)
+	defer hs.Close()
+
+	script, _ := filepath.Abs("../../tools/uitest/theme.js")
+	args := []string{script, "--base", "http://" + addr, "--chrome", os.Getenv("BW_CHROME"), "--password", "ui-test-pw"}
+	if d := os.Getenv("BW_UI_SHOTS"); d != "" {
+		args = append(args, "--shots", d)
+	}
+	cmd := exec.Command(node, args...)
+	cmd.Env = os.Environ()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser check failed: %v\n%s", err, out)
+	}
+	t.Logf("%s", out)
+}
