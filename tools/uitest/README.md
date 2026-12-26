@@ -9,6 +9,7 @@ Checks that run the real pages in headless Chromium. None is part of
 | [`settings-preview.js`](settings-preview.js) | the settings page's TV previews at every screen they offer | `make settings-preview`; the `tv-sizes` CI job |
 | [`updates.js`](updates.js) | the settings page's agent update parts and an embedder's header links | `TestSettingsUpdatesUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`views.js`](views.js) | the settings page's views (Repos tab: make, rename, delete, tick repos) and the TV page with `?view=`, an unknown view included | `TestSettingsViewsUI` in `pkg/server`, with `BW_UI_TEST=1` |
+| [`theme.js`](theme.js) | the theme switch (`web/ui/theme.js`): Device / Light / Dark with the device in light and in dark, kept across a reload and signing in, by keyboard, no CSP violations, hidden without the script, on a phone; the TV page ignores a stored choice | `TestThemeSwitchUI` in `pkg/server`, with `BW_UI_TEST=1` |
 | [`tv-replaced.js`](tv-replaced.js) | a TV whose display is opened on another screen (`Limits.OneStreamPerDisplay`): its message, no polling, the retry a minute later | `TestTVReplacedUI` in `pkg/server`, with `BW_UI_TEST=1` |
 
 ## Setup (once)
