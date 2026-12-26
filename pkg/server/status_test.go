@@ -363,6 +363,11 @@ func TestOSMarksDisplay(t *testing.T) {
 			t.Fatalf("GET display: %d %s", code, body)
 		}
 	}
+	// Ledger keeps it beside its own fields.
+	a.do("PUT", "display", `{"style":"ledger","theme":"light","os_marks":"text"}`, true)
+	if d := getState(t, f).Display; d.Style != "ledger" || d.Theme != "light" || d.OSMarks != "text" {
+		t.Fatalf("ledger with os_marks: %+v", d)
+	}
 	// A display saved without the field (before it existed) means the icons:
 	// the field is left out of what the TV gets, which it draws as icons.
 	a.do("PUT", "display", `{"style":"pipes"}`, true)
@@ -470,5 +475,38 @@ func TestHealthMessageRespectsPrivacy(t *testing.T) {
 		if tc.neutral && (strings.Contains(strings.ToLower(body), "skunkworks") || strings.Contains(body, "security/cve") || strings.Contains(body, "Moonshot")) {
 			t.Errorf("%q: state leaks it: %s", tc.msg, body)
 		}
+	}
+}
+
+// display.style "ledger" and display.theme (Ledger's colours) are saved and
+// reach the TV; the default theme is left out of the JSON.
+func TestLedgerStyleAndTheme(t *testing.T) {
+	f := newFixture(t, nil)
+	a := newAdmin(f)
+	a.do("POST", "login", `{"password":"hunter2"}`, true)
+	for body, want := range map[string]int{
+		`{"style":"ledger"}`:                 200,
+		`{"style":"ledger","theme":"light"}`: 200,
+		`{"style":"ledger","theme":"dark"}`:  200,
+		`{"style":"rail","theme":"light"}`:   200, // kept for when the style changes back
+		`{"style":"ledger","theme":"sepia"}`: 400,
+		`{"style":"ledger","theme":"Light"}`: 400,
+		`{"style":"plain"}`:                  400,
+		`{"style":"Ledger"}`:                 400,
+	} {
+		if code, out := a.do("PUT", "display", body, true); code != want {
+			t.Errorf("%s: %d %s", body, code, out)
+		}
+	}
+	a.do("PUT", "display", `{"style":"ledger","theme":"light"}`, true)
+	if st := getState(t, f); st.Display.Style != "ledger" || st.Display.Theme != "light" {
+		t.Fatalf("state display: %+v", st.Display)
+	}
+	if code, out := a.do("GET", "display", "", true); code != 200 || !strings.Contains(out, `"theme":"light"`) {
+		t.Fatalf("GET display: %d %s", code, out)
+	}
+	a.do("PUT", "display", `{"style":"ledger"}`, true)
+	if _, body := f.do("GET", "/api/v1/state", "", ""); strings.Contains(body, `"theme"`) {
+		t.Fatalf("default theme written out: %s", body)
 	}
 }

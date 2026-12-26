@@ -1,2 +1,7 @@
 Branchwall
 Copyright 2026 Alastair Quinn
+
+This product includes the Inter typeface (https://github.com/rsms/inter),
+Copyright (c) 2016 The Inter Project Authors, licensed under the SIL Open
+Font License 1.1: web/tv/fonts/LICENSE-Inter.txt. The bundled file is a
+subset made by tools/fonts/subset-inter.py.

@@ -9,9 +9,11 @@
 #   make release VERSION=vX.Y.Z
 #                 check everything, then create the annotated tag (never pushes)
 #   make docker   the server image (deploy/Dockerfile)
-#   make tv-sizes [SIZES=fast|all|every|16k] [CHROME=<chrome>]
+#   make tv-sizes [SIZES=fast|all|heavy|every|<names>] [CHROME=<chrome>]
 #                 the TV page at screen sizes from 720p to 16K in headless Chromium
-#                 (tools/uitest/README.md; needs node and npm ci --prefix tools/uitest)
+#                 (tools/uitest/README.md; needs node and npm ci --prefix tools/uitest).
+#                 all (the default) leaves out the heavy runs, 16K and Ledger at 8K;
+#                 heavy runs only those (CI: on main and before a release)
 #   make settings-preview [SIZES=fast|all|<names>] [CHROME=<chrome>]
 #                 the settings page's TV previews at every screen they offer, against
 #                 the TV page in a real window of that size (tools/uitest/README.md)

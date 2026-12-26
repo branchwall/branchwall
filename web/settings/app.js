@@ -1249,15 +1249,15 @@ ${run}
   function animPreview(box) {
     if (box.dataset.ready) return;
     box.dataset.ready = "1";
-    const sel = document.getElementById(box.dataset.for), names = { pipes: "Pipes", rail: "Railway" };
-    let style = "pipes";
+    const sel = document.getElementById(box.dataset.for), names = { pipes: "Pipes", rail: "Railway", ledger: "Ledger" };
+    let style = form.elements.style.value || "ledger";
     const key = box.dataset.demo === "merge" ? "merge_anim" : "delete_anim";
     const src = () => "../tv/?state=sample-state.json&now=state&fps=24&layout=pages&snow=off&style=" + style +
       "&demo=" + box.dataset.demo + "&" + key + "=" + encodeURIComponent(sel.value || "full");
     const stage = h("div.pack-preview", { hidden: true });
     const tabs = h("div.pack-preview-styles", { role: "group", "aria-label": "Style" });
     const draw = () => {
-      tabs.replaceChildren(...["pipes", "rail"].map(s2 => h("button.btn.small" + (s2 === style ? ".primary" : ""), {
+      tabs.replaceChildren(...["pipes", "rail", "ledger"].map(s2 => h("button.btn.small" + (s2 === style ? ".primary" : ""), {
         type: "button", text: names[s2], "aria-pressed": String(s2 === style), onclick: () => { style = s2; draw(); } })));
       tvPreview(stage, tabs, src(), `${box.dataset.demo === "merge" ? "Merge" : "Delete"} animation preview, ${names[style]}`);
     };
@@ -1376,15 +1376,26 @@ ${run}
   // Display → Scene → Direction: only for a pack with its own lines, and only the
   // directions it declares (pack.json "directions"; the first is its default).
   const DIRECTION_NAMES = { right: "Left to right", left: "Right to left", up: "Upwards", down: "Downwards" };
+  // Ledger draws its own lines in any of the four (and no pack's): left to right is its default.
+  const LEDGER_DIRS = ["right", "up", "down", "left"];
   const packDirections = id => { const p = validPacks().find(p => p.id === id); return p && p.scene?.includes("lines") ? (p.directions?.length ? p.directions : ["right"]) : []; };
+  const styleNow = () => form.elements.style.value || "ledger";
+  const directionsFor = (style, scene) => (style === "ledger" ? LEDGER_DIRS : packDirections(scene));
   function fillDirections(value) {
-    const sel = $("#direction"), dirs = packDirections($("#scene").value), cur = value ?? sel.value ?? "";
-    sel.replaceChildren(...dirs.map((d, k) => h("option", { value: k ? d : "", text: DIRECTION_NAMES[d] + (k ? "" : " (the pack's default)") })));
+    const ledger = styleNow() === "ledger";
+    const sel = $("#direction"), dirs = directionsFor(styleNow(), $("#scene").value), cur = value ?? sel.value ?? "";
+    sel.replaceChildren(...dirs.map((d, k) => h("option", { value: k ? d : "", text: DIRECTION_NAMES[d] + (k ? "" : ledger ? " (the default)" : " (the pack's default)") })));
     sel.value = dirs.indexOf(cur) > 0 ? cur : "";
     $("#direction-field").hidden = dirs.length < 2;
   }
-  // The saved direction, as the select holds it: "" for the pack's first (or no choice).
-  const normDirection = (d, scene) => { const dirs = packDirections(scene); return dirs.indexOf(d) > 0 ? d : ""; };
+  // The saved direction, as the select holds it: "" for the first (or no choice).
+  const normDirection = (d, scene, style) => { const dirs = directionsFor(style, scene); return dirs.indexOf(d) > 0 ? d : ""; };
+  const normStyle = v => (v === "pipes" || v === "rail" ? v : "ledger"); // Ledger is the default
+  // Ledger's theme only shows with Ledger; its directions replace the pack's.
+  function styleChanged() {
+    $("#theme-field").hidden = styleNow() !== "ledger";
+    fillDirections();
+  }
   $("#scene").addEventListener("change", () => fillDirections(""));
 
   function fillWorkers(w) {
@@ -1528,7 +1539,8 @@ ${run}
     const dimOn = $("#dim-on").checked;
     return {
       ...displaySaved,
-      style: form.elements.style.value || "pipes",
+      style: form.elements.style.value || "ledger",
+      theme: $("#theme").value === "light" ? "light" : "",
       oddjobs: form.elements.oddjobs.checked,
       nicks: form.elements.nicks.checked,
       chat_names: form.elements.chat_names.checked,
@@ -1574,7 +1586,9 @@ ${run}
   }
 
   function fillDisplay(d) {
-    for (const r of form.elements.style) r.checked = r.value === (d.style === "rail" ? "rail" : "pipes");
+    for (const r of form.elements.style) r.checked = r.value === normStyle(d.style);
+    $("#theme").value = d.theme === "light" ? "light" : "";
+    $("#theme-field").hidden = normStyle(d.style) !== "ledger";
     form.elements.oddjobs.checked = !!d.oddjobs;
     form.elements.nicks.checked = !!d.nicks;
     form.elements.chat_names.checked = !!d.chat_names;
@@ -1639,7 +1653,7 @@ ${run}
     const scene = d.scene && validPacks().some(p => p.id === d.scene && p.scene?.length) ? d.scene : "";
     displaySaved = {
       ...d,
-      style: d.style === "rail" ? "rail" : "pipes",
+      style: normStyle(d.style), theme: d.theme === "light" ? "light" : "",
       oddjobs: !!d.oddjobs, nicks: !!d.nicks, chat_names: !!d.chat_names,
       layout: d.layout === "scroll" ? "scroll" : "pages", show_cursor: !!d.show_cursor, offline_after: normOffline(d.offline_after), zoom: normZoom(d.zoom), cobweb_hours: normCobweb(d.cobweb_hours), snow: normSnow(d.snow), sleep_at: d.sleep_at === "home" ? "home" : "",
       branch_label: d.branch_label === "end" ? "end" : "", idle_text: oneOf(d.idle_text, ["time", "none"]),
@@ -1649,13 +1663,14 @@ ${run}
       merge_anim: oneOf(d.merge_anim, ["confetti", "none"]), delete_anim: oneOf(d.delete_anim, ["fade", "none"]),
       timezone: d.timezone || "", dim_from: d.dim_from || "", dim_until: d.dim_until || "",
       workers: normWorkers(d.workers),
-      scene, direction: normDirection(d.direction, scene),
+      scene, direction: normDirection(d.direction, scene, normStyle(d.style)),
       markers: normMarkers(d.markers),
     };
     fillDisplay(displaySaved);
   };
   dirtyCheck.display.discard = () => { if (displaySaved) fillDisplay(displaySaved); };
 
+  for (const r of form.elements.style) r.addEventListener("change", styleChanged);
   form.addEventListener("input", updateDisplayBar);
   form.addEventListener("change", updateDisplayBar);
   $("#display-revert").addEventListener("click", () => fillDisplay(displaySaved));
@@ -1738,7 +1753,7 @@ ${run}
     for (const d of dirs) names["lines:" + d] = DIRECTION_NAMES[d];
     const box = h("div.pack-preview", { hidden: true });
     const src = st => "../tv/?state=sample-state.json&now=state&fps=12" +
-      (st.startsWith("lines:") ? "&scene=" + encodeURIComponent(p.id) + "&direction=" + st.slice(6)
+      (st.startsWith("lines:") ? "&style=lines-" + st.slice(6) + "&scene=" + encodeURIComponent(p.id) + "&direction=" + st.slice(6)
         : "&style=" + st + "&scene=" + encodeURIComponent(p.scene && p.scene.includes(st) ? p.id : "")) +
       (p.workers ? "&workers=" + encodeURIComponent(p.id) : "");
     const show = st => {

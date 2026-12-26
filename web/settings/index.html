@@ -170,6 +170,20 @@
             <span class="style-name">Railway</span>
             <span class="hint">stations, branch lines and trains for releases</span>
           </label>
+          <label class="style-opt">
+            <input type="radio" name="style" value="ledger">
+            <img class="smooth" src="img/ledger.png" width="384" height="216" alt="">
+            <span class="style-name">Ledger</span>
+            <span class="hint">the default. No pixel art: clean lines, people as initials, in any direction</span>
+          </label>
+        </div>
+        <div class="field" id="theme-field" hidden>
+          <label for="theme">Theme</label>
+          <select id="theme" name="theme">
+            <option value="">Dark (the default): glows less in a dim office</option>
+            <option value="light">Light: for bright rooms</option>
+          </select>
+          <span class="hint">Ledger's colours. A TV's quick settings, or <code>?theme=</code> in its address, can change it for that screen.</span>
         </div>
       </fieldset>
 
@@ -178,12 +192,12 @@
         <div class="field">
           <label for="scene">Scenery</label>
           <select id="scene" name="scene"><option value="">Built-in</option></select>
-          <span class="hint" id="scene-hint">Replace the stations, odd-job props and ground with an art pack's drawings. Upload packs on the <a href="#packs">Packs</a> tab.</span>
+          <span class="hint" id="scene-hint">Replace the stations, odd-job props and ground with an art pack's drawings, in Pipes or Railway (Ledger has no scenery). Upload packs on the <a href="#packs">Packs</a> tab.</span>
         </div>
         <div class="field" id="direction-field" hidden>
           <label for="direction">Direction</label>
           <select id="direction" name="direction"></select>
-          <span class="hint">Which way this scene's lines grow. A pack that draws its own lines offers the directions it was drawn for; the TV uses the first if a direction isn't one of them.</span>
+          <span class="hint">Which way the lines grow. Ledger goes any way (up and down put the repos side by side); a pack that draws its own lines offers the directions it was drawn for, and the TV uses the first if a direction isn't one of them.</span>
         </div>
         <div class="field">
           <label for="snow">Snow</label>
@@ -223,7 +237,7 @@
             <option value="text">Text: linux, win, mac</option>
             <option value="none">Not shown</option>
           </select>
-          <span class="hint">Where each session runs. The cloud on a remote session shows either way. A TV page's ?os= (or its own quick settings) overrides this.</span>
+          <span class="hint">Where each session runs. Ledger's icons are its own: a terminal prompt (Linux), an app window (Windows), a command-key loop (macOS). The cloud on a remote session shows either way. A TV page's ?os= (or its own quick settings) overrides this.</span>
         </div>
       </fieldset>
 

@@ -140,6 +140,16 @@ func TestDisplaysReplaceTheTVKey(t *testing.T) {
 	if r, _ := f.do("GET", "/tv/app.js", "", ""); r.StatusCode == 401 {
 		t.Error("scripts behind the display guard")
 	}
+	// So are the fonts (the Ledger style's), with their type; other files are not.
+	if r, _ := f.do("GET", "/tv/fonts/f.woff2", "", ""); r.StatusCode != 200 || r.Header.Get("Content-Type") != "font/woff2" {
+		t.Errorf("font: %d %q", r.StatusCode, r.Header.Get("Content-Type"))
+	}
+	if r, _ := f.do("GET", "/tv/secret.json", "", ""); r.StatusCode != 401 {
+		t.Errorf("other files under /tv/ open without a key: %d", r.StatusCode)
+	}
+	if r, _ := f.do("GET", "/tv/fonts/../secret.json", "", ""); r.StatusCode == 200 {
+		t.Errorf("a path out of fonts/ got through: %d", r.StatusCode)
+	}
 	// No TV key warning: displays have their own credentials.
 	for _, w := range f.srv.securityWarnings() {
 		if strings.HasPrefix(w.ID, "tv-key") {

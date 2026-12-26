@@ -7,8 +7,10 @@
 #             checksums.txt.sig with the BW_RELEASE_SIGNING_KEY secret, check
 #             that signature against deploy/release-key.pub, upload the
 #             signed set. Runs nothing from the build but the files it made.
-#   image     build and push the server image to GHCR (marked official). No
-#             secrets.
+#   tv-heavy  the TV page's heavy size checks (make tv-sizes SIZES=heavy: 16K,
+#             and Ledger at 8K), which pull requests leave out. No secrets.
+#   image     build and push the server image to GHCR (marked official), once
+#             build and tv-heavy have passed. No secrets.
 #   attest    attest build provenance for every binary and the image. The
 #             only job that can mint provenance (id-token, attestations).
 #   draft     attach the signed files to a DRAFT GitHub Release
@@ -160,8 +162,37 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The TV page's heavy runs (tools/uitest/README.md): 16K in every style and
+  # Ledger at 8K. Pull requests leave them out (ci.yml's tv-sizes job runs
+  # SIZES=all), so they run here on the tagged commit, and nothing is pushed or
+  # published until they pass: image needs this job, and publish needs image.
+  # Read-only token, no secrets.
+  tv-heavy:
+    needs: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: install playwright-core and its Chromium
+        # Versions pinned in tools/uitest/package-lock.json.
+        run: |
+          npm ci --prefix tools/uitest --ignore-scripts
+          npx --prefix tools/uitest playwright-core install --with-deps --no-shell chromium
+      - name: TV page, the heavy runs (16K; Ledger at 8K)
+        run: make tv-sizes SIZES=heavy
+
   image:
-    needs: [tag, build]
+    needs: [tag, build, tv-heavy]
     runs-on: ubuntu-latest
     permissions:
       contents: read

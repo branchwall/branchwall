@@ -19,13 +19,14 @@ func FormatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
-// DefaultDisplay is used until the settings page saves one.
+// DefaultDisplay is used until the settings page saves one. Its style is
+// Ledger; a saved display always names its style, so saved settings keep theirs.
 func DefaultDisplay() protocol.Display {
 	w := map[protocol.Agent]string{}
 	for a, d := range protocol.DefaultWorkers {
 		w[a] = d
 	}
-	return protocol.Display{Style: "pipes", OddJobs: true, Nicks: true, Workers: w}
+	return protocol.Display{Style: "ledger", OddJobs: true, Nicks: true, Workers: w}
 }
 
 type TokenInfo struct {

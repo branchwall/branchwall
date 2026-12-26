@@ -8,7 +8,9 @@ them in a `pack.json`, zip the folder and upload it on the settings page
 - **a worker**: a character that is chosen like the built-in ones (Peg,
   Bolt, Digby), per AI tool, per person or per machine, and
 - **a scene**: replacement buildings, odd-job props and backgrounds for
-  Branch Line and/or Pipeworks, chosen on Display → Scene.
+  Branch Line and/or Pipeworks, chosen on Display → Scene. Ledger, the
+  default style, has no scenery and ignores scene packs: pick Branch Line or
+  Pipeworks there to use one.
 
 Track, pipes, labels and text are still drawn by Branchwall, so a pack can't
 break the layout.
@@ -480,7 +482,8 @@ dimmed as a whole. Re-run the exporter after changing the built-in art; see
 - **Workers**: an uploaded worker appears next to the built-in designs on
   Display → Workers (per AI tool) and in People (per person or token), with
   the same live previews.
-- **Scene**: Display → Scene picks one scene pack, or the built-in scene.
+- **Scene**: Display → Scene picks one scene pack, or the built-in scene
+  (with Branch Line or Pipeworks; Ledger, the default style, ignores it).
 - **Preview**: each pack on the Packs tab has a Preview button that draws the
   example board with it. Its Screen picker shows the board as a TV of that size
   draws it (720p to 8K, ultrawide, portrait, and 125%, 150% or 200% display

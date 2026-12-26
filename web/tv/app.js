@@ -123,14 +123,27 @@
   // A scene pack that draws its own lines (scene.lines) is drawn by the scene engine
   // (engine.js), in a direction it declares: ?direction= (or the quick settings), else
   // display.direction, else the pack's first (BWScene.direction). ?style= still wins.
+  // Ledger is the default: display.style "ledger", or a state that names no style.
   function pickStyle() {
     const q = pref("style");
     if (q === "pipes" || q === "rail") return q;
+    const ds = state && state.display && state.display.style;
+    const pixel = ds === "pipes" || ds === "rail";
+    // Ledger (ledger.js) draws its own lines in any direction, and a scene pack does not
+    // apply to it: ?style=ledger or ledger-up (or display.style "ledger"), its direction
+    // from the address, the quick settings or display.direction. view=states: left to right.
+    const ql = /^ledger(?:-(right|up|down|left))?$/.exec(q || "");
+    const ledger = () => {
+      const d = VIEW === "states" ? "right" : (ql && ql[1]) || pref("direction") || (state && state.display && state.display.direction) || "";
+      return "ledger-" + (["right", "up", "down", "left"].includes(d) ? d : "right");
+    };
+    if (ql || (!q && !pixel)) return ledger();
     // The scene engine, for a scene pack with its own lines: ?style=lines-up (or
     // ?direction=up, quick settings, display.direction) picks one of the pack's directions.
     const qd = /^lines-(right|up|down|left)$/.exec(q || "");
     if (VIEW !== "states" && window.BWScene && BWScene.lines()) return "lines-" + BWScene.direction((qd && qd[1]) || pref("direction") || (state && state.display && state.display.direction) || "");
-    return (state && state.display && state.display.style === "rail") ? "rail" : "pipes";
+    // ?style=lines-up before its pack has loaded: Pipeworks for that moment, as before.
+    return pixel ? ds : qd ? "pipes" : ledger();
   }
 
   // ---------------------------------------------------------------- zoom
@@ -190,11 +203,11 @@
   const buildAt = (z, n) => {
     // This screen's lane options (quick.js) over the server's; "full"/"start" pick the server's default wording.
     const over = {};
-    for (const k of ["branch_label", "idle_text", "ahead_text", "history_days", "merge_anim", "delete_anim", "row_gap", "branch_gap", "header_people"]) {
+    for (const k of ["branch_label", "idle_text", "ahead_text", "history_days", "merge_anim", "delete_anim", "row_gap", "branch_gap", "header_people", "theme"]) {
       const v = pref(k);
       if (v != null && v !== "") over[k] = ["history_days", "row_gap", "branch_gap"].includes(k) ? Number(v) : v === "full" || v === "start" ? "" : v;
     }
-    if (/^lines/.test(rendererStyle || "")) over.branch_label = ""; // the scene engine puts names where its direction has room
+    if (/^lines|^ledger-(up|down)/.test(rendererStyle || "")) over.branch_label = ""; // the scene engine (and Ledger's columns) put names where its direction has room
     const st = Object.keys(over).length ? Object.assign({}, state, { display: Object.assign({}, state.display, over) }) : state;
     const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits, pageUnitsMin: z.pageUnitsMin, side: z.side }, OPTS));
     const sn = pref("snow"); if (sn === "on" || sn === "off") sc.snow = sn; // this screen's snow choice
@@ -203,7 +216,7 @@
     return sc;
   };
   function sizeCanvas() {
-    cv.style.imageRendering = zoom && zoom.scale < 1 ? "auto" : ""; // shrunk below a device pixel: smooth, not every other pixel
+    cv.style.imageRendering = (zoom && zoom.scale < 1) || (renderer && renderer.smooth) ? "auto" : ""; // ledger.js: smooth vector art, never pixelated // shrunk below a device pixel: smooth, not every other pixel
     if (zoom && zoom.composite) { cv.style.width = renderer.W * zoom.css + "px"; cv.style.height = zoom.Hv * zoom.css + "px"; }
     else if (!zoom || zoom.css == null) fitCanvas(cv, renderer.W, renderer.H);
     else { cv.style.width = renderer.W * zoom.css + "px"; cv.style.height = renderer.H * zoom.css + "px"; }
@@ -221,7 +234,11 @@
     if (!renderer || st !== rendererStyle || z.W !== renderer.W || z.H !== renderer.H || !!renderer.portrait !== !!z.portrait) {
       renderer = RENDERERS[st](z.W, z.H, { portrait: !!z.portrait });
       sceneKey = ""; dirty = true;
+      if (!renderer.smooth) document.body.style.background = ""; // ledger.js sets its theme's
     }
+    // A renderer that draws at the screen's resolution (ledger.js) is told the zoom's scale:
+    // its detail (canvas pixels per scene pixel) follows it.
+    if (renderer.setScale && renderer.setScale(z.scale)) dirty = true;
     const d = det(), RW = renderer.W * d;
     if (z.composite) {
       if (!off) { off = document.createElement("canvas"); offCtx = off.getContext("2d"); }
@@ -410,7 +427,7 @@
   // For quick.js: this screen's look options changed (or the footer was reset).
   window.BWTV = {
     refresh() { cursorShown = null; zoomView = ""; builtSeq = -1; sceneKey = ""; dirty = true; },
-    resetFooter() { try { for (const k of ["pipes", "rail", "pipes.portrait", "rail.portrait"]) localStorage.removeItem("branchwall.footer." + k); } catch (e) { /* storage off */ } this.refresh(); },
+    resetFooter() { try { for (const s of ["pipes", "rail", "ledger-right", "ledger-left"]) for (const p of ["", ".portrait"]) localStorage.removeItem("branchwall.footer." + s + p); } catch (e) { /* storage off */ } this.refresh(); },
     display: () => (state && state.display) || {},
     zoomNow: () => (zoom ? zoom.scale : 0), // device pixels per scene pixel in use (automatic's choice too)
   };
@@ -502,7 +519,7 @@
     else if (ctx.getTransform().a !== 1) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; } // was on a detail level: as before
     if (composite()) { renderer.render(offCtx, t, overlay); blit(); }
     else renderer.render(ctx, t, overlay);
-    if (sm) BWStatus.draw(ctx, cv.width / d, cv.height / d, renderer.header, t, sm);
+    if (sm) (renderer.drawStatus || BWStatus.draw)(ctx, cv.width / d, cv.height / d, renderer.header, t, sm); // ledger.js draws it in its own look
   }
 
   // ---------------------------------------------------------------- loop

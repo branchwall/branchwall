@@ -8,7 +8,7 @@
 //   go build -o /tmp/bw-server ./cmd/branchwall-server
 //   npm ci --prefix tools/uitest && npx --prefix tools/uitest playwright-core install chromium   # once
 //   node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] \
-//     [--sizes fast|all|every|name,name] [--port 18370] [--json <file>]
+//     [--sizes fast|all|heavy|every|name,name] [--styles rail,ledger-up,...] [--port 18370] [--json <file>]
 // or: make tv-sizes [SIZES=...] [CHROME=...]
 //
 // It starts its own server (--state-file web/tv/sample-state.json, a throw-away
@@ -30,22 +30,36 @@ const SERVER = opt("server", ""), CHROME = opt("chrome", "") || (() => { try { c
 const PORT = Number(opt("port", "18370"));
 const BASE = `http://127.0.0.1:${PORT}`;
 const JSON_OUT = opt("json", "");
-if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|16k|names] [--port N] [--json file]"); process.exit(2); }
+if (!SERVER || !CHROME) { console.error("usage: tv-resolutions.js --server <branchwall-server binary> --chrome <chrome binary> [--sizes fast|all|heavy|every|names] [--styles a,b] [--port N] [--json file]"); process.exit(2); }
 
 // ---------------------------------------------------------------- what is checked
 // Screens: CSS viewport and device pixel ratio, from web/settings/screens.js (the
-// settings page's previews offer the same list). "fast" is the subset the required CI
-// job runs; "all" adds the rest; 16k is its own job (memory, see README).
+// settings page's previews offer the same list). "fast" is a quick subset; "all" is
+// every size but the heavy runs; "heavy" is those runs alone (see isHeavy and README).
 const FAST = new Set(["720p", "1080p", "4k", "ultrawide-3440", "portrait-1080", "4k-dpr2", "1080p-dpr1.5"]);
 const SIZES = require(path.join(ROOT, "web/settings/screens.js")).map(s =>
-  ({ name: s.name, w: s.w, h: s.h, dpr: s.dpr, fast: FAST.has(s.name), heavy: s.name === "16k" }));
+  ({ name: s.name, w: s.w, h: s.h, dpr: s.dpr, fast: FAST.has(s.name) }));
 // The scene engine (web/tv/engine.js) in each direction, with the example lines pack
 // (examples/packs/lines-example, copied into the server's packs folder). Up and down
 // always use pages, so they have no scroll scenario.
 const ENGINE = ["right", "up", "down", "left"].map(d => "lines-" + d);
-const STYLES = ["pipes", "rail", ...ENGINE];
+// Ledger (web/tv/ledger.js) in each direction: no pack, its own lines and the bundled
+// font; drawn smooth at the screen's resolution rather than in whole-number pixels.
+const LEDGER = ["right", "up", "down", "left"].map(d => "ledger-" + d);
+// --styles a,b: only these (by default every one).
+const STYLES = ((all, want) => (want ? all.filter(s => want.split(",").includes(s)) : all))(["pipes", "rail", ...ENGINE, ...LEDGER], opt("styles", ""));
 const LINES_PACK = "lines-example";
 const isEngine = style => ENGINE.includes(style);
+const isLedger = style => LEDGER.includes(style);
+const columns = style => /-(up|down)$/.test(style); // lanes side by side: always pages
+const checkOverlap = style => isEngine(style) || isLedger(style);
+// Heavy runs: a size in a style that takes far longer than the rest, so --sizes all
+// leaves it out and --sizes heavy runs only these (CI: the tv-heavy job, on main and
+// before a release; see README). 16K in every style (over 1 GB of browser memory),
+// and Ledger at 8K: it draws at the screen's own resolution, and in software
+// rendering its four directions at 8K take about 25 minutes, longer than every other
+// size and style together. Ledger at 4K and below stays in "all" and "fast".
+const isHeavy = (size, style) => size.name === "16k" || (size.name === "8k" && isLedger(style));
 
 // Text must be at least this fraction of the screen's short side (its height on a
 // landscape TV). The page's design target is the 9-pixel font on a canvas at most
@@ -67,16 +81,20 @@ const KNOWN = [
 const isKnown = (size, style, check, msg) => KNOWN.find(k => (k.size === "*" || k.size.split("|").includes(size)) &&
   (k.style === "*" || k.style === style) && k.check === check && (!k.match || k.match.test(msg)));
 
+// The sizes to open, and which styles run at a size: "all" skips the heavy runs,
+// "heavy" runs nothing else; "fast", "every" and names run every style at each size.
+const SIZES_OPT = opt("sizes", "all");
+const runs = (size, style) => SIZES_OPT === "all" ? !isHeavy(size, style) : SIZES_OPT === "heavy" ? isHeavy(size, style) : true;
 function pickSizes(v) {
-  if (v === "all") return SIZES.filter(s => !s.heavy);
+  if (v === "all" || v === "heavy") return SIZES.filter(s => STYLES.some(st => runs(s, st)));
   if (v === "fast") return SIZES.filter(s => s.fast);
   if (v === "every") return SIZES;
   const want = v.split(",");
   const out = SIZES.filter(s => want.includes(s.name));
-  if (out.length !== want.length) { console.error("unknown size in --sizes; known: " + SIZES.map(s => s.name).join(", ")); process.exit(2); }
+  if (out.length !== want.length) { console.error("unknown size in --sizes; known: fast, all, heavy, every, " + SIZES.map(s => s.name).join(", ")); process.exit(2); }
   return out;
 }
-const sizes = pickSizes(opt("sizes", "all"));
+const sizes = pickSizes(SIZES_OPT);
 
 // ---------------------------------------------------------------- states
 const sample = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/sample-state.json"), "utf8"));
@@ -165,6 +183,9 @@ function instrument() {
     window.T = function (s, x, y) { const w = T0.apply(this, arguments); rec(String(s), x, y, w, FONT.h); return w; };
     window.T2 = function (s, x, y) { const w = T20.apply(this, arguments); rec(String(s), x, y, w, FONT.h * 2); return w; };
   }, true);
+  // ledger.js draws its text with fillText in the bundled font and reports each box
+  // (x, y: its top left; h: an em) here, with m set for a project marker.
+  window.__bwText = (s, x, y, w, h, m) => { if (w > 0 && g) list(g.canvas).push(Object.assign(box(g.getTransform(), x, y, w, h), { s: String(s), m: !!m })); };
   // markers.js: text drawn by its glyph functions is marked (m), so the markers scenario
   // can check that markers never land on other text. The renderers call these through
   // the BWMarkers object, so wrapping its properties catches every marker they draw.
@@ -194,18 +215,23 @@ function instrument() {
       return true;
     },
   });
+  B.detail = () => (B.active && B.active.smooth && B.active.detail) || 1;
+  B.blitsAt = () => B.blits.map(y => y / B.detail());
   B.inspect = () => {
     const cv = document.getElementById("c"), r = B.active, sc = r && r.sc, de = document.documentElement;
-    const rect = cv.getBoundingClientRect(), off = r && r.W === cv.width && r.H !== cv.height;
+    // A smooth renderer (Ledger) draws at detail canvas pixels per scene pixel: everything
+    // below is in scene pixels, as for the pixel-art styles.
+    const D = B.detail();
+    const rect = cv.getBoundingClientRect(), off = r && r.W * D === cv.width && r.H * D !== cv.height;
     return {
       inner: [innerWidth, innerHeight], dpr: devicePixelRatio,
       scroll: [de.scrollWidth, de.scrollHeight, document.body.scrollWidth, document.body.scrollHeight],
-      rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height }, cv: [cv.width, cv.height],
+      rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height }, cv: [cv.width / D, cv.height / D],
       rendering: getComputedStyle(cv).imageRendering,
-      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null },
+      r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null, smooth: !!r.smooth, detail: r.detail || 1, maxDetail: r.maxDetail || Infinity },
       composite: !!off,
       sc: sc && { page: sc.page, pages: sc.pages, repoCount: sc.repoCount, lanes: sc.lanes.map(l => l.id), hidden: sc.lanes.reduce((n, l) => n + (l.hidden || 0), 0) },
-      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x, y: t.y, w: t.w, h: t.h, clipped: !!t.clipped, m: !!t.m })),
+      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x / D, y: t.y / D, w: t.w / D, h: t.h / D, clipped: !!t.clipped, m: !!t.m })),
       fontH: typeof FONT !== "undefined" ? FONT.h : 0, frames: B.frames, zoom: window.BWTV ? BWTV.zoomNow() : 0,
     };
   };
@@ -233,17 +259,22 @@ function layoutChecks(v, size, fail, opts) {
   // rule: a whole-number scale that fills at least 82% of the window, in device pixels).
   const kx = R.w * dpr / v.cv[0], ky = R.h * dpr / v.cv[1], k = kx;
   if (Math.abs(kx - ky) > 0.02) fail("aspect", `scene pixels not square: ${kx.toFixed(3)} x ${ky.toFixed(3)}`);
-  if (k >= 1 && !/pixelated|crisp-edges/.test(v.rendering)) fail("crisp", `image-rendering is ${v.rendering}`);
+  // A smooth renderer (Ledger) draws at the screen's resolution or finer instead: at
+  // most one device pixel per canvas pixel, so lines and text are never blown up.
+  // Past the renderer's own cap (maxDetail: 8, an 8K screen's resolution, so only at
+  // 16K) it draws at the cap and the browser scales the canvas up smoothly: accepted.
+  if (v.r.smooth) { if (k / v.r.detail > 1.01 && v.r.detail < v.r.maxDetail) fail("crisp", `canvas drawn at 1/${(k / v.r.detail).toFixed(2)} of the screen's resolution (detail ${v.r.detail}, cap ${v.r.maxDetail})`); }
+  else if (k >= 1 && !/pixelated|crisp-edges/.test(v.rendering)) fail("crisp", `image-rendering is ${v.rendering}`);
   const fitD = Math.min(iw * dpr / v.r.W0, ih * dpr / v.r.H0), whole = Math.floor(fitD) >= 1 && Math.floor(fitD) / fitD > 0.82;
   const intended = whole || v.r.W !== v.r.W0; // a zoomed-out canvas is always at a whole number
   const isWhole = Math.abs(k - Math.round(k)) < 0.01;
-  if (intended && !isWhole) fail("crisp", `${k.toFixed(3)} device pixels per scene pixel, not a whole number (the window allows ${Math.floor(fitD)})`);
+  if (intended && !isWhole && !v.r.smooth) fail("crisp", `${k.toFixed(3)} device pixels per scene pixel, not a whole number (the window allows ${Math.floor(fitD)})`);
   // Text size against the screen's short side, in device pixels.
   const texts = v.texts.filter(t => t.s.trim());
   if (!texts.length) fail("text", "no text drawn");
   const short = Math.min(iw, ih) * dpr, cell = Math.min(...texts.map(t => t.h)) * k;
   const frac = cell / short, min = short < 1080 ? MIN_TEXT_SMALL : MIN_TEXT;
-  if (frac < min - 1e-9) fail("text", `text ${cell.toFixed(1)} px is 1/${Math.round(1 / frac)} of the screen (minimum 1/${Math.round(1 / min)})`);
+  if (frac < min - 1e-9) { const t = texts.reduce((a, b) => (b.h < a.h ? b : a)); fail("text", `text ${cell.toFixed(1)} px is 1/${Math.round(1 / frac)} of the screen (minimum 1/${Math.round(1 / min)}): ${JSON.stringify(t.s)}`); }
   // Every label inside the canvas (so inside the window), none cut off. In the scroll
   // layout lane labels may be cut by the window's edge: that is what scrolling shows.
   const W = v.cv[0], H = v.cv[1];
@@ -334,8 +365,11 @@ const settle = async (page, clock) => {
   // (the scene engine: once the lines pack has loaded and the engine was made again).
   for (let i = 0; i < 200; i++) {
     if (clock) await page.clock.runFor(100); else await sleep(50);
+    // (Ledger: once its font has loaded, or the 3 s fallback has passed, and a frame has
+    // been drawn with it: the font's arrival only asks for that frame, so wait for its text.)
     const ok = await page.evaluate(() => !!(window.__bw && __bw.active && __bw.active.sc && __bw.frames > 1 &&
-      (!/^lines/.test(new URLSearchParams(location.search).get("style") || "") || (BWScene.lines() && __bw.active.lines))));
+      (!/^lines/.test(new URLSearchParams(location.search).get("style") || "") || (BWScene.lines() && __bw.active.lines)) &&
+      (!window.BWLedgerFont || !BWLedgerFont.started || (BWLedgerFont.ready && (__bw.lists.get(document.getElementById("c")) || []).length > 0))));
     if (ok) return;
   }
   throw new Error("the TV page never drew a scene");
@@ -350,10 +384,10 @@ async function office(browser, size, style, fail, note) {
     await settle(page);
     await sleep(300);
     const v = await page.evaluate(() => __bw.inspect());
-    const r = layoutChecks(v, size, fail, { overlap: eng });
+    const r = layoutChecks(v, size, fail, { overlap: checkOverlap(style) });
     // (Columns, up and down, are at least 200 scene px wide: a portrait screen holds two
     // a page, so the sample's four repos take two pages there.)
-    const cols = (style === "lines-up" || style === "lines-down") && v.r.portrait;
+    const cols = columns(style) && v.r.portrait;
     if (cols ? v.sc.lanes.length !== 2 || v.sc.pages !== 2 : v.sc.pages !== 1 || v.sc.lanes.length !== sample.repos.length) fail("pages", `sample state: ${v.sc.lanes.length} of ${v.sc.repoCount} lanes on page 1 of ${v.sc.pages}`);
     // The browser really paints at this size: a strip of the header is not all one colour.
     const R = v.rect, h = Math.max(4, Math.floor(R.h * 0.04));
@@ -387,7 +421,7 @@ async function pages(browser, size, style, fail, note) {
     if (first.sc.repoCount !== MANY.repos.length) fail("pages", `repoCount ${first.sc.repoCount}`);
     for (let p = 0; p < n; p++) {
       const v = p === 0 ? first : await page.evaluate(() => __bw.inspect());
-      layoutChecks(v, size, (k, m) => fail(k, `page ${v.sc.page + 1}/${n}: ${m}`), { overlap: eng });
+      layoutChecks(v, size, (k, m) => fail(k, `page ${v.sc.page + 1}/${n}: ${m}`), { overlap: checkOverlap(style) });
       seen.push(...v.sc.lanes);
       await page.clock.runFor(20000);
       await page.clock.runFor(200);
@@ -411,7 +445,7 @@ async function scroll(browser, size, style, fail, note) {
   try {
     await settle(page, true);
     const v = await page.evaluate(() => __bw.inspect());
-    layoutChecks(v, size, fail, { scroll: true, overlap: eng });
+    layoutChecks(v, size, fail, { scroll: true, overlap: checkOverlap(style) });
     if (!v.composite) fail("scroll", "not drawn as a scrolling column");
     if (v.sc.lanes.length !== MANY.repos.length) fail("scroll", `${v.sc.lanes.length} of ${MANY.repos.length} lanes in the column`);
     const hdr = v.r.header, fh = v.r.H - v.r.foot, win = v.cv[1] - hdr - fh, travel = Math.max(0, v.r.foot - hdr - win);
@@ -420,7 +454,7 @@ async function scroll(browser, size, style, fail, note) {
     const css = v.rect.h / v.cv[1], secs = 12 + travel * css / 18 + 3;
     await page.evaluate(() => { __bw.blits = []; });
     for (let s = 0; s < secs; s += 5) await page.clock.runFor(5000);
-    const ys = (await page.evaluate(() => __bw.blits)).filter(y => y >= hdr && y < v.r.foot); // the lanes part of each frame (not the header or footer)
+    const ys = (await page.evaluate(() => __bw.blitsAt())).filter(y => y >= hdr && y < v.r.foot); // the lanes part of each frame (not the header or footer)
     const lo = Math.min(...ys) - hdr, hi = Math.max(...ys) - hdr;
     if (travel > 0 && (lo > 0.5 || hi < travel - 0.5)) fail("scroll", `scrolled ${lo.toFixed(0)}..${hi.toFixed(0)} of 0..${travel}: some lanes never shown`);
     if (travel === 0 && hi > 0.5) fail("scroll", "scrolls although everything fits");
@@ -499,12 +533,17 @@ async function osText(browser, size, style, fail, note) {
   try {
     await settle(page, true);
     const v = await page.evaluate(() => __bw.inspect());
-    const r = layoutChecks(v, size, fail, { overlap: eng });
+    const r = layoutChecks(v, size, fail, { overlap: checkOverlap(style) });
     const k = r.k || 1, texts = v.texts.filter(t => t.s.trim()), words = texts.filter(t => t.s === "linux");
     if (!words.length) fail("os", "no operating system drawn as a word");
     const bad = [];
     for (const a of words) for (const b of texts) if (a !== b && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 * k && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2 * k) bad.push(JSON.stringify(b.s));
     if (bad.length) fail("os", `the word overlaps ${bad.slice(0, 4).join(", ")}`);
+    // Ledger: nothing in the lanes runs past the cards' edges (6 scene pixels in).
+    if (isLedger(style)) {
+      const past = texts.filter(t => t.y >= v.r.header && t.y < v.r.foot && (t.x < 6 || t.x + t.w > v.cv[0] - 6));
+      if (past.length) fail("os", `past the card's edge: ${past.slice(0, 4).map(t => JSON.stringify(t.s)).join(", ")}`);
+    }
     note(`${words.length} words`);
   } finally {
     for (const e of errors) fail("console", e);
@@ -516,7 +555,8 @@ async function osText(browser, size, style, fail, note) {
 const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view], ["os", osText]];
 (async () => {
   const results = [];
-  let failed = 0, known = 0, gone = 0;
+  let failed = 0, known = 0, gone = 0, ran = 0;
+  const skipped = [];
   const t0 = Date.now();
   await startServer();
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
@@ -524,9 +564,14 @@ const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["m
     for (const size of sizes) {
       const ts = Date.now(), hit = new Set();
       let peak = 0;
-      console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)`);
-      for (const style of STYLES) for (const [name, fn] of SCENARIOS) {
-        if (name === "scroll" && (style === "lines-up" || style === "lines-down")) continue; // always pages
+      const styles = STYLES.filter(st => runs(size, st));
+      const left = STYLES.filter(st => !styles.includes(st));
+      console.log(`${size.name}: ${size.w}x${size.h} @${size.dpr} (${Math.round(size.w * size.dpr)}x${Math.round(size.h * size.dpr)} device px)` +
+        (left.length ? `; not here: ${left.join(", ")} (heavy: --sizes heavy)` : ""));
+      for (const st of left) skipped.push(`${st}@${size.name}`);
+      for (const style of styles) for (const [name, fn] of SCENARIOS) {
+        if (name === "scroll" && columns(style)) continue; // always pages
+        ran++;
         const msgs = [], notes = [];
         const fail = (check, msg) => msgs.push({ check, msg });
         try { await fn(browser, size, style, fail, s => notes.push(s)); }
@@ -550,6 +595,8 @@ const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["m
     await stopServer();
   }
   if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify(results, null, 2));
-  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}) in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
+  console.log(`\n${sizes.length} sizes x ${STYLES.length} styles x ${SCENARIOS.length} scenarios (up and down: ${SCENARIOS.length - 1}), ${ran} runs` +
+    (skipped.length ? ` (heavy, left for --sizes heavy: ${skipped.join(", ")})` : "") +
+    ` in ${((Date.now() - t0) / 1000).toFixed(0)} s: ${failed} failed, ${known} known${gone ? `, ${gone} known gaps did not happen` : ""}`);
   process.exit(failed ? 1 : 0);
 })().catch(async e => { console.error(e); await stopServer(); process.exit(1); });

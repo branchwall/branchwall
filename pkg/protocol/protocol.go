@@ -478,7 +478,7 @@ type PackRef struct {
 }
 
 type Display struct {
-	Style    string `json:"style"`     // "pipes" | "rail"
+	Style    string `json:"style"`     // "pipes" | "rail" | "ledger"
 	OddJobs  bool   `json:"oddjobs"`   // show the odd-jobs corner
 	Nicks    bool   `json:"nicks"`     // show nicknames instead of repo names
 	Timezone string `json:"timezone"`  // IANA name for the header clock, e.g. "Europe/London"
@@ -491,10 +491,11 @@ type Display struct {
 	// Scene is the id of an installed pack whose scenery replaces the
 	// built-in drawing; empty means built-in.
 	Scene string `json:"scene,omitempty"`
-	// Direction is the way the scene pack's lines run: "right", "up",
-	// "down" or "left". Only a pack with its own lines can turn; the TV
-	// draws a pack only in a direction it declares and otherwise uses the
-	// pack's first. Empty means the pack's first direction.
+	// Direction is the way the lines run: "right", "up", "down" or "left".
+	// The Ledger style runs any way (empty: right). Otherwise only a scene
+	// pack with its own lines can turn; the TV draws a pack only in a
+	// direction it declares and otherwise uses the pack's first. Empty
+	// means the pack's first direction.
 	Direction string `json:"direction,omitempty"`
 	// ChatNames lets agents name a worker from its chat title: a chat
 	// titled "Fix login [Bret]" sends Event.Name "Bret". Off by default.
@@ -569,6 +570,10 @@ type Display struct {
 	// read as a comparison between people; "none" neither. The state chips
 	// (working, waiting, ...) show either way.
 	HeaderPeople string `json:"header_people,omitempty"`
+	// Theme is the Ledger style's colours: empty or "dark" (the default)
+	// dark graphite, "light" warm stone for bright rooms. The pixel-art
+	// styles ignore it. A TV page's ?theme= overrides it.
+	Theme string `json:"theme,omitempty"`
 	// OSMarks is how the TV shows the operating system a session runs on,
 	// after its worker's name: empty or "icons" (the default) a small
 	// picture, "text" a short word ("linux", "win", "mac"), "none" nothing.

@@ -2,24 +2,28 @@
 
 A live board for the office TV that shows what your team's repos and AI coding sessions are doing right now.
 
-![The railway style (Branch Line): four repos, their branches and the people working on them, with a recent-events ticker and an odd-jobs corner](docs/shots/tv/rail-1-office.gif)
+![The Ledger style, the default: four repos, their branches and the people working on them as initials on coloured discs, with recent events and sessions outside the listed repos](docs/shots/tv/ledger-1-office.png)
 
-Each repo is a lane, drawn in pixel art as a railway line or a run of pipes. Its branches, pull requests, CI runs and releases appear along it. A small worker stands at the tip of every branch where someone has a Claude Code, Codex CLI or GitHub Copilot CLI session open, and its pose shows whether that session is working or waiting for a person. Anyone walking past can see where work is happening and which sessions need someone.
+Each repo is a lane. Its branches, pull requests, CI runs and releases appear along it, and every branch where someone has a Claude Code, Codex CLI or GitHub Copilot CLI session open shows whose it is and whether that session is working or waiting for a person. Anyone walking past can see where work is happening and which sessions need someone.
 
 Branchwall is self-hosted: one Go binary with SQLite, plus a small agent on each machine that runs an AI coding tool. A hosted version is planned.
 
-The same board in the pipes style (Pipeworks): [office view](docs/shots/tv/pipes-1-office.png). On a TV hung on its side: [Branch Line](docs/shots/tv/rail-10-portrait.png), [Pipeworks](docs/shots/tv/pipes-10-portrait.png).
+There are three built-in styles, picked in Settings → Display → Scene:
+
+- **Ledger** (the default, above): no pixel art. Clean lines, people as initials, dark or light, its lanes in any direction ([light, upwards](docs/shots/tv/ledger-2-light-up.png)).
+- **Branch Line**: the board in pixel art as a railway, with a small worker at the tip of each branch whose pose shows the session's state ([office view](docs/shots/tv/rail-1-office.gif), [on a TV hung on its side](docs/shots/tv/rail-10-portrait.png)).
+- **Pipeworks**: the same in pixel art as a run of pipes ([office view](docs/shots/tv/pipes-1-office.png), [portrait](docs/shots/tv/pipes-10-portrait.png)).
 
 ## What it shows
 
 - **One lane per repo.** The trunk runs along the bottom and branches rise above it. A `develop` branch shows as a second trunk with how far ahead it is.
 - **Branches and pull requests** from GitHub, including work that exists only on someone's machine (local branches and unpushed commits).
-- **CI and releases.** A robot works on the section where CI is running, and a lamp or signal shows the result. Merges are drawn by method (merge commit, squash or rebase), and tags appear as flags or platforms.
-- **A worker for each live AI session**, with a state: working, thinking, waiting for approval, your turn, or asleep. Helmet colour and name tag show whose it is. Workers walk between branches and repos as the session moves.
+- **CI and releases.** A mark beside each branch shows CI running, passed or failed (in the pixel styles, a robot at work and a lamp or signal). Merges are drawn by method (merge commit, squash or rebase), and tags appear under the trunk.
+- **Each live AI session**, with a state: working, thinking, waiting for approval, your turn, or asleep. Ledger shows the person's initials on a disc in their colour; the pixel styles draw a worker whose helmet colour and name tag show whose it is, walking between branches and repos as the session moves.
 - **An odd-jobs corner** for sessions outside the listed repos, labelled "elsewhere" (or, for people who opt in, with the folder name only).
 - **A ticker of recent events** and a header that counts who is working or waiting.
 
-The page fits itself to the screen; when the repos don't fit, it rotates between pages or scrolls slowly. Art packs can add workers or replace the scenery.
+The page fits itself to the screen; when the repos don't fit, it rotates between pages or scrolls slowly. Art packs can add workers or replace the scenery of the pixel styles.
 
 ## Privacy
 
@@ -45,7 +49,7 @@ With Go 1.27 or later and a checkout of this repo:
 go run ./cmd/branchwall-server --state-file web/tv/sample-state.json
 ```
 
-Open http://localhost:8080/tv/. This serves a fixed JSON state, with no agents, GitHub or settings page.
+Open http://localhost:8080/tv/ (Ledger; add `?style=rail` or `?style=pipes` for the pixel styles). This serves a fixed JSON state, with no agents, GitHub or settings page.
 
 ### 1. Run the server
 
