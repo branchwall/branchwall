@@ -9,7 +9,7 @@
 #   make release VERSION=vX.Y.Z
 #                 check everything, then create the annotated tag (never pushes)
 #   make docker   the server image (deploy/Dockerfile)
-#   make tv-sizes [SIZES=fast|all|heavy|every|<names>] [CHROME=<chrome>]
+#   make tv-sizes [SIZES=fast|all|heavy|every|<names>] [STYLES=<names>] [PART=k/n] [CHROME=<chrome>]
 #                 the TV page at screen sizes from 720p to 16K in headless Chromium
 #                 (tools/uitest/README.md; needs node and npm ci --prefix tools/uitest).
 #                 all (the default) leaves out the heavy runs, 16K and Ledger at 8K;
@@ -75,7 +75,7 @@ vet:
 # the recipe's text (see check-vars).
 export SIZES CHROME
 tv-sizes: build
-	node tools/uitest/tv-resolutions.js --server bin/branchwall-server --sizes "$${SIZES:-all}" $${CHROME:+--chrome "$$CHROME"}
+	node tools/uitest/tv-resolutions.js --server bin/branchwall-server --sizes "$${SIZES:-all}" $${STYLES:+--styles "$$STYLES"} $${PART:+--part "$$PART"} $${CHROME:+--chrome "$$CHROME"}
 settings-preview: build
 	node tools/uitest/settings-preview.js --server bin/branchwall-server --sizes "$${SIZES:-all}" $${CHROME:+--chrome "$$CHROME"}
 
