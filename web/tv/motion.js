@@ -235,8 +235,26 @@ window.BWMotion = (() => {
   // Is anyone walking? (for tests)
   function walking() { let n = 0; for (const r of recs.values()) if (r.walk && now < r.walk.end) n++; return n; }
 
-  // draw(style, x, y, dir, look, t): one walker, for the pet-states sheet.
+  // draw(style, x, y, dir, look, t): one walker, for the pet-states sheet ("On the move").
   function draw(st, x, y, dir, look, t) { T = t; drawWalker({ x, y, dir }, look, st); }
 
-  return { begin, at, end, draw, walking, SPEED, MAX_S, MAX_LONG_S };
+  // pace(a, z, speed, t): the pet-states sheet's demo of a move: x walks from a to z,
+  // stops there a moment (working, as a worker that has arrived does) and walks back.
+  const REST_S = 1.6;
+  function pace(a, z, speed, t) {
+    const leg = (z - a) / speed, c = t % (2 * (leg + REST_S)), back = c >= leg + REST_S, k = back ? c - leg - REST_S : c;
+    const p = Math.min(1, k / leg);
+    return { x: Math.round(back ? z - p * (z - a) : a + p * (z - a)), dir: back ? -1 : 1, walking: p < 1 };
+  }
+
+  // The demo itself, at height y; tag(x, y) draws the name tag beside the worker.
+  function demo(st, o, t) {
+    const p = pace(o.a, o.z, o.speed, t);
+    if (p.walking) { draw(st, p.x, o.y, p.dir, { hc: o.hc, seed: 0, tag: o.tag }, t); return; }
+    BWWorkers.forSession();
+    (st === "rail" ? window.drawPetL : window.drawPet)(p.x, o.y, o.hc, "hammer", t, 0);
+    o.tag(p.x, o.y);
+  }
+
+  return { begin, at, end, draw, demo, walking, SPEED, MAX_S, MAX_LONG_S };
 })();

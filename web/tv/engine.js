@@ -368,12 +368,17 @@ function tagSpot(i, r, b) {
 function drawNameTag(i, r, b, walking) {
   if (!b.who || b.merged || b.state === "none") return;
   const s = tagSpot(i, r, b);
-  let line = b.anon ? "" : fitText(b.who, Math.max(24, s.room - 24));
+  // The OS as a word (display.os_marks "text") is wider than the icon: the name gives way
+  // to it, and in a column too narrow for both the word goes.
+  const plus = b.extra ? 4 + textW("+" + b.extra) : 0;
+  let os = b.os, osW = osMarkW(os);
+  if (osW > 9 && s.room < 24 + 3 + osW + (b.remote ? 10 : 0) + plus) { os = null; osW = 0; }
+  let line = b.anon ? "" : fitText(b.who, Math.max(24, s.room - (osW > 9 ? 15 + osW + plus : 24)));
   // Drawn as one run: name, OS chip, cloud, +n. Right-aligned runs are measured first.
-  const w = (line ? textW(line) + 3 : 0) + (b.os ? 9 : 0) + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0);
+  const w = (line ? textW(line) + 3 : 0) + osW + (b.remote ? 10 : 0) + plus;
   let x = s.right ? s.x - w + 1 : s.x;
   if (line) x += T(line, x, s.y, b.color) + 3;
-  x = osChip(x, s.y - 1, b.os);
+  x = osChip(x, s.y - 1, os);
   if (b.remote) { x += 3; x = cloud(x, s.y + 1); }
   if (b.extra) { x += 4; x += T("+" + b.extra, x, s.y, "#9aa5bb"); }
   if (walking) return;
@@ -537,7 +542,7 @@ function drawYardStatic(sc) {
     if (sp) { if (!sp.animated) sp.draw(sx, G - 1, 0, 0); }
     else if (rb && rb[j.kind]) rb[j.kind](sx, G - 1);
     let x = sx + 4;
-    if (!j.anon) x += T(fitText(j.who, 80), x, G + 8, j.color) + 3;
+    if (!j.anon) x += T(fitText(j.who, oddNameW(j.os, 80)), x, G + 8, j.color) + 3;
     osChip(x, G + 7, j.os);
     T(j.where, sx + 4, G + 20, "#8d97ad");
   });

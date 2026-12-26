@@ -121,6 +121,9 @@ const SAMPLE_P = withPack(sample), MANY_P = withPack(MANY);
 // Markers (web/tv/markers.js): milestones, release tags, labels, review states, a WIP
 // limit, on the sample's lanes.
 const MARKERS = JSON.parse(fs.readFileSync(path.join(ROOT, "web/tv/samples/markers.json"), "utf8"));
+// The sample with every session on Linux, the longest of the words ?os=text draws.
+const OSTEXT = JSON.parse(JSON.stringify(sample));
+for (const s of OSTEXT.repos.flatMap(r => r.sessions || []).concat(OSTEXT.oddjobs || [])) s.os = "linux";
 // A view's state (docs/protocol.md "Views"): three of the twelve repos, no odd jobs,
 // and the view's name, which the header shows after the style's name.
 function viewState() {
@@ -522,8 +525,29 @@ async function markers(browser, size, style, fail, note) {
   }
 }
 
+// os: every session's operating system as a word (?os=text), the widest of the three
+// words on each name tag, frozen: every layout check, and no word on top of other text.
+async function osText(browser, size, style, fail, note) {
+  const at = Date.parse(OSTEXT.generated_at), eng = isEngine(style);
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}${eng ? "&scene=" + LINES_PACK : ""}&os=text&state=__state.json&now=state&t=3.3`, { state: eng ? withPack(OSTEXT) : OSTEXT, clock: at });
+  try {
+    await settle(page, true);
+    const v = await page.evaluate(() => __bw.inspect());
+    const r = layoutChecks(v, size, fail, { overlap: eng });
+    const k = r.k || 1, texts = v.texts.filter(t => t.s.trim()), words = texts.filter(t => t.s === "linux");
+    if (!words.length) fail("os", "no operating system drawn as a word");
+    const bad = [];
+    for (const a of words) for (const b of texts) if (a !== b && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 * k && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2 * k) bad.push(JSON.stringify(b.s));
+    if (bad.length) fail("os", `the word overlaps ${bad.slice(0, 4).join(", ")}`);
+    note(`${words.length} words`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
 // ---------------------------------------------------------------- run
-const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view]];
+const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view], ["os", osText]];
 (async () => {
   const results = [];
   let failed = 0, known = 0, gone = 0, ran = 0;

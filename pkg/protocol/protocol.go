@@ -574,6 +574,11 @@ type Display struct {
 	// dark graphite, "light" warm stone for bright rooms. The pixel-art
 	// styles ignore it. A TV page's ?theme= overrides it.
 	Theme string `json:"theme,omitempty"`
+	// OSMarks is how the TV shows the operating system a session runs on,
+	// after its worker's name: empty or "icons" (the default) a small
+	// picture, "text" a short word ("linux", "win", "mac"), "none" nothing.
+	// The mark of a remote session shows either way.
+	OSMarks string `json:"os_marks,omitempty"`
 	// Markers is which project markers the TV draws (milestones, labels,
 	// releases, review states and so on; markers.go) and how. nil means
 	// every kind the server allows, with the defaults.

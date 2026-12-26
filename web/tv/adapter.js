@@ -101,7 +101,7 @@ const Adapter = (() => {
     if (SIDE) return b.state === "asleep" || b.state === "idle" ? SIDE.tag2 : SIDE.tag;
     const lw = LABEL_END ? 6 + textW(b.label) : 0;
     if (b.state === "none") return (14 + lw + (b.idleText ? 6 + textW(b.idleText) : 0)) / SEGPX;
-    const w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + 9 + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
+    let w1 = 22 + (b.anon ? -3 : textW(b.who)) + 3 + (OS_MARKS === "icons" ? 9 : osMarkW(b.os)) + (b.remote ? 10 : 0) + (b.extra ? 4 + textW("+" + b.extra) : 0) + lw;
     let w2 = 0;
     if (LEDGER && LEDGER_CHIP[b.state] && level !== 1) return (w1 + 5 + LEDGER_CHIP[b.state]) / SEGPX; // the state after the name
     if (LEDGER) w2 = 10 + (LEDGER_CHIP[b.state] || 12 + textW((b.state === "asleep" ? "asleep " : "your turn ") + b.since)); // under it

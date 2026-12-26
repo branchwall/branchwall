@@ -344,6 +344,33 @@ func TestHeaderPeopleDisplay(t *testing.T) {
 	}
 }
 
+// display.os_marks: how the TV shows a session's operating system.
+func TestOSMarksDisplay(t *testing.T) {
+	f := newFixture(t, nil)
+	a := newAdmin(f)
+	a.do("POST", "login", `{"password":"hunter2"}`, true)
+	for v, want := range map[string]int{`""`: 200, `"icons"`: 200, `"text"`: 200, `"none"`: 200, `"icon"`: 400, `"Text"`: 400, `true`: 400} {
+		if code, body := a.do("PUT", "display", `{"style":"pipes","os_marks":`+v+`}`, true); code != want {
+			t.Errorf("os_marks %s: %d %s", v, code, body)
+		}
+	}
+	for _, v := range []string{"text", "none"} {
+		a.do("PUT", "display", `{"style":"pipes","os_marks":"`+v+`"}`, true)
+		if st := getState(t, f); st.Display.OSMarks != v {
+			t.Fatalf("state display: %+v", st.Display)
+		}
+		if code, body := a.do("GET", "display", "", true); code != 200 || !strings.Contains(body, `"os_marks":"`+v+`"`) {
+			t.Fatalf("GET display: %d %s", code, body)
+		}
+	}
+	// A display saved without the field (before it existed) means the icons:
+	// the field is left out of what the TV gets, which it draws as icons.
+	a.do("PUT", "display", `{"style":"pipes"}`, true)
+	if _, body := f.do("GET", "/api/v1/state", "", ""); strings.Contains(body, "os_marks") {
+		t.Fatalf("default written out: %s", body)
+	}
+}
+
 func TestOfflineAfterDisplay(t *testing.T) {
 	f := newFixture(t, nil)
 	a := newAdmin(f)

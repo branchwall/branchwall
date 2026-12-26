@@ -303,6 +303,7 @@ func validateDisplay(d protocol.Display, ps packSet) error {
 		{"delete_anim", d.DeleteAnim, []string{"", "fade", "none"}},
 		{"header_people", d.HeaderPeople, []string{"", "people", "totals", "none"}},
 		{"theme", d.Theme, []string{"", "dark", "light"}},
+		{"os_marks", d.OSMarks, []string{"", "icons", "text", "none"}},
 	} {
 		if !slices.Contains(f.ok, f.v) {
 			return fmt.Errorf("%s must be one of %q", f.name, f.ok)

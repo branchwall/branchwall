@@ -432,7 +432,7 @@ function drawYardStatic(sc) {
     if (sp) { if (!sp.animated) sp.draw(sx, G - 1, 0, 0); }
     else drawOddProp(j.kind, sx, G);
     let x = sx + 4;
-    if (!j.anon) x += T(fitText(j.who, 80), x, G + 8, j.color) + 3;
+    if (!j.anon) x += T(fitText(j.who, oddNameW(j.os, 80)), x, G + 8, j.color) + 3;
     osChip(x, G + 7, j.os);
     T(j.where, sx + 4, G + 20, "#8d97ad");
   });
@@ -778,37 +778,50 @@ function drawStates(t) {
     else drawNameTag(G, b, true);
     drawBranchDyn(G, b, t, k * 0.7);
   });
-  const y0 = 406, h = 128;
-  panel(8, y0, 944, h);
-  R(9, y0 + 1, 400, h - 2, GRASS[1]);
-  T("Releases", 16, y0 + 7, "#f4f7fb");
-  T("a version is tagged: a train runs from", 16, y0 + 21, "#c8d0de");
-  T("the station building to a new platform", 16, y0 + 33, "#c8d0de");
-  { const yc = y0 + 92, s = { k: "h", x1: 10, x2: 406, y: yc, P: P_MAIN, card: true }; bedH(s); railSeg(s);
-    const x2 = 330, label = "⚑ v2.4.0", pw = textW(label) + 12; R(x2 - pw, yc + 7, pw, 11, "#8f897c"); R(x2 - pw, yc + 7, pw, 1, BRASS); T(label, x2 - pw + 6, yc + 9, "#2a2010");
+  // The bottom row, in the cards' three columns: a release, the move and the key.
+  const y0 = 406, h = 128, w = 308;
+  panel(8, y0, w, h);
+  R(9, y0 + 52, w - 2, h - 53, GRASS[1]);
+  T("Releases", 16, y0 + 6, "#f4f7fb");
+  T("a version is tagged: a train runs from", 16, y0 + 20, "#8d97ad");
+  T("the station to a new platform", 16, y0 + 32, "#8d97ad");
+  { const yc = y0 + 96, s = { k: "h", x1: 10, x2: 314, y: yc, P: P_MAIN, card: true }; bedH(s); railSeg(s);
+    const x2 = 270, label = "⚑ v2.4.0", pw = textW(label) + 12; R(x2 - pw, yc + 7, pw, 11, "#8f897c"); R(x2 - pw, yc + 7, pw, 1, BRASS); T(label, x2 - pw + 6, yc + 9, "#2a2010");
     drawTrain(x2 - 6, yc, t, false); }
-  const rx = 424; let x = rx;
-  x += T("Where it runs:", x, y0 + 9, "#8d97ad") + 8;
-  x = osChip(x, y0 + 8, "linux") + 4; x += T("Linux", x, y0 + 9, "#e4e9f2") + 12;
-  x = osChip(x, y0 + 8, "windows") + 4; x += T("Windows", x, y0 + 9, "#e4e9f2") + 12;
-  x = osChip(x, y0 + 8, "macos") + 4; x += T("macOS", x, y0 + 9, "#e4e9f2") + 12;
-  cloud(x, y0 + 11); x += 11; x += T("remote", x, y0 + 9, "#e4e9f2") + 12;
-  plug(x, y0 + 10); x += 16; T("asleep", x, y0 + 9, "#e4e9f2");
-  x = rx; x += T("Whose it is:", x, y0 + 27, "#8d97ad") + 8;
-  for (const [name, c] of Object.entries(DEMO)) { headIcon(x, y0 + 28, c); x += 10; x += T(name, x, y0 + 27, c) + 10; }
-  T("helmet colour = person", x + 2, y0 + 27, "#8d97ad");
-  x = rx; x += T("Icons:", x, y0 + 45, "#8d97ad") + 8;
-  for (const [icon, word] of [[iconHammer, "working"], [iconDots, "thinking"], [iconWaiting, "waiting"], [iconMug, "your turn"], [iconZ, "asleep"]]) { icon(x, y0 + 45); x += 10; x += T(word, x, y0 + 45, "#e4e9f2") + 12; }
-  x = rx + textW("Icons:") + 8;
-  for (const [icon, word] of [[iconRobot, "CI running"], [iconTrain, "new release"], [iconCone, "no session"]]) { icon(x, y0 + 61); x += 12; x += T(word, x, y0 + 61, "#e4e9f2") + 12; }
-  T("Asleep pets are dimmed, so it is clear which", rx, y0 + 85, "#68738f");
-  T("sessions need someone to pick them up again.", rx, y0 + 97, "#68738f");
-  // On the move (motion.js): a worker walking to new work, pacing to and fro.
-  if (window.BWMotion) {
-    const a = 770, z = 926, L = z - a, d = (t * 45) % (2 * L), fwd = d < L;
-    T("walks to new work", a, y0 + 85, "#e4e9f2");
-    BWMotion.draw("rail", Math.round(fwd ? a + d : z - (d - L)), y0 + 100, fwd ? 1 : -1, { hc: DEMO.mei, seed: 0 }, t);
-  }
+  panel(324, y0, w, h);
+  R(325, y0 + 52, w - 2, h - 53, GRASS[0]);
+  drawMoveCell(324, y0, t);
+  panel(640, y0, w, h);
+  const rx = 648, ink = "#e4e9f2", dim = "#8d97ad", noOs = OS_MARKS === "none";
+  const line = n => y0 + 6 + (noOs && n ? (n - 1) * 17 : n * 15); // without the systems' row the rest spreads out
+  let x = rx + T("Where it runs:", rx, line(0), dim) + 8;
+  const ix = x;
+  osKey(x, line(0));
+  const y1 = line(1);
+  cloud(x, y1 + 2); x += 11; x += T("remote", x, y1, ink) + 12;
+  plug(x, y1 + 1); x += 16; T("asleep", x, y1, ink);
+  x = rx + T("Whose it is:", rx, line(2), dim) + 8;
+  for (const [name, c] of Object.entries(DEMO)) { headIcon(x, line(2) + 1, c); x += 10; x += T(name, x, line(2), c) + 10; }
+  T("helmet colour = person", ix, line(3), dim);
+  T("Icons:", rx, line(4), dim);
+  [[[iconHammer, "working"], [iconDots, "thinking"], [iconWaiting, "waiting"]], [[iconMug, "your turn"], [iconZ, "asleep"], [iconRobot, "CI running"]], [[iconTrain, "new release"], [iconCone, "no session"]]].forEach((row, n) => {
+    x = rx + textW("Icons:") + 8;
+    for (const [icon, word] of row) { icon(x, line(4 + n)); x += 11; x += T(word, x, line(4 + n), ink) + 12; }
+  });
+  T("Dimmed pets are asleep until picked up again.", rx, line(7), "#68738f");
+}
+// On the move (motion.js): a session that switched branch walks to its new spot, name tag
+// and all. Here it goes to and fro between two branches, working a moment at each;
+// the tag is raised to stand clear of the track.
+function drawMoveCell(cx, cy, t) {
+  T("On the move", cx + 8, cy + 6, "#f4f7fb");
+  T("the session switched branch or repo:", cx + 8, cy + 20, "#8d97ad");
+  T("its worker walks the track to the new spot", cx + 8, cy + 32, "#8d97ad");
+  const yb = cy + 96, x1 = cx + 10, x2 = cx + 298, s = { k: "h", x1, x2, y: yb, P: P_BRANCH, card: true };
+  bedH(s); railSeg(s);
+  T("fix/login", x1, yb + 12, "#c8d0de");
+  { const n = "feat/search"; T(n, x2 - textW(n), yb + 12, "#c8d0de"); }
+  if (window.BWMotion) BWMotion.demo("rail", { a: x1 + 6, z: x2 - 86, y: yb - PET_DY, speed: 45, hc: DEMO.mei, tag: (x, y) => drawNameTag({ xt: x - 3, yb: y + PET_DY - 7 }, { who: "mei", color: DEMO.mei, os: "macos" }, false, true) }, t);
 }
 
 // ---------------------------------------------------------------- view=guide
@@ -832,7 +845,7 @@ function drawGuide() {
   { const i = LANES.findIndex(r => r.train != null); if (i >= 0) add(xAt(LANES[i].train) - 40, L(i) + 52, "train = a new release"); }
   if ((f = findB(b => b.who && !b.merged))) add(f.xt + 6, f.yb - 25, "pet at the end = a session");
   if (SC.stats.people.length) add(HEADER_PEOPLE_X + 1, PORT ? 34 : 18, "helmet colour = whose");
-  if ((f = findB(b => b.who && b.os && b._chipX))) add(f.b._chipX, f.yb - 21, "penguin / panes = Linux / Win");
+  if ((f = findB(b => b.who && osMarkW(b.os) && b._chipX))) add(f.b._chipX, f.yb - 21, osGuide());
   if ((f = findB(b => b.remote && b._cloudX))) add(f.b._cloudX + 10, f.yb - 10, "cloud = remote session");
   if ((f = findB(b => b.helpers && b.state === "working"))) add((f.b._labelEnd || f.xh) + 26, f.yb + 8, "helpers + sleepers = sub-agents");
   if ((f = findB(b => !b.merged && b.ci === "running"))) add(f.xt - 46, f.yb - 29, "robot on a handcar = CI running");

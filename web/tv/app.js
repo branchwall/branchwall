@@ -101,6 +101,14 @@
     document.documentElement.style.cursor = document.body.style.cursor = show ? "default" : "none";
   }
 
+  // The operating-system mark after a worker's name (display.os_marks; ?os= or the quick
+  // settings override): common.js draws and measures it, so a change lays the lanes out again.
+  function applyOsMarks() {
+    const ok = v => (v === "icons" || v === "text" || v === "none" ? v : "");
+    const want = ok(pref("os")) || ok(state && state.display && state.display.os_marks) || "icons";
+    if (want !== OS_MARKS) { setOsMarks(want); zoomView = ""; rebuild(); }
+  }
+
   // Orientation: a portrait screen (taller than wide) gets each style's portrait canvas,
   // 9:16, where lanes are shorter and more of them stack up (pipes.js, rail.js).
   // ?orientation=portrait|landscape (or the quick settings) fixes it; auto (the default)
@@ -489,6 +497,7 @@
     ensureRenderer();
     applyPacks();
     applyWorkers();
+    applyOsMarks();
     refreshScene(n);
     applyCursor();
     stepScroll(performance.now());

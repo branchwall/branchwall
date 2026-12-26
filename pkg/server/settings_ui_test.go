@@ -153,6 +153,53 @@ func TestSettingsMarkersUI(t *testing.T) {
 	t.Logf("%s", out)
 }
 
+// TestOSMarksUI drives Display → Workers → the operating system after a worker's name in a
+// browser (tools/uitest/os-marks.js), and the TV page drawing each choice. Opt-in like
+// TestSettingsUpdatesUI:
+//
+//	BW_UI_TEST=1 NODE_PATH=<dir with playwright-core> BW_CHROME=<chrome> \
+//	  [BW_UI_OS_ADDR=127.0.0.1:18613] [BW_UI_SHOTS=<dir>] go test ./pkg/server -run OSMarksUI
+func TestOSMarksUI(t *testing.T) {
+	if os.Getenv("BW_UI_TEST") != "1" {
+		t.Skip("set BW_UI_TEST=1 (with NODE_PATH and BW_CHROME) to run the browser check")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil || os.Getenv("BW_CHROME") == "" {
+		t.Fatal("needs node and BW_CHROME")
+	}
+	addr := os.Getenv("BW_UI_OS_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:18613"
+	}
+	srv, err := New(Options{
+		Config: Config{AdminPassword: "ui-test-pw"},
+		Store:  newTestStore(), Static: web.FS, Version: "v1.0.0", Logger: quietLog(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: srv.Handler()}
+	go hs.Serve(ln)
+	defer hs.Close()
+
+	script, _ := filepath.Abs("../../tools/uitest/os-marks.js")
+	args := []string{script, "--base", "http://" + addr, "--chrome", os.Getenv("BW_CHROME"), "--password", "ui-test-pw"}
+	if d := os.Getenv("BW_UI_SHOTS"); d != "" {
+		args = append(args, "--shots", d)
+	}
+	cmd := exec.Command(node, args...)
+	cmd.Env = os.Environ()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser check failed: %v\n%s", err, out)
+	}
+	t.Logf("%s", out)
+}
+
 // TestSettingsLedgerUI drives Display → Scene with the Ledger style in a browser
 // (tools/uitest/ledger-settings.js): its theme and directions. Opt-in like the ones above:
 //

@@ -171,14 +171,42 @@ function fitText(s, maxW) {
 }
 
 // ---------------------------------------------------------------- icons
+// How the operating system a session runs on is shown after a worker's name
+// (display.os_marks, ?os=, set by app.js): "icons" the pixel icons, "text" a short word on
+// a chip as tall as the icon, "none" nothing. The cloud for a remote session is separate.
+let OS_MARKS = "icons";
+const OS_WORDS = { linux: "linux", windows: "win", macos: "mac" };
+function setOsMarks(v) { OS_MARKS = v === "text" || v === "none" ? v : "icons"; }
+// Width of osChip's mark for this system: layout code measures it with this.
+function osMarkW(os) { return !os || OS_MARKS === "none" ? 0 : OS_MARKS === "text" ? textW(OS_WORDS[os] || os) + 4 : 9; }
 function osChip(x, y, os) {
-  if (!os) return x;
+  const w = osMarkW(os);
+  if (!w) return x;
+  if (OS_MARKS === "text") {
+    R(x + 1, y, w - 2, 9, "#26304c"); R(x, y + 1, w, 7, "#26304c");
+    T(OS_WORDS[os] || os, x + 2, y + 1, "#c8d0de");
+    return x + w;
+  }
   R(x + 1, y, 7, 9, "#d5ddea"); R(x, y + 1, 9, 7, "#d5ddea");
   if (os === "linux") sprite([".kkk.", "kwkwk", "kkokk", "kwwwk", "kwwwk", ".kkk.", "o...o"], x + 2, y + 1, { k: "#1b1e26", w: "#ffffff", o: "#f0a020" });
   else if (os === "macos") sprite(["...g.", "..g..", ".k.k.", "kkkkk", "kkkkk", "kkkkk", ".k.k."], x + 2, y + 1, { k: "#1b1e26", g: "#4f9a3a" });
   else sprite(["bb.bb", "bb.bb", ".....", "bb.bb", "bb.bb"], x + 2, y + 2, { b: "#2f86e0" });
   return x + 9;
 }
+// An odd job's name: max is what it may take beside an icon; a wider mark takes its room.
+const oddNameW = (os, max) => max - Math.max(0, osMarkW(os) - 9);
+// The states sheet's key: the three marks and what they stand for (nothing with "none").
+// y is the text line's top. Returns the next x.
+function osKey(x, y, gap = 12) {
+  if (OS_MARKS === "none") return x;
+  for (const [os, name] of [["linux", "Linux"], ["windows", "Windows"], ["macos", "macOS"]]) {
+    x = osChip(x, y - 1, os) + (OS_MARKS === "text" ? 6 : 4);
+    if (OS_MARKS !== "text") x += T(name, x, y, "#e4e9f2") + gap;
+  }
+  return OS_MARKS === "text" ? x + 6 : x;
+}
+// The guide's line for the mark (view=guide).
+const osGuide = () => (OS_MARKS === "text" ? "linux / win / mac = runs on" : "penguin / panes = Linux / Win");
 function cloud(x, y) { sprite(["..www..", ".wwwww.", "wwwwwww", ".wwwww."], x, y, { w: "#cfe0ff" }); return x + 7; }
 function plug(x, y) {
   R(x, y + 2, 3, 1, "#7d8696"); R(x + 3, y + 1, 3, 3, "#b3bccb"); px(x + 6, y + 1, "#e4e9f0"); px(x + 6, y + 3, "#e4e9f0");
