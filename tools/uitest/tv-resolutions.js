@@ -522,8 +522,15 @@ async function view(browser, size, style, fail, note) {
   }));
   try {
     await settle(page);
-    await sleep(300);
-    const v = await page.evaluate(() => __bw.inspect());
+    // The first frame may be drawn before the stream's state (with the unknown-view
+    // notice) arrives, and at 16K a Ledger frame takes seconds in software rendering:
+    // wait for the frame that has the message, up to 60 s, not a fixed 300 ms.
+    let v = null;
+    for (let i = 0; i < 200; i++) {
+      await sleep(300);
+      v = await page.evaluate(() => __bw.inspect());
+      if (v.sc.repoCount === 0 && v.texts.some(t => t.s.includes("view does not exist"))) break;
+    }
     if (v.sc.repoCount !== 0) fail("view", `unknown view shows ${v.sc.repoCount} lanes`);
     if (!v.texts.some(t => t.s.includes("view does not exist"))) fail("view", "no unknown-view message");
     if (!asked.length || asked.some(u => !u.endsWith("?view=nope"))) fail("view", `requests without the view: ${asked.join(" ")}`);
