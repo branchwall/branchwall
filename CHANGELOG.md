@@ -7,6 +7,18 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.3.1 (2026-12-29)
+
+### Changed
+- Settings: the page has a new layout. A sidebar replaces the row of tabs: Repos, People, Display (with its Scene, Workers, Lanes, Markers, Screen and Animations sections one click away) and Packs, then Privacy, Updates and Status. The top bar says where you are, as in `BRANCHWALL / settings / display / lanes`. On a phone the sidebar folds into a menu under the top bar. Existing links to a page or section (`/settings/#display/lanes`) still work.
+- Settings: when Branchwall is embedded in another service, that service's links (`SettingsLinks`) are in the sidebar, under **More**. The top bar stays on one row, with the theme switch at its right edge, at every width.
+
+### Fixed
+- TV: in Ledger with the scroll layout, when the lanes were shorter than the screen a dark band showed between the last lane and the footer, black across the light theme. The room under the lanes now has the board's own background.
+- Settings: "Skip to content" moves to the content of the page you are on, instead of opening Repos.
+- Settings: if you choose to stay on Display because of unsaved changes, the address keeps the section you were in.
+- Shared style sheet (`/ui/branchwall.css`): on phones the theme switch is at the right edge of the top bar on pages with a row of links there, not beside the page's name.
+
 ## v0.3.0 (2026-12-26)
 
 A new default TV style, Ledger, with no pixel art; a new look for the settings page with a Device / Light / Dark switch; and a choice of how the TV shows each session's operating system. Servers that never saved their Display settings move from Pipeworks to Ledger (see Changed).
