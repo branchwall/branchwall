@@ -22,25 +22,57 @@
       <rect x="1" y="3" width="5" height="1" fill="#2e2739"/><rect x="2" y="3" width="1" height="1" fill="#fff3cf"/><rect x="4" y="3" width="1" height="1" fill="#fff3cf"/><rect x="1" y="4" width="5" height="2" fill="#97a4bb"/><rect x="1" y="5" width="5" height="1" fill="#f4f8e0"/>
     </svg>
     <span class="brand-name">BRANCHWALL</span>
-    <span class="brand-sub">settings</span>
   </div>
-  <nav class="tabs" id="tabs" aria-label="Settings sections" hidden>
-    <a href="#repos" data-tab="repos">Repos</a>
-    <a href="#people" data-tab="people">People</a>
-    <a href="#display" data-tab="display">Display</a>
-    <a href="#packs" data-tab="packs">Packs</a>
-    <a href="#privacy" data-tab="privacy">Privacy</a>
-    <a href="#updates" data-tab="updates">Updates</a>
-    <a href="#status" data-tab="status">Status</a>
+  <!-- Where this is: settings / display / lanes. app.js fills it in after signing in. -->
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol id="crumbs"><li aria-current="page">settings</li></ol>
   </nav>
-  <!-- Links an embedder adds (GET /admin/api/me "links", Options.SettingsLinks). -->
-  <nav class="header-links" id="header-links" aria-label="More" hidden></nav>
-  <span class="whoami" id="whoami" hidden></span>
   <button type="button" class="btn ghost small" id="signout" hidden>Sign out</button>
   <!-- Device / Light / Dark, per browser: ../ui/theme.js fills and shows it. -->
   <div class="theme-switch" data-theme-switch hidden></div>
 </header>
 
+<div class="shell">
+<!-- The sidebar. On a narrow screen it is a bar under the header that opens
+     (a <details>, so it opens without a script); on a wide one the summary is
+     hidden and app.js keeps it open. -->
+<nav class="side" id="tabs" aria-label="Settings" hidden>
+  <details class="side-box" id="side-box" open>
+    <summary><span class="side-here" id="side-here">settings</span><span class="side-word">Menu</span></summary>
+    <div class="side-in">
+      <p class="side-h" id="side-wall">Wall</p>
+      <ul aria-labelledby="side-wall">
+        <li><a href="#repos" data-tab="repos">Repos</a></li>
+        <li><a href="#people" data-tab="people">People</a></li>
+        <li><a href="#display" data-tab="display">Display</a>
+          <ul class="side-sub" aria-label="Display sections">
+            <li><a href="#display/scene" data-of="display" data-sub="scene">Scene</a></li>
+            <li><a href="#display/workers" data-of="display" data-sub="workers">Workers</a></li>
+            <li><a href="#display/lanes" data-of="display" data-sub="lanes">Lanes</a></li>
+            <li><a href="#display/markers" data-of="display" data-sub="markers">Markers</a></li>
+            <li><a href="#display/screen" data-of="display" data-sub="screen">Screen</a></li>
+            <li><a href="#display/animations" data-of="display" data-sub="animations">Animations</a></li>
+          </ul>
+        </li>
+        <li><a href="#packs" data-tab="packs">Packs</a></li>
+      </ul>
+      <p class="side-h" id="side-system">System</p>
+      <ul aria-labelledby="side-system">
+        <li><a href="#privacy" data-tab="privacy">Privacy</a></li>
+        <li><a href="#updates" data-tab="updates">Updates</a></li>
+        <li><a href="#status" data-tab="status">Status</a></li>
+      </ul>
+      <!-- Links an embedder adds (GET /admin/api/me "links", Options.SettingsLinks). -->
+      <div id="header-links-group" hidden>
+        <p class="side-h" id="side-more">More</p>
+        <ul id="header-links" aria-labelledby="side-more"></ul>
+      </div>
+      <p class="whoami" id="whoami" hidden></p>
+    </div>
+  </details>
+</nav>
+
+<div class="shell-body">
 <main id="main" tabindex="-1">
   <p class="warn server-update" id="server-update" role="status" hidden></p>
 
@@ -146,6 +178,7 @@
       <h1 id="display-h">Display</h1>
       <p class="muted">How the TV draws the scene. Changes reach the TV as soon as you save.</p>
     </div>
+    <!-- The same sections as in the sidebar, for narrow screens, where the sidebar is folded away. -->
     <nav class="subnav" aria-label="Display sections">
       <a href="#display/scene" data-sub="scene">Scene</a>
       <a href="#display/workers" data-sub="workers">Workers</a>
@@ -192,7 +225,7 @@
         <div class="field">
           <label for="scene">Scenery</label>
           <select id="scene" name="scene"><option value="">Built-in</option></select>
-          <span class="hint" id="scene-hint">Replace the stations, odd-job props and ground with an art pack's drawings, in Pipes or Railway (Ledger has no scenery). Upload packs on the <a href="#packs">Packs</a> tab.</span>
+          <span class="hint" id="scene-hint">Replace the stations, odd-job props and ground with an art pack's drawings, in Pipes or Railway (Ledger has no scenery). Upload packs on the <a href="#packs">Packs</a> page.</span>
         </div>
         <div class="field" id="direction-field" hidden>
           <label for="direction">Direction</label>
@@ -737,7 +770,7 @@
   <section id="view-status" class="view" hidden aria-labelledby="status-h">
     <div class="view-head">
       <h1 id="status-h">Status</h1>
-      <p class="muted">Refreshes every 15 seconds while this tab is open.</p>
+      <p class="muted">Refreshes every 15 seconds while this page is open.</p>
     </div>
     <div class="stats">
       <div class="card stat">
@@ -829,7 +862,8 @@
     <a href="https://github.com/branchwall/branchwall">Source code</a>
   </nav>
 </footer>
-
+</div>
+</div>
 
 <!-- confirm dialog -->
 <dialog id="confirm" aria-labelledby="confirm-h" aria-describedby="confirm-msg">

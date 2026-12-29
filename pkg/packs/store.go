@@ -145,7 +145,7 @@ func (s *Store) Scan() error {
 		}
 		if !e.IsDir() {
 			if e.Type().IsRegular() {
-				found[name] = broken(name, errf("%s is a file, not a pack folder; unzip it into a folder, or upload it on the Packs tab", name))
+				found[name] = broken(name, errf("%s is a file, not a pack folder; unzip it into a folder, or upload it on the Packs page", name))
 			} else {
 				found[name] = broken(name, errf("%s is not a plain folder (a link?)", name))
 			}

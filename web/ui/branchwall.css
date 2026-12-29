@@ -448,6 +448,8 @@ body.tv .logo { width: clamp(32px, 5vw, 72px); height: auto; margin-bottom: 3vh;
   .theme-switch button { padding: .3rem; min-width: 2.25rem; min-height: 2.25rem; justify-content: center; }
   .theme-switch svg { width: 16px; height: 16px; }
   .theme-switch-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* The links take their own row below; the switch stays at the right edge. */
+  .top-links ~ .theme-switch { margin-left: auto; }
   .top-links { order: 3; flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; }
   .top-links a:not(.btn) { white-space: nowrap; }
   .steps { grid-template-columns: 1fr 1fr; }

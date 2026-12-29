@@ -368,3 +368,61 @@ func TestThemeSwitchUI(t *testing.T) {
 	}
 	t.Logf("%s", out)
 }
+
+// TestSettingsNavUI drives the settings page's sidebar, breadcrumbs, links to a
+// page or section and narrow layout in a browser (tools/uitest/nav.js), with as
+// many links from the embedder as fit. Opt-in like the ones above:
+//
+//	BW_UI_TEST=1 NODE_PATH=<dir with playwright-core> BW_CHROME=<chrome> \
+//	  [BW_UI_NAV_ADDR=127.0.0.1:18394] [BW_UI_SHOTS=<dir>] go test ./pkg/server -run SettingsNavUI
+func TestSettingsNavUI(t *testing.T) {
+	if os.Getenv("BW_UI_TEST") != "1" {
+		t.Skip("set BW_UI_TEST=1 (with NODE_PATH and BW_CHROME) to run the browser check")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil || os.Getenv("BW_CHROME") == "" {
+		t.Fatal("needs node and BW_CHROME")
+	}
+	addr := os.Getenv("BW_UI_NAV_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:18394"
+	}
+	st := newTestStore()
+	now := time.Now()
+	st.UpsertPerson(tctx, "alex", "Alex", "#4fb3ff", now)
+	st.CreateToken(tctx, "alex", "laptop", now)
+	st.SetRepos(tctx, []RepoConfig{{ID: "github.com/acme/app", Nick: "Frontend"}, {ID: "github.com/acme/infra", Nick: "Infra"}})
+	srv, err := New(Options{
+		Config: Config{AdminPassword: "ui-test-pw", DataDir: t.TempDir()}, Store: st, Static: web.FS, Logger: quietLog(),
+		SettingsLinks: func(*http.Request) []SettingsLink {
+			return []SettingsLink{{Label: "Displays", URL: "/displays/"}, {Label: "Insights", URL: "/insights/"}, {Label: "GitHub access", URL: "/github/"},
+				{Label: "Billing and account", URL: "/account/"}, {Label: "A label of exactly forty characters, yes", URL: "/long/"}, {Label: "Help", URL: "https://example.com/help"}}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.Start(ctx)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: srv.Handler()}
+	go hs.Serve(ln)
+	defer hs.Close()
+
+	script, _ := filepath.Abs("../../tools/uitest/nav.js")
+	args := []string{script, "--base", "http://" + addr, "--chrome", os.Getenv("BW_CHROME"), "--password", "ui-test-pw"}
+	if d := os.Getenv("BW_UI_SHOTS"); d != "" {
+		args = append(args, "--shots", d)
+	}
+	cmd := exec.Command(node, args...)
+	cmd.Env = os.Environ()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser check failed: %v\n%s", err, out)
+	}
+	t.Logf("%s", out)
+}

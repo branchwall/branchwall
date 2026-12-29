@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 )
 
-// SettingsLink is a link the stock settings page shows in its header, next
-// to Sign out: an embedder's own pages, such as billing or a list of
+// SettingsLink is a link the stock settings page shows in its sidebar,
+// after its own pages: an embedder's pages, such as billing or a list of
 // displays. Options.SettingsLinks returns them; GET /admin/api/me carries
 // them as "links".
 type SettingsLink struct {
@@ -21,7 +21,7 @@ type SettingsLink struct {
 	URL string `json:"url"`
 }
 
-// maxSettingsLinks is how many links the header shows; more are dropped.
+// maxSettingsLinks is how many links the page shows; more are dropped.
 const maxSettingsLinks = 6
 
 // settingsLinksFor returns Options.SettingsLinks for r, without the links

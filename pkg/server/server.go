@@ -85,7 +85,7 @@ type Options struct {
 	// (see Displays). Optional; without it the TV key works as before.
 	Displays Displays
 	// SettingsLinks, when set, lists extra links for the settings page's
-	// header, next to Sign out (an embedder's billing or displays pages).
+	// sidebar, after its own pages (an embedder's billing or displays pages).
 	// It is called for GET /admin/api/me, after Auth.Check, so it may
 	// depend on who is signed in. See SettingsLink. Optional.
 	SettingsLinks func(r *http.Request) []SettingsLink

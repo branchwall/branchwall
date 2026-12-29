@@ -118,7 +118,7 @@ func (s *Server) Done() <-chan struct{}           // closed once stopped and eve
 | `AgentDist` | `os.DirFS(Config.AgentDist)` when that is set, else none | an `fs.FS` of agent releases, one folder per version (`v0.5.0/branchwall-agent_linux_amd64`, `checksums.txt`, `checksums.txt.sig`; see [protocol.md](protocol.md#agent-updates)). Only folders whose `checksums.txt.sig` verifies with the release key, and whose signed `checksums.txt` names the folder's version, are offered. An embedder can share one `fs.FS` (a bucket, an `embed.FS`) between all its workspaces; each workspace's policy comes from its own `Store`. Without it, `GET /api/v1/agent/update` says there is nothing to offer and downloads are 404. |
 | `Limits` | `DefaultLimits()` | per-server limits; a zero field keeps its default. See [Limits](#limits). |
 | `Displays` | none: `Config.TVKey` guards the TV | one credential per TV, checked by the embedder, in place of the TV key. See [Displays](#displays). |
-| `SettingsLinks` | none | `func(*http.Request) []SettingsLink`: extra links in the settings page's header, next to Sign out, such as your billing or displays pages. See [Settings page links](#settings-page-links). |
+| `SettingsLinks` | none | `func(*http.Request) []SettingsLink`: extra links in the settings page's sidebar, such as your billing or displays pages. See [Settings page links](#settings-page-links). |
 | `Now`, `Logger` | `time.Now`, `slog.Default()` | |
 
 ### Limits
@@ -368,7 +368,7 @@ type LoginLinker interface {
 }
 
 // GET /admin/api/me returns the Identity, and the page shows
-// "Signed in as <Name or Login> (<Role>)" next to Sign out.
+// "Signed in as <Name or Login> (<Role>)" at the end of the sidebar.
 type Identifier interface {
 	Identity(r *http.Request) (id Identity, ok bool) // called after Check passed
 }
@@ -400,7 +400,7 @@ The server calls it after `Check` and, on writes, the `X-Branchwall: 1` check, f
 
 ### Settings page links
 
-The stock settings page can link to an embedder's own pages from its header, next to Sign out (a hosted service's billing and display pages, say), without changing `web.FS`:
+The stock settings page can link to an embedder's own pages from its sidebar (a hosted service's billing and display pages, say), without changing `web.FS`:
 
 ```go
 srv, err := server.New(server.Options{
@@ -414,10 +414,10 @@ srv, err := server.New(server.Options{
 })
 ```
 
-- `GET /admin/api/me` returns them as `"links": [{"label":…,"url":…}]`, next to the `Identity` fields, and the page shows each as a button-styled link. The func is called for that route only, after `Auth.Check`, so it can depend on who is signed in (your `Auth` reads its own session from `r`): return no links for a role that can't use a page. The pages behind the links still check access themselves; a link is not a permission.
+- `GET /admin/api/me` returns them as `"links": [{"label":…,"url":…}]`, next to the `Identity` fields, and the page lists them in order as the sidebar's last group, **More** (on a narrow screen, in the menu the sidebar folds into). The func is called for that route only, after `Auth.Check`, so it can depend on who is signed in (your `Auth` reads its own session from `r`): return no links for a role that can't use a page. The pages behind the links still check access themselves; a link is not a permission.
 - `Label`: 1 to 40 characters, no control characters (trimmed). `URL`: an absolute path on the same host (`/account/`) or an `http`/`https` URL. Anything else (a relative path, `//host/`, `javascript:`, `data:`, user info, spaces, backslashes) is dropped with a warning in the log; at most six are shown. The page checks them again before making links.
 - Links open in the same tab. A path is taken from the host root, not from where the settings page is mounted: behind a sub-path, put the prefix in the path.
-- Without `SettingsLinks` (the self-hosted server) the header is unchanged and `me` has no `links`.
+- Without `SettingsLinks` (the self-hosted server) the sidebar has no such group and `me` has no `links`.
 
 ### Displays
 
@@ -473,7 +473,7 @@ type DisplayInfo struct {
 - Settings-page previews (`bwpv_…` passes) are not displays: their `?view=` counts, so a displays page can preview a view with `/tv/?view=<name>`.
 - Plans: set `Limits.MaxViews` per plan (negative for none). The server builds one state per view in use, so the cost grows with the number of views a workspace's open TVs show, not the number of TVs.
 
-The self-hosted server keeps the single TV key: named display links on its settings page would need a table in `sqlitestore`, admin routes and a settings tab, and are not built.
+The self-hosted server keeps the single TV key: named display links on its settings page would need a table in `sqlitestore`, admin routes and a settings page, and are not built.
 
 ### PackStore
 
@@ -573,7 +573,7 @@ The rule is **one `Server` per workspace**. Everything below is per instance (no
 | Notices | `Server.SetNotices`, `NoticeStore` | yes, per `Server` |
 | History retention | `Config.Retention`, `Server.SetRetention`, `RetentionStore` | yes, per `Server` |
 | Static pages | `Options.Static` | yes, usually the same `fs.FS` |
-| Settings page header links | `Options.SettingsLinks` | yes, per `Server` (and per request) |
+| Settings page links | `Options.SettingsLinks` | yes, per `Server` (and per request) |
 | Logger | `Options.Logger`, `github.Config.Logger` | yes |
 
 With several workspaces behind one host or one GitHub App:

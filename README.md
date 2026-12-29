@@ -33,9 +33,9 @@ Branchwall shows metadata about work in progress, not the work itself. It is not
 
 **What it never sends:** prompts, the AI's replies, chat titles, code, diffs, file names or paths, commands, tool names, tool input or output. The server rejects any field it does not expect.
 
-**Each person can send less.** `branchwall-agent privacy` turns off the OS, SSH, branch, unpushed count, worker name or event detail on that machine; the agent then leaves it out of every event (and does not read it where it can avoid that), and the server is not told the choice. An admin can turn fields off for every machine on the Privacy tab (the team policy).
+**Each person can send less.** `branchwall-agent privacy` turns off the OS, SSH, branch, unpushed count, worker name or event detail on that machine; the agent then leaves it out of every event (and does not read it where it can avoid that), and the server is not told the choice. An admin can turn fields off for every machine on the Privacy page (the team policy).
 
-**What the TV shows** is up to the admin, on the settings page's **Privacy** tab. Each person can appear by name, initials, a pseudonym, or as an anonymous worker with no label. People, repos and branch names (for example `security/*`) can be hidden. The server applies these before anything reaches a TV. Anyone can keep their own machine off the board with `branchwall-agent hide`, or stop sending entirely with `branchwall-agent pause`.
+**What the TV shows** is up to the admin, on the **Privacy** page of the settings. Each person can appear by name, initials, a pseudonym, or as an anonymous worker with no label. People, repos and branch names (for example `security/*`) can be hidden. The server applies these before anything reaches a TV. Anyone can keep their own machine off the board with `branchwall-agent hide`, or stop sending entirely with `branchwall-agent pause`.
 
 You can check all of this yourself: `branchwall-agent log` prints the last 20 event batches exactly as they were sent. The full list of what is collected, how long it is kept and who sees it is in [docs/privacy.md](docs/privacy.md).
 
@@ -108,9 +108,9 @@ The install scripts never need root or admin rights, and they check the download
 
 ### 5. Open the TV
 
-Open `http://<server>:8080/tv/` in a full-screen browser on the TV. The scene style (railway or pipes), zoom, layout and other display options are on the settings page's **Display** tab. A TV hung on its side gets a portrait layout of its own, with shorter lanes and more of them on a screen. For a Raspberry Pi kiosk and other ways to drive the screen, see [deploy/tv/README.md](deploy/tv/README.md).
+Open `http://<server>:8080/tv/` in a full-screen browser on the TV. The scene style (railway or pipes), zoom, layout and other display options are on the **Display** page of the settings. A TV hung on its side gets a portrait layout of its own, with shorter lanes and more of them on a screen. For a Raspberry Pi kiosk and other ways to drive the screen, see [deploy/tv/README.md](deploy/tv/README.md).
 
-One TV per team? Make a **view** (a named set of repos) at the bottom of the settings page's **Repos** tab and open that TV with `http://<server>:8080/tv/?view=<name>`. It shows only the view's repos, the sessions in them and their ticker lines.
+One TV per team? Make a **view** (a named set of repos) at the bottom of the **Repos** page of the settings and open that TV with `http://<server>:8080/tv/?view=<name>`. It shows only the view's repos, the sessions in them and their ticker lines.
 
 ## How it works
 
