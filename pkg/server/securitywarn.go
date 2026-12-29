@@ -7,7 +7,7 @@ import "unicode/utf8"
 const minSecretLen = 12
 
 // securityWarning is a setting that leaves the server more open than it
-// may look: logged at start and listed on the settings page's Status tab
+// may look: logged at start and listed on the Status page of the settings
 // (GET /admin/api/status "security"). Not shown on the TVs.
 type securityWarning struct {
 	ID      string `json:"id"`

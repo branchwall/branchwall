@@ -3,7 +3,7 @@
 An art pack lets you change how the TV looks without touching code. You draw
 PNG images in any pixel editor (Aseprite, Piskel, LibreSprite, Photoshop), list
 them in a `pack.json`, zip the folder and upload it on the settings page
-(**Packs** tab). A pack can hold:
+(**Packs** page). A pack can hold:
 
 - **a worker**: a character that is chosen like the built-in ones (Peg,
   Bolt, Digby), per AI tool, per person or per machine, and
@@ -484,7 +484,7 @@ dimmed as a whole. Re-run the exporter after changing the built-in art; see
   the same live previews.
 - **Scene**: Display → Scene picks one scene pack, or the built-in scene
   (with Branch Line or Pipeworks; Ledger, the default style, ignores it).
-- **Preview**: each pack on the Packs tab has a Preview button that draws the
+- **Preview**: each pack on the Packs page has a Preview button that draws the
   example board with it. Its Screen picker shows the board as a TV of that size
   draws it (720p to 8K, ultrawide, portrait, and 125%, 150% or 200% display
   scaling), shrunk to fit, so you can check how the art scales before using it.
@@ -499,9 +499,9 @@ Uploaded packs are checked (zip layout, sizes, `pack.json`, that every PNG
 decodes and every animation fits inside its sheet), then unpacked into
 `<data>/packs/<id>/`. Unknown keys in `pack.json` are refused, not ignored, so
 a typo shows up at once. You can also copy a pack folder there yourself (the
-folder name must be the pack's `id`) and press **Rescan** on the Packs tab; the
+folder name must be the pack's `id`) and press **Rescan** on the Packs page; the
 server also scans the folder when it starts. A folder that fails the checks is
-listed on the Packs tab with the reason and is not used until it is fixed or
+listed on the Packs page with the reason and is not used until it is fixed or
 deleted.
 
 The TV fetches `pack.json` and the PNGs from `/packs/<id>/<file>` (README and

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Browser check of the settings page's agent update parts: the Updates tab,
+// Browser check of the settings page's agent update parts: the Updates page,
 // the agent badges on People and the server update notice. Run by
 // TestSettingsUpdatesUI (pkg/server) when BW_UI_TEST=1; it starts the server.
 //
@@ -25,18 +25,18 @@ function check(cond, msg) { if (!cond) throw new Error("check failed: " + msg); 
     await page.click("#signin-btn");
     await page.waitForSelector("#tabs:not([hidden])");
 
-    // The embedder's header links (Options.SettingsLinks): the safe one only.
+    // The embedder's links in the sidebar (Options.SettingsLinks): the safe one only.
     const links = await page.locator("#header-links a").evaluateAll(as => as.map(a => [a.textContent, a.getAttribute("href")]));
     check(JSON.stringify(links) === JSON.stringify([["Billing and account", BASE + "/account/"]]), "header links: " + JSON.stringify(links));
 
-    // Server update notice, on every tab.
+    // Server update notice, on every page.
     const notice = page.locator("#server-update");
     await notice.waitFor({ state: "visible" });
     const nt = await notice.innerText();
     check(nt.includes("Branchwall v9.1.0 is available (you run v1.0.0)"), "notice text: " + nt);
     check(await notice.locator("a").getAttribute("href") === "https://github.com/branchwall/branchwall/releases/tag/v9.1.0", "notice link");
 
-    // Updates tab: defaults, versions, then save notify + a pin.
+    // Updates page: defaults, versions, then save notify + a pin.
     await page.click('a[data-tab="updates"]');
     await page.waitForSelector("#au-versions tbody tr");
     check(await page.isChecked('input[name=au-mode][value=auto]'), "auto is the default");
@@ -67,8 +67,9 @@ function check(cond, msg) { if (!cond) throw new Error("check failed: " + msg); 
     check(joined.includes("v0.4.0") && joined.includes("self-built") && joined.includes("current"), "desktop cell: " + joined);
     if (SHOTS) await page.screenshot({ path: SHOTS + "/updates-3-people.png", fullPage: true });
 
-    // Phone width: the Updates tab still fits.
+    // Phone width: the Updates page still fits (the sidebar is a menu there).
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.click("#side-box summary");
     await page.click('a[data-tab="updates"]');
     await page.waitForSelector("#au-versions tbody tr");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

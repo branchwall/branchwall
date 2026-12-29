@@ -2,7 +2,7 @@
 
 Branchwall shows *metadata about work in progress* on a shared screen: which AI coding sessions are running, in which repo and on which branch, and what state each is in. It never collects the work itself. It has no leaderboards, scores, streaks or rankings, and nothing on the TV or the settings page compares people.
 
-This page lists exactly what is collected, what is never collected, how long things are kept, who can see what, and the controls that limit what the TV shows. The settings page's **Privacy** tab has a short version of it. Wire formats are in [protocol.md](protocol.md).
+This page lists exactly what is collected, what is never collected, how long things are kept, who can see what, and the controls that limit what the TV shows. The settings page's **Privacy** page has a short version of it. Wire formats are in [protocol.md](protocol.md).
 
 ## What is collected
 
@@ -87,8 +87,8 @@ There is no history of sessions, no per-person activity log and no export.
 - The server prunes when it starts, every hour, and within seconds of the limit changing. It deletes in batches of 500 with a short pause between them, so agents' writes are never held up for long. Ticker lines past the limit leave the TV at once, and a line that is already older than the limit (an old event from GitHub) is never stored.
 - A token whose last use is past the limit is kept and keeps working; only its last-use time and the agent version, platform and build it reported are cleared, so the settings page shows it as not used yet until the agent next reports. People, tokens, repos and settings are configuration, not history, and are never pruned.
 - Live sessions are not affected: they already end 8 hours after their last event.
-- The settings page shows the limit in force on the **Status** tab (*History kept*) and in the **Privacy** tab's statement. It is read-only there.
-- An embedder's data store prunes only if it implements `RetentionStore` ([embedding](embedding.md#optional-store-extensions)); without it the limit still applies to the TV's ticker, and the Status tab says the store does not delete old records.
+- The settings page shows the limit in force on the **Status** page (*History kept*) and in the **Privacy** page's statement. It is read-only there.
+- An embedder's data store prunes only if it implements `RetentionStore` ([embedding](embedding.md#optional-store-extensions)); without it the limit still applies to the TV's ticker, and the Status page says the store does not delete old records.
 
 ## Who can see what
 
@@ -101,7 +101,7 @@ There is no history of sessions, no per-person activity log and no export.
 
 ## Privacy controls
 
-Set on the settings page's **Privacy** tab (`GET/PUT /admin/api/privacy`). The server applies them while it builds the TV's state, so the state, the live stream and the ticker never contain what they hide, whatever TV page or script reads them. The settings page keeps showing real names.
+Set on the **Privacy** page of the settings (`GET/PUT /admin/api/privacy`). The server applies them while it builds the TV's state, so the state, the live stream and the ticker never contain what they hide, whatever TV page or script reads them. The settings page keeps showing real names.
 
 ### How each person is named on the TV
 
@@ -121,11 +121,11 @@ The team policy: unticking a field under **What agents may send** stops every ma
 - **Agents** learn the policy with the repo list, about once an hour and on `join`, and from then on neither read nor send those fields, whatever their person chose. A person cannot turn on what the policy turns off (`BRANCHWALL_PRIVACY_OFF=none` included); they can turn more off.
 - **The server** also clears those fields from every event it receives, from the moment the policy is saved, and from the sessions already on the TV. So nothing it keeps or shows has them, whatever agent version is reporting. Agents too old to know the policy, or that have not fetched it yet, still **send** the fields until they update: the server drops them on arrival, after they have crossed the network.
 - A policy can only turn fields off. It cannot make an agent send what its person turned off, and the server is never told what each person chose, so this page cannot show it.
-- The statement at the bottom of the Privacy tab lists what the policy turns off.
+- The statement at the bottom of the Privacy page lists what the policy turns off.
 
 ### Hiding a person
 
-**Hide** on the Privacy tab keeps a person off the TV completely: none of their sessions, no ticker lines (they are not even kept), and they are not in the TV's data. Their agents keep reporting, so the admin's Status page still counts their sessions, and un-hiding shows them again at once.
+**Hide** on the Privacy page keeps a person off the TV completely: none of their sessions, no ticker lines (they are not even kept), and they are not in the TV's data. Their agents keep reporting, so the admin's Status page still counts their sessions, and un-hiding shows them again at once.
 
 A person can hide their own machine without asking an admin: `branchwall-agent hide` (and `branchwall-agent show` to undo it). Every event then carries `hidden: true`; the server accepts it but keeps that session and its ticker lines off the TV. A server too old to know about hiding rejects those events, so nothing shows there either. `branchwall-agent pause` stops sending anything at all.
 

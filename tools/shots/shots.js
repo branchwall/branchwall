@@ -434,9 +434,9 @@ async function settingsShots() {
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
     await shot(page, "7-people");
     // 8: display, with unsaved changes.
-    await page.goto(BASE + "/settings/#display"); await page.waitForSelector("#workers-by-agent fieldset"); await page.waitForTimeout(800);
-    // The time zone and dimming are on the Display tab's Screen section.
-    await page.click('.subnav a[data-sub="screen"]'); await page.waitForSelector("#tz", { state: "visible" });
+    await page.goto(BASE + "/settings/#display"); await page.waitForSelector("#workers-by-agent fieldset", { state: "attached" }); await page.waitForTimeout(800);
+    // The time zone and dimming are in the Display page's Screen section.
+    await page.click('a[data-sub="screen"]:visible'); await page.waitForSelector("#tz", { state: "visible" });
     await page.selectOption("#tz", "America/New_York");
     if (!(await page.isChecked("#dim-on"))) await page.check("#dim-on");
     await page.fill("#dim-from", "19:00"); await page.fill("#dim-until", "08:00");
@@ -446,7 +446,7 @@ async function settingsShots() {
     if (v === "desktop") {
       const f = `${SET}/display-workers.png`;
       // The Claude Code choices (Workers section), with the window grown so the sticky header stays out of the way.
-      await page.click('.subnav a[data-sub="workers"]'); await page.waitForSelector("#workers-by-agent fieldset", { state: "visible" });
+      await page.click('a[data-sub="workers"]:visible'); await page.waitForSelector("#workers-by-agent fieldset", { state: "visible" });
       const h = await page.evaluate(() => document.documentElement.scrollHeight);
       await page.setViewportSize({ width: vp.width, height: h });
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -456,7 +456,7 @@ async function settingsShots() {
     if (v === "desktop") {
       // The merge animation preview on a 3440x1440 screen (the Screen picker).
       const f = `${SET}/display-preview-screen.png`;
-      await page.click('.subnav a[data-sub="animations"]');
+      await page.click('a[data-sub="animations"]:visible');
       const box = page.locator('.anim-preview[data-demo="merge"]');
       await box.locator("button", { hasText: "Preview" }).click();
       await box.locator("select").selectOption("ultrawide-3440");

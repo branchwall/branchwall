@@ -38,7 +38,7 @@ How to check a download by hand, and how the signing key is kept and rotated: [r
 - **Agent tokens** are 256 random bits (`bw_…`). The server stores only their SHA-256 and shows the token once, when it is made ([`sqlitestore`](../pkg/server/sqlitestore/store.go)). A stolen database does not give working tokens. Each person can have several tokens (one per machine), and an admin can revoke one on its own; its sessions leave the TV at once.
 - **Join codes** let a machine join without anyone copying a token. A code is used once, expires after 30 minutes, and is stored only as a hash. Redeeming it gives the token a new secret in the same transaction, so the code cannot be used twice. Join attempts are rate-limited per address and failed ones across all addresses.
 - **The admin password** is never stored in the database; it comes from a flag or environment variable. Sign-in compares it in constant time and is limited to 5 tries a minute per address and 30 wrong passwords a minute overall. Sessions are random, held in memory for 12 hours (a restart signs everyone out), in an `HttpOnly`, `SameSite=Strict` cookie scoped to the admin API, marked `Secure` over HTTPS.
-- **The TV key** (`--tv-key`), when set, guards the TV page, its state, its stream and the art pack files. It is compared in constant time, kept in an `HttpOnly` cookie after the first visit, and wrong keys are rate-limited. The server warns on its Status tab when there is no TV key, or when it or the admin password is shorter than 12 characters.
+- **The TV key** (`--tv-key`), when set, guards the TV page, its state, its stream and the art pack files. It is compared in constant time, kept in an `HttpOnly` cookie after the first visit, and wrong keys are rate-limited. The server warns on its Status page when there is no TV key, or when it or the admin password is shorter than 12 characters.
 - **The database** is created mode `0600` in a `0700` data folder, readable only by the server's own user.
 
 ## The server
@@ -62,5 +62,5 @@ These are in [`pkg/server`](../pkg/server/) and covered by its tests.
 
 - **The admin.** Admins see real names and can change what the TV shows. Choose them accordingly.
 - **A server reached over plain HTTP.** Tokens, join codes and the TV key travel in the clear. Put the server on Tailscale, a private network or behind HTTPS ([deploy/README.md](../deploy/README.md)). Releases are still checked against the signature, so an attacker on the network cannot swap the agent binary on an update, but the install script itself should then come from GitHub; the settings page shows the command for that.
-- **A server with no TV key** is open to anyone who can reach its main address. That is fine on a private network you trust; the Status tab says so either way.
+- **A server with no TV key** is open to anyone who can reach its main address. That is fine on a private network you trust; the Status page says so either way.
 - **A compromised developer machine.** Anyone who controls the machine can read its token and send events as that person. Revoke the token from the settings page.

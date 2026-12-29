@@ -21,7 +21,8 @@ function check(cond, msg) { if (!cond) throw new Error("check failed: " + msg); 
 
 // --bg in web/ui/branchwall.css.
 const BG = { light: "rgb(243, 239, 232)", dark: "rgb(22, 20, 18)" };
-const TV_BG = "rgb(5, 7, 13)";
+// The TV page in its default style: Ledger's dark --bg (web/tv/ledger.js).
+const TV_BG = "rgb(18, 17, 16)";
 
 (async () => {
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });

@@ -176,6 +176,7 @@ func TestSharedLookContrast(t *testing.T) {
 		{"--field-line", with(pages, "--field"), 3},
 		{"--focus", with(pages, "--head", "--field", "--bg-2"), 3}, // and the theme switch on hover
 		{"--line-3", []string{"--panel-2"}, 3},
+		{"--accent-line", []string{"--head", "--panel"}, 3}, // the mark beside the sidebar's current link
 	}
 	for _, scheme := range []struct {
 		name string

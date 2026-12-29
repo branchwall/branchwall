@@ -134,34 +134,75 @@
   let current = null;
   let signedIn = false;
 
+  let currentSub = "";
+
   function setView(name) {
     for (const v of $$(".view")) v.hidden = v.id !== "view-" + name;
-    for (const a of $$("#tabs a")) {
-      if (a.dataset.tab === name) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
+    markCurrent(name, "");
+  }
+  // markCurrent marks where the person is, in the sidebar and in the
+  // breadcrumbs. With a section (Display's Lanes) the section's link is the
+  // current page, and its page's link is only marked as the way to it.
+  function markCurrent(tab, sub) {
+    currentSub = sub;
+    for (const a of $$("#tabs a[data-tab], #tabs a[data-sub]")) {
+      const here = a.dataset.sub ? a.dataset.of === tab && a.dataset.sub === sub : a.dataset.tab === tab;
+      if (!here) a.removeAttribute("aria-current");
+      else a.setAttribute("aria-current", sub && !a.dataset.sub ? "true" : "page");
     }
-    revealTab();
+    const trail = TABS.includes(tab) ? [tab, sub].filter(Boolean) : [];
+    $("#side-here").textContent = trail.join(" / ") || "settings";
+    $("#crumbs").replaceChildren(...["settings", ...trail].map((name, i, all) => {
+      if (i === all.length - 1) return h("li", { "aria-current": "page", text: name });
+      return h("li", null, h("a", { href: i ? "#" + tab : "#" + TABS[0], text: name }));
+    }));
+    revealCurrent();
   }
-  // On a phone the tab bar scrolls sideways: keep the current tab in view.
-  // Only the bar scrolls (not the page), so it is safe on every route.
-  function revealTab() {
-    const nav = $("#tabs"), a = nav && nav.querySelector('a[aria-current="page"]');
-    if (!a || nav.hidden || nav.scrollWidth <= nav.clientWidth) return;
+  // In a window too short for the whole sidebar it scrolls: keep the current
+  // link in view. Only the sidebar scrolls (not the page), so it is safe on
+  // every route.
+  function revealCurrent() {
+    const nav = $("#tabs"), a = nav.querySelector('a[aria-current="page"]');
+    if (!a || nav.hidden || narrow.matches || nav.scrollHeight <= nav.clientHeight) return;
     const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect(), pad = 16;
-    if (r.left < n.left + pad) nav.scrollLeft -= n.left + pad - r.left;
-    else if (r.right > n.right - pad) nav.scrollLeft += r.right - (n.right - pad);
+    if (r.top < n.top + pad) nav.scrollTop -= n.top + pad - r.top;
+    else if (r.bottom > n.bottom - pad) nav.scrollTop += r.bottom - (n.bottom - pad);
   }
-  addEventListener("resize", revealTab);
+  addEventListener("resize", revealCurrent);
+
+  // The sidebar's <details> is always open on a wide screen (its summary is
+  // hidden there); on a narrow one (the width in style.css) it starts closed,
+  // and closes again once a link in it is followed or on Escape.
+  const narrow = matchMedia("(max-width: 760px)");
+  const foldSide = () => { $("#side-box").open = !narrow.matches; };
+  narrow.addEventListener("change", foldSide);
+  foldSide();
+  $("#tabs").addEventListener("click", e => {
+    if (!narrow.matches || !e.target.closest("a")) return;
+    foldSide();
+    $("#main").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
+  $("#tabs").addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !narrow.matches || !$("#side-box").open) return;
+    foldSide();
+    $("#side-box summary").focus();
+  });
+  // "Skip to content": without this its #main would be read as a page name.
+  $(".skip").addEventListener("click", e => {
+    e.preventDefault();
+    $("#main").focus();
+  });
 
   async function route() {
     if (!signedIn) return;
     let [tab, sub] = location.hash.slice(1).split("/");
     if (!TABS.includes(tab)) tab = "repos";
     // A section of the same page (#display/lanes): just show it; the form and its edits stay.
-    if (tab === current) { showSub(tab, sub); return; }
+    if (tab === current) { window.scrollTo(0, 0); showSub(tab, sub); return; }
     if (current && current !== tab && dirtyCheck[current]?.()) {
       if (!window.confirm("You have unsaved changes on this page. Leave without saving?")) {
-        history.replaceState(null, "", "#" + current);
+        history.replaceState(null, "", "#" + current + (currentSub ? "/" + currentSub : ""));
         return;
       }
       dirtyCheck[current].discard?.();
@@ -171,10 +212,11 @@
     setView(tab);
     document.title = `${tab[0].toUpperCase() + tab.slice(1)} · Branchwall settings`;
     $("#main").focus({ preventScroll: true });
-    try { await loaders[tab](); } catch (e) { fail(e); }
+    window.scrollTo(0, 0);
     showSub(tab, sub);
+    try { await loaders[tab](); } catch (e) { fail(e); }
   }
-  // Sections of a page (the Display tab's Scene, Workers, Lanes, Screen): one shows at a time,
+  // Sections of a page (Display's Scene, Workers, Lanes, …): one shows at a time,
   // chosen by #tab/section; the page's form and save bar are shared by all of them.
   function showSub(tab, sub) {
     const view = $("#view-" + tab), links = view ? [...view.querySelectorAll(".subnav a[data-sub]")] : [];
@@ -182,8 +224,9 @@
     if (!links.some(a => a.dataset.sub === sub)) sub = links[0].dataset.sub;
     for (const a of links) { if (a.dataset.sub === sub) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     for (const el of view.querySelectorAll("[data-sub]:not(a)")) el.hidden = el.dataset.sub !== sub;
-    const h = `#${tab}/${sub}`;
-    if (location.hash !== h && location.hash !== "#" + tab) history.replaceState(null, "", h);
+    markCurrent(tab, sub);
+    const to = `#${tab}/${sub}`;
+    if (location.hash !== to && location.hash !== "#" + tab) history.replaceState(null, "", to);
   }
   addEventListener("hashchange", route);
   addEventListener("beforeunload", e => {
@@ -236,19 +279,19 @@
   }
 
   // showLinks puts the embedder's links (GET me "links", Options.SettingsLinks)
-  // in the header: same-site paths and http(s) URLs only, at most six.
+  // in the sidebar, as its last group: same-site paths and http(s) URLs only,
+  // at most six.
   function showLinks(me) {
-    const nav = $("#header-links");
     const links = (me && Array.isArray(me.links) ? me.links : []).slice(0, 6).flatMap(l => {
       const href = l && safeLoginURL(l.url), label = l && typeof l.label === "string" ? l.label.trim().slice(0, 40) : "";
-      return href && label ? [h("a.btn.ghost.small", { href, text: label })] : [];
+      return href && label ? [h("li", null, h("a", { href, text: label }))] : [];
     });
-    nav.replaceChildren(...links);
-    nav.hidden = !links.length;
+    $("#header-links").replaceChildren(...links);
+    $("#header-links-group").hidden = !links.length;
   }
 
   // showIdentity shows who is signed in, when GET me says (an Auth with
-  // Identity); the default password sign-in says nothing. Also the header links.
+  // Identity); the default password sign-in says nothing. Also the embedder's links.
   function showIdentity(me) {
     showLinks(me);
     showMarkerKinds(me);
@@ -263,6 +306,7 @@
   function enterApp(me) {
     signedIn = true;
     designsReady = refreshDesigns().catch(e => { if (!(e instanceof AuthError)) console.warn(e); });
+    foldSide();
     $("#tabs").hidden = false;
     $("#signout").hidden = false;
     showError($("#signin-error"), "");
@@ -910,7 +954,7 @@
     let state = null;
     const target = t.agent_target ? ` (${t.agent_target})` : "";
     if (t.agent_update === "outdated") state = h("span.badge.up-outdated", { text: "outdated", title: `Older than this server's minimum agent version (${min}). Run branchwall-agent update, or the install command, on that machine.` });
-    else if (t.agent_update === "available") state = h("span.badge.up-available", { text: "update available", title: `The update policy gives this machine another version${target}. See the Updates tab.` });
+    else if (t.agent_update === "available") state = h("span.badge.up-available", { text: "update available", title: `The update policy gives this machine another version${target}. See the Updates page.` });
     else if (t.agent_update === "current") state = h("span.badge.up-current", { text: "current", title: `On the version the update policy gives it${target}.` });
     else if (t.agent_outdated) state = h("span.badge.up-outdated", { text: "outdated", title: `Older than this server's minimum agent version (${min}). Run the install command again on that machine.` });
     return h("span.agent-cell", null,
