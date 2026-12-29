@@ -438,10 +438,15 @@
   function blit() {
     const W = renderer.W, hdr = renderer.header, Hv = zoom.Hv, fh = zoom.fh, win = lanesWin();
     const content = zoom.foot - hdr, y = Math.round(sy), d = det(); // off is d times the scene's size
-    ctx.fillStyle = "#05070d"; ctx.fillRect(0, 0, W, Hv);
+    // Under the last lane, when the lanes are shorter than the window: the style's own
+    // background (Ledger's, light or dark), or the pixel styles' night sky.
+    ctx.fillStyle = renderer.background || "#05070d"; ctx.fillRect(0, 0, W, Hv);
     ctx.drawImage(off, 0, 0, W * d, hdr * d, 0, 0, W, hdr);
     const h = Math.min(win, content - y);
     if (h > 0) ctx.drawImage(off, 0, (hdr + y) * d, W * d, h * d, 0, hdr, W, h);
+    // ... and as the lanes' last row looks just now (a stale board's lanes are greyed), so
+    // the room under them is one surface with them: that row is background from edge to edge.
+    if (renderer.background && h > 0 && h < win) ctx.drawImage(off, 0, Math.round((zoom.foot - 1) * d), W * d, 1, 0, hdr + h, W, win - h);
     ctx.drawImage(off, 0, zoom.foot * d, W * d, fh * d, 0, Hv - fh, W, fh);
     const tr = travel();
     if (tr > 0) { // where the window is: a thin bar down the right edge

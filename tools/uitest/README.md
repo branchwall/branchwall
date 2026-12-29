@@ -124,7 +124,7 @@ drawn differently. For every view:
 | pages | the sample's four repos fit on one page (up and down in portrait: two columns a page, so two pages); with twelve, every repo shows on exactly one page and the header shows `1/n` |
 | view | the view's three lanes and its name in the header; with `?view=nope` the page's state and stream requests carry `?view=nope`, it draws no lanes and says the view does not exist |
 | scroll | in the scroll layout every lane is in the column, and the automatic scroll reaches both ends, so every lane comes into view |
-| paint | a strip of the screen is not one flat colour (the browser really composited a frame at that size) |
+| paint | a strip of the screen is not one flat colour (the browser really composited a frame at that size). Ledger in bands: in the scroll layout with its light theme, no dark band under lanes shorter than the screen |
 | console | no console error, page error or failed request |
 
 **Why 1/75.** The design keeps the 9-pixel font on a canvas at most 540 scene
