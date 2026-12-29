@@ -441,6 +441,32 @@ async function office(browser, size, style, fail, note) {
   }
 }
 
+// Ledger in bands, the scroll layout with lanes shorter than the screen (the sample's four
+// repos), in its light theme: the room under the last lane is the board's own background,
+// not the pixel styles' night sky (a black band across a light board).
+async function scrollGap(browser, size, style, fail) {
+  const { ctx, page, errors } = await openTV(browser, size, `style=${style}&theme=light&layout=scroll&now=state&t=3.3`, {});
+  try {
+    await settle(page);
+    await sleep(300);
+    const R = (await page.evaluate(() => __bw.inspect())).rect;
+    const png = await page.screenshot({ clip: { x: Math.max(0, Math.floor(R.x)) + 1, y: Math.max(0, Math.floor(R.y)), width: 2, height: Math.floor(R.h) }, scale: "css" });
+    const dark = await page.evaluate(async b64 => {
+      const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 40 && d[i + 1] < 40 && d[i + 2] < 40) n++;
+      return n;
+    }, png.toString("base64"));
+    if (dark > 0) fail("paint", `scroll layout, light theme: ${dark} dark pixels down the left edge (a band under the lanes)`);
+  } finally {
+    for (const e of errors) fail("console", e);
+    await ctx.close();
+  }
+}
+
 // pages: twelve repos, the pages layout. Pages rotate every 20 s; across them every
 // repo appears exactly once, and every page passes the layout checks.
 async function pages(browser, size, style, fail, note) {
@@ -592,7 +618,7 @@ async function osText(browser, size, style, fail, note) {
 }
 
 // ---------------------------------------------------------------- run
-const SCENARIOS = [["office", office], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view], ["os", osText]];
+const SCENARIOS = [["office", async (b, size, style, fail, note) => { await office(b, size, style, fail, note); if (isLedger(style) && !columns(style)) await scrollGap(b, size, style, fail); }], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view], ["os", osText]];
 (async () => {
   const results = [];
   let failed = 0, known = 0, gone = 0, ran = 0;

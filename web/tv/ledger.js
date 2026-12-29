@@ -1092,6 +1092,9 @@ return {
   W, H, W0, H0, portrait: PORT, direction: DIR, vertical: VERT, scale: 2, layoutFor, header: HEADER, footFor,
   foot0: VERT ? FOOT0V : H0 - Math.round(HEADER + PAGE_U0 * LANE_H),
   setScene: sc => { HAS_SCENE = true; setScene(sc); }, render, setScale, drawStatus, smooth: true, get detail() { return DET; }, maxDetail: MAX_DETAIL,
+  // The board's own background, for app.js: in the scroll layout it fills the room under
+  // the last lane with it when the lanes are shorter than the screen.
+  get background() { return TH.bg; },
 };
 };
 // One renderer per direction, so app.js can switch between them as styles ("ledger" is right).
