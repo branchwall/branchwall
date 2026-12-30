@@ -442,6 +442,9 @@ const (
 )
 
 type State struct {
+	// V is Version. States may be kept and read back later (docs/embedding.md
+	// "Recording the wall"): adding a field keeps V, but removing or renaming
+	// one, or changing what it means, must raise it.
 	V           int               `json:"v"`
 	GeneratedAt time.Time         `json:"generated_at"`
 	Display     Display           `json:"display"`

@@ -79,6 +79,8 @@ Code, diffs, prompts, the AI's replies, chat titles, file contents, file names, 
 
 There is no history of sessions, no per-person activity log and no export.
 
+That is what `branchwall-server` does. A program that embeds the server can set a recorder ([embedding.md](embedding.md#recording-the-wall)), which is given the state the TV gets, after the privacy settings below, and may keep it. Whoever runs that program decides whether it does, and for how long.
+
 ### The retention limit
 
 `--retention` (`BRANCHWALL_RETENTION`) caps how long the server keeps the history above: ticker lines, agents' last-seen times, and tokens' last use with the agent version, platform and build they last reported. It takes days (`30d`), weeks (`2w`) or a duration (`36h`), at least `1h`; `0` means no time limit. A server embedded in another program can set it per workspace ([embedding.md](embedding.md#retention)).

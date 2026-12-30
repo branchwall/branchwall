@@ -94,7 +94,7 @@ func (s *Server) Close(ctx context.Context) error // stop and wait (or ctx.Err()
 func (s *Server) Done() <-chan struct{}           // closed once stopped and everything returned
 ```
 
-- Ending `Start`'s context and calling `Close` do the same: the background loops end (broadcaster, sweeper or state-file poller, status, retention, housekeeping and, when `Config.UpdateFeed` is set, the update-feed check), every open state stream ends (the TV reconnects elsewhere, or retries), new streams get 503, and the server unsubscribes from `Options.Source`. `Done` closes when all of that has returned. `Close` waits for `Done` or its own `ctx`.
+- Ending `Start`'s context and calling `Close` do the same: the background loops end (broadcaster, sweeper or state-file poller, status, retention, housekeeping and, when they are set, the update-feed check for `Config.UpdateFeed` and the loop for `Options.Recorder`, which gets one last state), every open state stream ends (the TV reconnects elsewhere, or retries), new streams get 503, and the server unsubscribes from `Options.Source`. `Done` closes when all of that has returned. `Close` waits for `Done` or its own `ctx`.
 - `Close` is safe to call twice, concurrently, or without `Start`; `Start` after `Close` does nothing. A `Server` is not restartable: make a new one.
 - `Close` does not close the `Store`, the `PackStore` or the `Source` (`github.Source.Run` is yours to stop), and `Handler` keeps answering: stop routing requests to the server first. Agent and admin requests that still arrive work, but nothing is pushed.
 - A workspace manager can therefore drop a workspace with open TVs: remove it from routing, `Close` it, then close what it built.
@@ -119,6 +119,7 @@ func (s *Server) Done() <-chan struct{}           // closed once stopped and eve
 | `Limits` | `DefaultLimits()` | per-server limits; a zero field keeps its default. See [Limits](#limits). |
 | `Displays` | none: `Config.TVKey` guards the TV | one credential per TV, checked by the embedder, in place of the TV key. See [Displays](#displays). |
 | `SettingsLinks` | none | `func(*http.Request) []SettingsLink`: extra links in the settings page's sidebar, such as your billing or displays pages. See [Settings page links](#settings-page-links). |
+| `Recorder`, `RecordEvery` | none, 10 s | a `StateRecorder` that is given the wall's state as it changes, at most once every `RecordEvery`. Without one nothing is recorded. See [Recording the wall](#recording-the-wall). |
 | `Now`, `Logger` | `time.Now`, `slog.Default()` | |
 
 ### Limits
@@ -475,6 +476,40 @@ type DisplayInfo struct {
 
 The self-hosted server keeps the single TV key: named display links on its settings page would need a table in `sqlitestore`, admin routes and a settings page, and are not built.
 
+### Recording the wall
+
+An embedder can record the wall's state, for example to show it later as it was. Set `Options.Recorder`:
+
+```go
+type StateRecorder interface {
+	RecordState(ctx context.Context, st protocol.State) error
+}
+```
+
+```go
+type stateLog struct{ out *json.Encoder } // one state per line
+
+func (l stateLog) RecordState(_ context.Context, st protocol.State) error {
+	return l.out.Encode(st)
+}
+
+srv, err := server.New(server.Options{
+	// ...
+	Recorder:    stateLog{json.NewEncoder(file)},
+	RecordEvery: time.Minute, // default 10 s
+})
+```
+
+- **What it gets:** the state of all repos, built the same way as the TV's `GET /api/v1/state`: after the [privacy settings](privacy.md#privacy-controls), each person's own `hide`, the team policy on what agents may send, and `Limits.Markers`. What they hide is not in it. It is always the whole team's state, also when TVs show [views](#views), and it does not depend on a TV being connected. To show one view later, keep that view's repos (`Repos`), the ticker lines about them (`Events`) and no odd jobs.
+- **When:** once at `Start`, after a change, and once more when the server stops. After a call returns the server waits at least `RecordEvery` before the next one (except the last); changes in the meantime become one call, with the state as it is by then, so something that comes and goes in between can be missed. A state can equal the one before it except for `GeneratedAt`, and the order of sessions within a repo is not fixed: compare before storing if space matters. Right after `Start` the state is nearly empty: sessions come back with each agent's next event, repos when the source has read them.
+- **How:** from one goroutine of the server's own, one call at a time, in order. A slow recorder delays only its own next call, never the TVs, the agents or the settings page. An error is logged and the state is not offered again; the next call has the whole state anyway. A panic is not caught.
+- **Memory:** the recorder may keep `st` after it returns, but must not change it or anything it points to: it shares slices and maps with the server.
+- **Stopping:** `Close` (and `Done`) wait for the last call, `Close` until its own `ctx` ends. The `ctx` given to `RecordState` carries the workspace (`WorkspaceFrom`) and is never cancelled, so put a time limit on anything that can hang. Changes made after the stop began may not be in the last state. Without `Start`, nothing is recorded.
+- **Reading it back:** `st` is plain JSON and decodes into `protocol.State`. Keep its `v` (`State.V`, today `protocol.Version`) with whatever you store: it says which form the state has. New fields can be added under the same `v`, and are simply missing from older recordings; removing or renaming a field, or changing what it means, raises `v`. A state names art packs by id and hash but does not hold their files.
+- **State-file mode** has no privacy settings, so the recorder is not called there.
+
+The server keeps no recording itself, and has no route or page to show one. A recording is a history of who worked where and when, which Branchwall otherwise does not keep: later changes to the privacy settings, `Config.Retention` and deleting a person do not reach what you stored, so how long to keep it, deleting it, and telling the people on the wall are yours ([privacy.md](privacy.md#how-long-it-is-kept)).
+
 ### PackStore
 
 The installed art packs. `DiskPacks` (`OpenDiskPacks(dir)`) is the default. Unlike `Store` it takes no context: a `PackStore` belongs to one `Server`, so one workspace.
@@ -547,7 +582,7 @@ With a list set, a repo whose installation is not on it is treated as one the Ap
 
 Nothing is versioned yet: the module is pre-1.0 and these may change in any release. In practice:
 
-- **Meant to stay:** the shape of `Options`, `New`, `Start`, `Close`, `Done`, `Reload`, `Handler`, `PublicHandler`, `SetNotices`, `Notices`, `SetRetention`, `Retention`, `NotifyRepoChanged`, `DisconnectDisplay`, `SetTVCookie`, the `Store`, `Auth`, `PackStore` and `Displays` interfaces and their optional extensions (`DisplayLooker`, `ViewStore` included), `UserError` and `ErrUnavailable`, `StoreAs` and `Wrapper`, `ClientIP`, `WithWorkspace` and `WorkspaceFrom`, and the wire types in `pkg/protocol` (versioned by `protocol.Version`). Changes to these will be called out in commit messages.
+- **Meant to stay:** the shape of `Options`, `New`, `Start`, `Close`, `Done`, `Reload`, `Handler`, `PublicHandler`, `SetNotices`, `Notices`, `SetRetention`, `Retention`, `NotifyRepoChanged`, `DisconnectDisplay`, `SetTVCookie`, the `Store`, `Auth`, `PackStore`, `Displays` and `StateRecorder` interfaces and their optional extensions (`DisplayLooker`, `ViewStore` included), `UserError` and `ErrUnavailable`, `StoreAs` and `Wrapper`, `ClientIP`, `WithWorkspace` and `WorkspaceFrom`, and the wire types in `pkg/protocol` (versioned by `protocol.Version`). Changes to these will be called out in commit messages.
 - **Likely to grow:** `Store` gains a method whenever the settings page stores something new. Embed `server.Store` in your type only if you want compile errors to tell you; otherwise add the method when you update.
 - **Not stable:** `Config` and `ParseConfig` (they follow the binary's flags), `sqlitestore.TokenCommand`, `Engine`, `PersonInfo` and friends' JSON tags (they follow the settings page), the SQLite schema, and everything in `pkg/github` beyond `New`, `Config` (with `Installations`), `SetInstallations`, `Run`, `WebhookHandler`, `Deliver`, `NotifyRepoChanged`, `ParseWebhook`, `VerifySignature`, `ParseEvent`, `Event`, `WebhookError` and `Health` (with `ErrorPhrase` and the `Phrase…` and `Health…` constants).
 
@@ -566,12 +601,13 @@ The rule is **one `Server` per workspace**. Everything below is per instance (no
 | Packs | `PackStore` | yes |
 | GitHub source | `Options.Source` | yes, one `*github.Source` per `Server` |
 | GitHub webhooks | `Options.Webhook`, `github.ParseWebhook`, `Server.NotifyRepoChanged`, `Source.Deliver` | per `Server` when each has its own secret; one receiver for many ([above](#github-webhooks-for-many-workspaces)) |
-| Background goroutines | `Start`: broadcaster, sweeper, status (health and notice times, every 5 s), retention (hourly; idle without a limit), housekeeping, and the update-feed check when `Config.UpdateFeed` is set | 5 (6 with an update feed), plus 1 waiting on the context, per `Server` |
+| Background goroutines | `Start`: broadcaster, sweeper, status (health and notice times, every 5 s), retention (hourly; idle without a limit), housekeeping, the update-feed check when `Config.UpdateFeed` is set, and the recorder's loop when `Options.Recorder` is set | 5 (one more each with an update feed and a recorder), plus 1 waiting on the context, per `Server` |
 | Agent tokens | `Store.TokenOwner` | per store |
 | TV key, displays | `Config.TVKey`, `Options.Displays` | yes |
 | Views, their encoders | `ViewStore`, `DisplayLooker`, `Limits.MaxViews`; one state encoder per view in use | yes, per `Server` |
 | Notices | `Server.SetNotices`, `NoticeStore` | yes, per `Server` |
 | History retention | `Config.Retention`, `Server.SetRetention`, `RetentionStore` | yes, per `Server` |
+| Recorder | `Options.Recorder` | yes, per `Server`; one shared by several tells them apart by `WorkspaceFrom(ctx)` and must be safe for concurrent use |
 | Static pages | `Options.Static` | yes, usually the same `fs.FS` |
 | Settings page links | `Options.SettingsLinks` | yes, per `Server` (and per request) |
 | Logger | `Options.Logger`, `github.Config.Logger` | yes |
