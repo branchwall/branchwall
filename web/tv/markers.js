@@ -108,11 +108,12 @@ const BWMarkers = (() => {
     return out;
   }
 
-  // How wide one marker draws, in pixels (the same in both styles).
+  // How wide one marker draws, in pixels (the same in both styles). m.short (fitBranch):
+  // its icon alone.
   const GAP = 3;
   function markW(m) {
     if (m.k === "label" || m.k === "draft") return textW(m.text) + 4;
-    return 7 + (m.text ? 2 + textW(m.text) : 0);
+    return 7 + (m.text && !m.short ? 2 + textW(m.text) : 0);
   }
   // How wide a run of markers draws, with the gap before the first.
   function marksW(marks) { let w = 0; for (const m of marks || []) w += GAP + markW(m); return w; }
@@ -172,7 +173,7 @@ const BWMarkers = (() => {
     if (m.k === "label") return badge(x, y, m.text, m.col, false);
     if (m.k === "draft") return badge(x, y, m.text, DRAFT, true);
     icon(m.k, x, y);
-    if (!m.text) return 7;
+    if (!m.text || m.short) return 7;
     return 9 + T(m.text, x + 9, y, ICONS[m.k].ink);
   }
   // A run of markers from x on the text line y, each GAP after the last, stopping before
@@ -187,20 +188,49 @@ const BWMarkers = (() => {
     return x;
   }
 
-  // Which of a branch's markers go on its label line, and how wide its name may be: room
-  // is the width for the name and the markers together, nameW the name's full width,
-  // minName the least the name keeps. State markers (most important first) come before
-  // the rest of the name; label badges only use what the name leaves. Returns
-  // { nameMax, marks } (marks: the ones to draw, in order).
-  function fitBranch(marks, nameW, minName, room) {
-    const status = [], labels = [];
-    for (const m of marks || []) (m.k === "label" ? labels : status).push(m);
-    const take = (list, w) => { const out = []; let used = 0; for (const m of list) { const mw = GAP + markW(m); if (used + mw > w) break; out.push(m); used += mw; } return { out, used }; };
-    const st = take(status, room - Math.min(nameW, minName));
-    const nameMax = Math.max(minName, room - st.used), nameUsed = Math.min(nameW, nameMax);
-    const lb = st.out.length === status.length ? take(labels, room - nameUsed - st.used) : { out: [] };
-    return { nameMax, marks: st.out.concat(lb.out) };
+  // Which of a branch's markers go on its label line, and how wide its name may be. Every
+  // style asks here, so they all give way in the same order. What the line keeps, first to
+  // last (needs approval and CI are not in it: they have their own places, the tip and the
+  // lamp or badge, and are always drawn):
+  //   1. the markers that say something is wrong or waits for a person (URGENT), in the
+  //      order conflict, blocked, changes requested, waiting for review: never left out,
+  //      at least as an icon, even if the name has to shrink to a letter or go
+  //   2. the first letters of the name (LEAST px)
+  //   3. the "local" chip (the line itself is drawn differently too)
+  //   4. more of the name, up to minName px
+  //   5. the words beside the icons of 1 ("17m", Ledger's "conflict"), in the same order
+  //   6. the other state markers: approved, draft, stale
+  //   7. the rest of the name
+  //   8. label badges
+  // A time is measured as the widest one of two digits ("44m"), so a marker does not change
+  // its form, nor the name its length, as the minutes go by.
+  // room: the width for all of it; nameW: the name's full width (0: no name on this line).
+  // o: { chip: the local chip's width with its gap, w(m): a marker's width (default markW), gap }.
+  // Returns { nameMax, chip (draw the local chip), marks (to draw, in order; short: icon only) }.
+  const URGENT = new Set(["conflict", "blocked", "changes", "review"]), LEAST = 20;
+  function fitBranch(marks, nameW, minName, room, o) {
+    const gap = o && o.gap != null ? o.gap : GAP, width = (o && o.w) || markW, chipW = (o && o.chip) || 0;
+    const steady = m => gap + width(/^\d\d?[mhd]$/.test(m.text || "") && m.k !== "label" ? Object.assign({}, m, { text: "44m" }) : m);
+    const urgent = [], state = [], labels = [];
+    for (const m of marks || []) (m.k === "label" ? labels : URGENT.has(m.k) ? urgent : state).push(m);
+    const out = urgent.map(m => Object.assign({}, m, { short: true }));
+    let used = out.reduce((s, m) => s + gap + width(m), 0);
+    const chip = chipW > 0 && used + chipW + Math.min(nameW, LEAST) <= room;
+    if (chip) used += chipW;
+    const left = room - Math.min(nameW, minName);
+    let all = true; // so far everything is drawn in full: what comes later may have what is left
+    urgent.forEach((m, i) => {
+      const more = steady(m) - gap - width(out[i]);
+      if (all && used + more <= left) { out[i] = m; used += more; } else all = false;
+    });
+    const take = (list, max) => { for (const m of list) { if (!all || used + steady(m) > max) { all = false; return; } out.push(m); used += steady(m); } };
+    take(state, left);
+    const nameMax = Math.max(0, room - used);
+    take(labels, room - Math.min(nameW, nameMax));
+    return { nameMax, chip, marks: out };
   }
+  // The branch's name cut to fitBranch's nameMax: "" when not even a letter fits.
+  function fitName(name, max) { const s = fitText(name, max); return textW(s) <= max ? s : ""; }
 
   // The milestone signpost's parts for at most maxW pixels: a pennant, the title (cut
   // down to 24 px before anything else goes), a progress bar, "6/10" and the due text;
@@ -244,5 +274,5 @@ const BWMarkers = (() => {
   function drawWip(w, x, y) { return badge(x, y, w.text, WIP, false); }
   function wipW(w) { return w ? textW(w.text) + 4 : 0; }
 
-  return { KINDS, settings, span, labelColour, LABEL_PAL, branchMarks, markW, marksW, fitBranch, laneMarks, drawMark, drawMarks, milestoneFit, drawMilestone, drawWip, wipW, icon, GAP };
+  return { KINDS, settings, span, labelColour, LABEL_PAL, branchMarks, markW, marksW, fitBranch, fitName, laneMarks, drawMark, drawMarks, milestoneFit, drawMilestone, drawWip, wipW, icon, GAP };
 })();

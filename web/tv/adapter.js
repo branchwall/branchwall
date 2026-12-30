@@ -93,6 +93,8 @@ const Adapter = (() => {
   // A scene that puts names beside its lines instead of along them (lines.js, the up and
   // down directions) gives fixed extents: SIDE = { label, tag } in slots along the line.
   let SIDE = null;
+  // The room right of a lane's last slot, and px a slot (opts.tip: a renderer's layoutFor).
+  let TIP = null;
   let MK = null; // display.markers (BWMarkers.settings), set per build
   // level: the row it would go on (ledger.js writes the state under the name on the lowest
   // row, where nothing is below it but the trunk, and after the name on the others).
@@ -147,6 +149,8 @@ const Adapter = (() => {
       const reach = Math.max(lo.lend, lo.who ? lo.to + 1.5 : lo.to);
       if (TIGHT && !(hi.tagEnd < lo.from - 0.5 || reach < hi.to - 0.5)) return true;
     }
+    // Pipeworks again: the "!" over a worker that needs approval reaches the second line of a tag two rows up.
+    if (TIGHT && hi.level - lo.level === 2 && hi.two && lo.waiting && !(hi.tagEnd < lo.to || lo.to + 2 < hi.to)) return true;
     if (hi.merged && hi.to >= lo.from - 1 && hi.to <= loEnd + 3) return true; // high branch drops through
     return false;
   }
@@ -176,17 +180,23 @@ const Adapter = (() => {
           if (to - v.from < need) continue;
           v = Object.assign({}, v0, { to });
         }
-        // Ledger's operating-system words make a tag wide enough to pass the card's edge from a
-        // tip near the end of the lane: draw the branch shorter (its slots are 12 px, with 128 px right of the last).
-        if (LEDGER && !SIDE && OS_MARKS === "text" && c.b.who) {
-          const to = Math.max(v.from + 8, Math.floor(SLOT_MAX + (128 - tagSlots(c.b, level) * SEGPX) / 12));
-          if (to < v.to) v = Object.assign({}, v, { to });
+        // What stands right of the tip (the name tag, "your turn 17m", the no-session note)
+        // must end before the lane does: near the end of the lane the branch is drawn
+        // shorter, and once it is as short as it gets, further left. A time counts as wide
+        // as any, so the branch does not move as the minutes go by.
+        if (TIP && !SIDE && !c.b.merged) {
+          const spare = c.b.since ? Math.max(0, textW("now") - textW(c.b.since)) : 0;
+          const last = Math.floor(SLOT_MAX + (TIP.room - TIP.dx - spare - tagSlots(c.b, level) * SEGPX) / TIP.step);
+          if (last < v.to) {
+            const len = Math.max(8, need), from = Math.max(c.min || 1, Math.min(v.from, last - len));
+            v = Object.assign({}, v, { from, to: Math.max(from + len, last), pen: v.pen + 2 * (v.from - from) });
+          }
         }
         // Prefer the usual two rows; each extra row costs, so branches share rows when they can.
         // A session's own label should end before its tip, where the worker and name tag stand.
         const ts = tagSlots(c.b, level);
         const under = !c.b.merged && v0.from + ls > v0.to + 0.5 ? (c.b.who ? 30 : 15) : 0; // its label would run under its own tag
-        o.push({ level, from: v.from, to: v.to, tagEnd: v.to + ts, end: Math.max(v.to + ts, v.from + ls), merged: c.b.merged, who: !!c.b.who, lend: v.from + ls, two: c.b.state === "asleep" || c.b.state === "idle", pen: v.pen + (level === 2 ? 0.1 : level > 2 ? 6 * (level - 2) : 0) + under });
+        o.push({ level, from: v.from, to: v.to, tagEnd: v.to + ts, end: Math.max(v.to + ts, v.from + ls), merged: c.b.merged, who: !!c.b.who, waiting: c.b.state === "waiting", lend: v.from + ls, two: c.b.state === "asleep" || c.b.state === "idle", pen: v.pen + (level === 2 ? 0.1 : level > 2 ? 6 * (level - 2) : 0) + under });
       }
       return o.sort((a, b) => a.pen - b.pen);
     });
@@ -446,7 +456,7 @@ const Adapter = (() => {
         const f = parent ? devFrom + 2 : Math.max(1, SLOT_MAX - 10);
         variants.push({ from: f, to: Math.min(SLOT_MAX, f + Math.max(10, L)), pen: 5 });
       }
-      cands.push({ b: out, session: ss.length > 0, sessions: ss.length, weight: ss.length ? 1000 + 10 * ss[0].urgency : 50 + 10 * recency(b), variants });
+      cands.push({ b: out, session: ss.length > 0, sessions: ss.length, weight: ss.length ? 1000 + 10 * ss[0].urgency : 50 + 10 * recency(b), variants, min: parent ? devFrom + 2 : 1 });
     }
     // Keep the search small: every session, the 3 newest other open branches, the 3 newest merges.
     const sess = cands.filter(c => c.session);
@@ -489,13 +499,14 @@ const Adapter = (() => {
   }
 
   // ------------------------------------------------------------ whole state
-  // opts: { now (ms), oddjobs (override, bool|null), style, slots, pageUnits (zoom: see app.js) }
+  // opts: { now (ms), oddjobs (override, bool|null), style, slots, pageUnits, tip (zoom: see app.js) }
   function build(state, now, opts) {
     opts = opts || {};
     LEDGER = /^ledger/.test(opts.style || "");
     TIGHT = opts.style !== "rail" && !LEDGER && !/^lines/.test(opts.style || "");
     // opts.side (lines.js, up and down): names beside the lines, one row each side of the trunk.
     SIDE = opts.side && typeof opts.side === "object" ? { label: num(opts.side.label), tag: num(opts.side.tag), tag2: num(opts.side.tag2) || num(opts.side.tag) } : null;
+    TIP = opts.tip && num(opts.tip.step) > 0 ? { step: num(opts.tip.step), room: num(opts.tip.room), dx: num(opts.tip.dx) } : null;
     const disp0 = (state && state.display) || {};
     HGAP = clamp(Math.round(num(disp0.branch_gap)), 0, 8);
     ROWGAP = clamp(Math.round(num(disp0.row_gap)), 0, 4);

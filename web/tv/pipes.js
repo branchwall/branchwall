@@ -280,8 +280,8 @@ function drawPlankG(G) { const { xt, yb } = G; R(xt + 1, yb + 4, 15, 1, "#9a7650
 // Right of an idle branch's tip: its name (display.branch_label "end"), then the idle note
 // (display.idle_text: "no session 2d", "2d" or nothing; the adapter writes it).
 function idleNote(x, y, b, nameColor, color) {
-  if (SC && SC.labelEnd) x += T(b.label || b.name || "", x, y, nameColor) + 6;
   const s = b.idleText != null ? b.idleText : "no session" + (b.since ? " " + b.since : "");
+  if (SC && SC.labelEnd) x += T(fitText(b.label || b.name || "", W - 2 - x - (s ? 6 + textW(s) : 0)), x, y, nameColor) + 6;
   if (s) T(s, x, y, color);
 }
 // No session: a cone at the open end, a cobweb in the elbow, and how long it has been.
@@ -329,25 +329,24 @@ function drawBranchLabelG(G, b, mergedWord) {
   let x = G.xr + 7; const y = G.yb - 11, name = b.label || b.name || "";
   if (b.merged) {
     const st = b.style || "merge";
-    x += T(name, x, y, b.mergingNow ? "#d6dceb" : "#68738f") + 4;
     const suffix = b.mergingNow ? "✓ merged" : st === "squash" ? "✓ squashed" : st === "rebase" ? "✓ rebased" : (mergedWord ? "✓ merged" : "✓");
+    x += T(fitText(name, W - 2 - x - 4 - textW(suffix)), x, y, b.mergingNow ? "#d6dceb" : "#68738f") + 4; // up to the lane's end
     T(suffix, x, y, b.mergingNow ? "#6ee07a" : "#4c8a5e"); return;
   }
   // Markers (markers.js) follow the name and its chip; they stop short of the CI lamp.
   const hasMarks = !!(b.marks && b.marks.length), marksTo = G.xt - (b.ci ? 12 : 0);
+  const chipW = localText(b) ? textW(localText(b)) + 8 : 0;
   if (SC && SC.labelEnd) { // display.branch_label "end": the name is drawn right of the tip
-    const cw = localChip(x, y, b);
-    b._labelEnd = hasMarks ? BWMarkers.drawMarks(b.marks, cw ? x + cw : x - BWMarkers.GAP, y, marksTo) : x;
+    const fit = BWMarkers.fitBranch(b.marks, 0, 0, marksTo - x + BWMarkers.GAP, { chip: chipW }), cw = fit.chip ? localChip(x, y, b) : 0;
+    b._labelEnd = hasMarks ? BWMarkers.drawMarks(fit.marks, cw ? x + cw : x - BWMarkers.GAP, y, Infinity) : x;
     return;
   }
   // An open branch's label stops at its tip, where the worker and name tag stand. The name
-  // keeps at least 40 px; the state markers get the room after that before the rest of
-  // the name, and label badges what is left.
-  const chipW = localText(b) ? textW(localText(b)) + 8 : 0;
-  const fit = hasMarks ? BWMarkers.fitBranch(b.marks, textW(name), 40, marksTo - x - chipW) : null;
-  x += T(fitText(name, fit ? fit.nameMax : Math.max(40, G.xt - x + 2 - chipW)), x, y, b.state === "none" ? "#9aa3b8" : "#e4e9f2");
-  if (chipW) x += 3 + localChip(x + 3, y, b);
-  if (fit) x = BWMarkers.drawMarks(fit.marks, x, y, marksTo + 2);
+  // keeps at least 40 px unless problem markers need them (the order: BWMarkers.fitBranch).
+  const fit = BWMarkers.fitBranch(b.marks, textW(name), 40, hasMarks ? marksTo - x : G.xt - x + 2, { chip: chipW });
+  x += T(BWMarkers.fitName(name, fit.nameMax), x, y, b.state === "none" ? "#9aa3b8" : "#e4e9f2");
+  if (fit.chip) x += 3 + localChip(x + 3, y, b);
+  if (hasMarks) x = BWMarkers.drawMarks(fit.marks, x, y, Infinity);
   b._labelEnd = x;
 }
 
@@ -362,7 +361,7 @@ function drawNameTagG(G, b, short, walking) {
   if (b.remote) { x += 3; cloudX = x; x = cloud(x, y + 1); }
   if (b.extra) { x += 4; x += T("+" + b.extra, x, y, "#9aa5bb"); }
   if (walking) return;
-  if (SC && SC.labelEnd) { x += 6; x += T(b.label || b.name || "", x, y, "#9aa3b8"); } // display.branch_label "end"
+  if (SC && SC.labelEnd) { x += 6; x += T(fitText(b.label || b.name || "", W - 2 - x), x, y, "#9aa3b8"); } // display.branch_label "end"
   b._chipX = chipX; if (cloudX != null) b._cloudX = cloudX;
   b._tagEnd = x; b._line2End = null;
   const st = b.state === "asleep" ? "asleep" : b.state === "idle" ? "your turn" : null;
@@ -908,7 +907,12 @@ const builtin = {
 // What a W x H canvas holds, for the adapter (opts.slots, opts.pageUnits): one more slot
 // per SEG px of width, one more lane unit per LANE_H px of height.
 // Portrait counts slots from the landscape width, so its 360 px hold 21 of them.
-const layoutFor = (w, h) => ({ slots: 56 + Math.floor((w - WL) / SEG), pageUnits: PAGE_U0 + (h - H0) / LANE_H });
+// tip: px a slot, the room for a worker and its name tag right of the last slot, and how
+// much further right than 22 px (the adapter's tagSlots) the tag starts.
+const layoutFor = (w, h) => {
+  const slots = 56 + Math.floor((w - WL) / SEG);
+  return { slots, pageUnits: PAGE_U0 + (h - H0) / LANE_H, tip: { step: SEG, room: w - 2 - xAt(slots), dx: NAME_DX - 22 } };
+};
 // For the scroll layout (app.js): the header band's height, where the footer starts for a
 // scene, and the usual footer height on the style's own canvas.
 return { W, H, W0, H0, portrait: PORT, scale: 3, layoutFor, header: HEADER, footFor, foot0: H0 - Math.round(HEADER + PAGE_U0 * LANE_H), setScene, render, builtin };

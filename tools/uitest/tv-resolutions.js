@@ -165,6 +165,43 @@ function viewState() {
   return s;
 }
 const VIEWED = viewState();
+// Short branches near the end of their lane, with what wants a person's attention: every
+// problem marker (alone and several at once), failed CI, a session that needs approval,
+// and the widest words after a tip ("your turn 17m", "asleep 55m", a long remote name).
+function shortState() {
+  const now = Date.parse("2026-12-10T14:32:00Z"), ago = m => new Date(now - m * 60000).toISOString();
+  const REPOS = [
+    ["storefront", [
+      { name: "fix/cart-badge", ci: "pass", pr: { conflict: true, review: "requested" }, s: ["priya", "yourturn", 17] },
+      { name: "fix/tax-rounding", back: 28, pr: { review: "requested" } }]],
+    ["orders_api", [
+      { name: "fix/runner-cache", ci: "fail", unpushed: 12, pr: { review: "requested" }, s: ["maximilian", "asleep", 55, true] },
+      { name: "feat/refunds", back: 28, ci: "pending", pr: { review: "changes" }, s: ["alex", "waiting", 1] }]],
+    ["mobile_app", [
+      { name: "fix/push-tokens", ci: "pending", pr: { conflict: true, blocked: true, review: "requested" }, s: ["maximilian", "waiting", 2, true] },
+      { name: "chore/node-24", back: 28, ci: "fail", pr: { blocked: true, review: "changes" } }]],
+    ["infra", [
+      { name: "spike/local-only-work", local: true, unpushed: 12, s: ["mei", "yourturn", 17] },
+      { name: "feat/canary-deploys", back: 14, ci: "pass", pr: { conflict: true, review: "changes" }, s: ["jo", "waiting", 4] },
+      { name: "fix/a-merged-branch-name", back: 4, merged: true }]],
+  ];
+  const people = {};
+  ["#4fb3ff", "#7bdc6a", "#c27bff", "#ffd447", "#ff7fb0"].forEach((color, k) => { const n = ["alex", "maximilian", "priya", "jo", "mei"][k]; people[n] = { name: n, color }; });
+  const repos = REPOS.map(([name, list], k) => {
+    const id = "github.com/acme/" + name, sha = i => (k + 1) + String(i).padStart(6, "0");
+    const commits = Array.from({ length: 56 }, (_, i) => ({ sha: sha(i), at: ago(60 + (55 - i) * 120) })), sessions = [];
+    const branches = list.map((b, n) => {
+      if (b.s) sessions.push({ id: name + n, person: b.s[0], repo: id, branch: b.name, state: b.s[1], since: ago(b.s[2]), last_event: ago(1), os: "linux", remote: !!b.s[3], subagents: 0, unpushed: b.unpushed || 0 });
+      const out = { name: b.name, base: "main", fork_sha: sha(55 - (b.back || 0)), ahead: 1, behind: b.back || 0, ci: b.ci || "", pushed: !b.local, last_at: ago(40) };
+      if (b.pr) out.pr = Object.assign({ number: 100 + n, draft: false, opened: ago(300), updated: ago(30), waiting_since: ago(17), labels: [{ name: "bug", color: "#d73a4a" }] }, b.pr);
+      if (b.merged) out.merged = { method: "squash", at: ago(60), sha: sha(55) };
+      return out;
+    });
+    return { id, name, trunk: "main", trunk_ci: "pass", commits, tags: [], branches, sessions };
+  });
+  return { v: 1, generated_at: new Date(now).toISOString(), display: { style: "ledger", oddjobs: true, nicks: true, timezone: "UTC", markers: {} }, people, repos, oddjobs: [], events: [{ at: ago(1), kind: "pr", text: "priya opened #100" }] };
+}
+const SHORT = shortState();
 
 // ---------------------------------------------------------------- page instrumentation
 // Runs in the page before its scripts. Records, per canvas, where text is drawn
@@ -201,7 +238,7 @@ function instrument() {
         if (t.x + t.w <= sx || t.x >= sx + sw || t.y + t.h <= sy || t.y >= sy + sh) continue; // not in the copied part
         const clipped = t.clipped || t.x < sx || t.y < sy || t.x + t.w > sx + sw || t.y + t.h > sy + sh;
         const b = box(m, dx + (t.x - sx) * kx, dy + (t.y - sy) * ky, t.w * kx, t.h * ky);
-        to.push(Object.assign(b, { s: t.s, clipped, m: t.m }));
+        to.push(Object.assign(b, { s: t.s, clipped, m: t.m, kind: t.kind }));
       }
     }
     if (c.id === "c" && src instanceof HTMLCanvasElement && src.width === c.width && src.height !== c.height && B.blits.length < 100000) B.blits.push(sy);
@@ -218,6 +255,8 @@ function instrument() {
   }, true);
   // ledger.js draws its text with fillText in the bundled font and reports each box
   // (x, y: its top left; h: an em) here, with m set for a project marker.
+  // A project marker or CI badge it draws, words or not: its kind and box, as a mark with no text.
+  window.__bwMark = (kind, x, y, w, h) => { if (g) list(g.canvas).push(Object.assign(box(g.getTransform(), x, y, w, h), { s: "", kind })); };
   window.__bwText = (s, x, y, w, h, m) => { if (w > 0 && g) list(g.canvas).push(Object.assign(box(g.getTransform(), x, y, w, h), { s: String(s), m: !!m })); };
   // markers.js: text drawn by its glyph functions is marked (m), so the markers scenario
   // can check that markers never land on other text. The renderers call these through
@@ -226,6 +265,13 @@ function instrument() {
     if (!e.target || !/\/markers\.js$/.test(e.target.src || "")) return;
     /* global BWMarkers */
     if (typeof BWMarkers === "undefined") return;
+    // The pixel styles' marker icons, by the art they pass to common.js's sprite.
+    const sprite0 = window.sprite, KIND = new Map();
+    for (const k of ["conflict", "blocked", "changes", "review"]) { window.sprite = rows => KIND.set(rows, k); BWMarkers.icon(k, 0, 0); }
+    window.sprite = function (rows, x, y) {
+      if (KIND.has(rows) && g) list(g.canvas).push(Object.assign(box(g.getTransform(), x, y, 7, 7), { s: "", kind: KIND.get(rows) }));
+      return sprite0.apply(this, arguments);
+    };
     for (const k of ["drawMarks", "drawMilestone", "drawWip"]) {
       const f = BWMarkers[k];
       BWMarkers[k] = function () {
@@ -264,7 +310,8 @@ function instrument() {
       r: r && { W: r.W, H: r.H, W0: r.W0, H0: r.H0, portrait: !!r.portrait, header: r.header, foot0: r.foot0, foot: sc ? r.footFor(sc) : null, smooth: !!r.smooth, detail: r.detail || 1, maxDetail: r.maxDetail || Infinity },
       composite: !!off,
       sc: sc && { page: sc.page, pages: sc.pages, repoCount: sc.repoCount, lanes: sc.lanes.map(l => l.id), hidden: sc.lanes.reduce((n, l) => n + (l.hidden || 0), 0) },
-      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x / D, y: t.y / D, w: t.w / D, h: t.h / D, clipped: !!t.clipped, m: !!t.m })),
+      texts: (lists.get(cv) || []).map(t => ({ s: t.s, x: t.x / D, y: t.y / D, w: t.w / D, h: t.h / D, clipped: !!t.clipped, m: !!t.m, kind: t.kind || "" })),
+      branches: sc ? sc.lanes.flatMap(l => l.branches.filter(b => !b.merged).map(b => ({ lane: l.id, name: b.name, state: b.state }))) : [],
       fontH: typeof FONT !== "undefined" ? FONT.h : 0, frames: B.frames, zoom: window.BWTV ? BWTV.zoomNow() : 0,
     };
   };
@@ -617,8 +664,72 @@ async function osText(browser, size, style, fail, note) {
   }
 }
 
+// short: short branches at the end of their lanes (SHORT), on every page. Every marker that
+// signals a problem or an action needed is drawn, as words or as an icon; no name, marker
+// or session words are cut by the edge or on top of each other. In Pipeworks, Branch Line
+// and Ledger's bands also with branch names after the tip (branch_label "end"). And a
+// marker keeps its form as its minutes go by.
+async function short(browser, size, style, fail, note) {
+  const eng = isEngine(style), at = Date.parse(SHORT.generated_at), PROBLEMS = ["conflict", "blocked", "changes", "review"];
+  const WORDS = { conflict: /^conflict$/, blocked: /^blocked$/, changes: /^changes requested$/, review: /^review/ };
+  let seen = 0;
+  for (const end of eng || columns(style) ? [false] : [false, true]) {
+    const { ctx, page, errors } = await openTV(browser, size, `style=${style}${eng ? "&scene=" + LINES_PACK : ""}${end ? "&branch_label=end" : ""}&state=__state.json&now=state&t=3.3`, { state: eng ? withPack(SHORT) : SHORT, clock: at });
+    const bad = (check, msg) => fail(check, (end ? "names after the tip: " : "") + msg);
+    try {
+      await settle(page, true);
+      let v = await page.evaluate(() => __bw.inspect());
+      for (let p = 0, n = v.sc.pages; p < n; p++) {
+        if (p) { await page.clock.runFor(20000); await page.clock.runFor(200); v = await page.evaluate(() => __bw.inspect()); }
+        layoutChecks(v, size, bad, { overlap: true });
+        const inLane = v.texts.filter(t => t.y >= v.r.header && t.y < v.r.foot), W = v.cv[0];
+        // What should be there, from the state itself, for the branches this page draws.
+        const want = {};
+        const need = k => { want[k] = (want[k] || 0) + 1; };
+        for (const b of v.branches) {
+          const s = SHORT.repos.find(r => r.id === b.lane).branches.find(x => x.name === b.name), pr = s.pr || {};
+          if (pr.conflict) need("conflict");
+          if (pr.blocked) need("blocked");
+          if (pr.review === "changes") need("changes");
+          if (pr.review === "requested") need("review");
+          if (s.ci === "fail" && isLedger(style)) need("ci-fail"); // (the pixel styles' lamp is not text or a sprite)
+          if (b.state === "waiting") need("waiting");
+        }
+        const icons = inLane.filter(t => t.kind), byIcon = icons.some(t => PROBLEMS.includes(t.kind));
+        for (const [k, w] of Object.entries(want)) {
+          const got = k === "waiting" ? inLane.filter(t => /^(!|needs approval|approve\?)$/.test(t.s)).length
+            : byIcon || !WORDS[k] ? icons.filter(t => t.kind === k).length : inLane.filter(t => t.m && WORDS[k].test(t.s)).length;
+          if (got < w) bad("dropped", `${got} of ${w} "${k}" markers drawn`);
+          seen += got;
+        }
+        // Icons: inside the screen, and on no text but their own.
+        const edge = isLedger(style) ? 6 : 0; // Ledger: the card's edge
+        const out = inLane.filter(t => (t.s.trim() || t.kind) && (t.x < edge - 0.01 || t.x + t.w > W - edge + 0.01));
+        if (out.length) bad("edge", `past the lane's end: ${out.slice(0, 4).map(t => JSON.stringify(t.s || t.kind)).join(", ")}`);
+        for (const a of icons) {
+          const b = inLane.find(b => b !== a && !(b.m && !b.kind) && (b.kind || b.s.trim()) && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1);
+          if (b) bad("overlap", `the ${a.kind} marker is on ${JSON.stringify(b.s || b.kind)}`);
+        }
+      }
+      // The same choice whatever the minutes say, for any room.
+      const flicker = await page.evaluate(() => {
+        for (let room = 20; room < 200; room++) {
+          const f = ["0m", "1m", "9m", "10m", "11m", "17m", "44m", "59m", "1h", "26h", "3d"].map(text => BWMarkers.fitBranch([{ k: "conflict" }, { k: "review", text }], 90, 40, room)).map(f => f.marks.map(m => m.k + !!m.short) + "/" + f.nameMax);
+          if (f.some(x => x !== f[0])) return `in ${room} px: ${f.join(" ")}`;
+        }
+        return "";
+      });
+      if (flicker) bad("flicker", `markers change as the minutes go by, ${flicker}`);
+    } finally {
+      for (const e of errors) bad("console", e);
+      await ctx.close();
+    }
+  }
+  note(`${seen} problem markers`);
+}
+
 // ---------------------------------------------------------------- run
-const SCENARIOS = [["office", async (b, size, style, fail, note) => { await office(b, size, style, fail, note); if (isLedger(style) && !columns(style)) await scrollGap(b, size, style, fail); }], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view], ["os", osText]];
+const SCENARIOS = [["office", async (b, size, style, fail, note) => { await office(b, size, style, fail, note); if (isLedger(style) && !columns(style)) await scrollGap(b, size, style, fail); }], ["pages", pages], ["scroll", scroll], ["markers", markers], ["view", view], ["os", osText], ["short", short]];
 (async () => {
   const results = [];
   let failed = 0, known = 0, gone = 0, ran = 0;

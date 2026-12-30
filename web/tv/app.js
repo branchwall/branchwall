@@ -209,7 +209,7 @@
     }
     if (/^lines|^ledger-(up|down)/.test(rendererStyle || "")) over.branch_label = ""; // the scene engine (and Ledger's columns) put names where its direction has room
     const st = Object.keys(over).length ? Object.assign({}, state, { display: Object.assign({}, state.display, over) }) : state;
-    const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits, pageUnitsMin: z.pageUnitsMin, side: z.side }, OPTS));
+    const sc = Adapter.build(st, n, Object.assign({ style: rendererStyle, slots: z.slots, pageUnits: z.pageUnits, pageUnitsMin: z.pageUnitsMin, side: z.side, tip: z.tip }, OPTS));
     const sn = pref("snow"); if (sn === "on" || sn === "off") sc.snow = sn; // this screen's snow choice
     sc.gone = gone; // being deleted: the renderer leaves them out and knocks them down
     sc.merging = merging; // the renderers time the animation from each entry's at (Date.now() ms)
