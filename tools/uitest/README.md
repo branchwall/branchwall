@@ -90,7 +90,7 @@ node tools/uitest/tv-resolutions.js --server /tmp/bw-server [--chrome <chrome>] 
 At each size (CSS viewport and device pixel ratio) and in both styles, and in
 the scene engine's four directions (`style=lines-right` … `lines-left` with
 `examples/packs/lines-example`, copied into the server's packs folder), it opens
-`/tv/` six ways (up and down have no scroll layout, so five):
+`/tv/` seven ways (up and down have no scroll layout, so six):
 
 - **office**: the server's sample state, frozen (`now=state&t=3.3`).
 - **pages**: twelve repos (the sample's four, three times), the pages layout. The
@@ -102,6 +102,10 @@ the scene engine's four directions (`style=lines-right` … `lines-left` with
 - **os**: the sample with every session's operating system as a word (`os=text`),
   frozen; no word may sit on other text
   or, in Ledger, run past its card.
+- **short**: short branches at the end of their lanes, with every problem marker
+  (alone and several at once), sessions that need approval and long name tags,
+  frozen, on every page; with lanes left or right in Pipeworks, Branch Line and
+  Ledger also with branch names after the tip (`branch_label=end`).
 - **view**: a view's state (three of the twelve repos, `"view":"platform"`) with
   every layout check; then `/tv/?view=nope` against the server, which has no views
   in state-file mode, so it answers with the unknown-view notice.
@@ -121,7 +125,8 @@ drawn differently. For every view:
 | labels | every text box is inside the visible canvas and not cut off (in the scroll layout the window's edges may cut lane text: that is the scrolling) |
 | header, ticker | there is text in the header band and in the footer below the lanes |
 | lanes | the page's lanes end inside the canvas, and the footer keeps at least its usual height |
-| overlap | the scene engine only: no two texts in the lanes overlap (branch names, tags, notes, titles), in any direction |
+| overlap | the scene engine, Ledger, and every style in **short**: no two texts in the lanes overlap (branch names, tags, notes, titles), in any direction; in **short** also no marker on a text or another marker |
+| dropped, edge, flicker | **short**: every conflict, blocked, changes requested and waiting-for-review marker, and every needs approval, in the state is drawn, as words or an icon (in Ledger failed CI too); nothing in the lanes passes the lane's end (Ledger: its card's edge); a marker keeps its form and the name its length whatever the minutes say |
 | pages | the sample's four repos fit on one page (up and down in portrait: two columns a page, so two pages); with twelve, every repo shows on exactly one page and the header shows `1/n` |
 | view | the view's three lanes and its name in the header; with `?view=nope` the page's state and stream requests carry `?view=nope`, it draws no lanes and says the view does not exist |
 | scroll | in the scroll layout every lane is in the column, and the automatic scroll reaches both ends, so every lane comes into view |

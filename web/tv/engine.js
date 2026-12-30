@@ -329,7 +329,7 @@ function drawBranchLabel(i, r, b) {
     // Beside the row where it starts running along the column: past a slanted riser's bend.
     const p = P.F.pt(P.bendA + 4, P.cr), x0 = P.side > 0 ? p[0] + 7 : p[0] - 7, y = DIR === "up" ? p[1] - 9 : p[1];
     const room = sideRoom(i, x0, P.side);
-    if (marks) { const fit = BWMarkers.fitBranch(marks, textW(s), Math.min(40, Math.max(20, room)), room); nameMarks(fitText(s, fit.nameMax), fit.marks, x0, y, col, P.side < 0); return; }
+    if (marks) { const fit = BWMarkers.fitBranch(marks, textW(s), Math.min(40, Math.max(20, room)), room); nameMarks(BWMarkers.fitName(s, fit.nameMax), fit.marks, x0, y, col, P.side < 0); return; }
     s = fitText(s, Math.max(20, room));
     const b0 = textAt(s, x0, y, col, P.side < 0);
     b._labelEnd = b0;
@@ -341,10 +341,11 @@ function drawBranchLabel(i, r, b) {
     // (or where the pack's scene.lines.lamp moves it).
     const lampA = b.ci && b.state !== "none" ? Math.min(P.at, Math.max(P.af + 10, P.at - 14 + ((PACK.lamp || {}).along || 0)) - 4) : P.at;
     const fit = BWMarkers.fitBranch(marks, textW(s), 50, lampA - (P.af + 4));
-    nameMarks(fitText(s, fit.nameMax), fit.marks, p[0], p[1] - 19, col, FLIP);
+    nameMarks(BWMarkers.fitName(s, fit.nameMax), fit.marks, p[0], p[1] - 19, col, FLIP);
     return;
   }
-  s = fitText(s, b.merged ? 400 : room);
+  if (merged) s = fitText(name, (FLIP ? p[0] : W - p[0]) - 6 - textW(merged)) + " " + merged; // up to the lane's end
+  else s = fitText(s, room);
   textAt(s, p[0], p[1] - 19, col, FLIP);
 }
 // A branch's name and its markers on one text line, running outward from the fork: from
@@ -665,7 +666,10 @@ function render(ctx, t, overlay) {
 // one lane unit per COL_MIN px of width; names beside the lines (adapter opts.side).
 const FOOT_H = FOOT0;
 function layoutFor(w, h) {
-  if (!VERT) return { slots: Math.floor((w - X0 - 138) / SEG), pageUnits: PAGE_U0 + (h - H0) / LANE_H };
+  if (!VERT) { // tip: px a slot, the room right of the last slot and where the name tag starts, for the adapter
+    const slots = Math.floor((w - X0 - 138) / SEG);
+    return { slots, pageUnits: PAGE_U0 + (h - H0) / LANE_H, tip: { step: SEG, room: w - 2 - at(slots), dx: 9 } };
+  }
   const along = h - HEADER - FOOT_H - TITLE_H - TIP_ROOM - X0V;
   return {
     slots: Math.max(16, Math.floor(along / SEG) - 1), pageUnits: Math.max(1, w / COL_MIN), pageUnitsMin: 1,

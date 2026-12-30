@@ -204,6 +204,7 @@ function chip(x, yc, s, o) {
   const lead = o.dot ? size * 0.55 + 4.5 : o.glyph ? size + 3 : 0;
   const w = pad * 2 + lead + (s ? tw(s, size, wt) : 0) - (s ? 0 : 3);
   if (o.measure) return w;
+  if (o.kind && window.__bwMark) __bwMark(o.kind, x, yc - h / 2, w, h); // tools/uitest: a project marker, with or without words
   if (o.bg) fillRR(x, yc - h / 2, w, h, o.r != null ? o.r : 3.5, o.bg);
   if (o.line) strokeRR(x + 0.5, yc - h / 2 + 0.5, w - 1, h - 1, o.r != null ? o.r : 3.5, o.line, 1, o.dashed ? [2.5, 2] : null);
   let cx = x + pad;
@@ -243,6 +244,11 @@ function gTag(x, yc, s, c) { // a luggage-tag outline: the usual "tag" sign
 }
 function gClock(x, yc, s, c) { const cx = x + s / 2, r = s * 0.36; ring(cx, yc, r, c, s * 0.12); g.beginPath(); g.moveTo(cx, yc - r * 0.6); g.lineTo(cx, yc); g.lineTo(cx + r * 0.5, yc); g.strokeStyle = c; g.lineWidth = s * 0.11; g.stroke(); }
 function gBang(x, yc, s, c, bg) { const cx = x + s / 2; dot(cx, yc, s * 0.42, c); g.fillStyle = bg || TH.card; g.fillRect(cx - s * 0.06, yc - s * 0.24, s * 0.12, s * 0.28); dot(cx, yc + s * 0.18, s * 0.065, bg || TH.card); }
+function gStop(x, yc, s, c, bg) { const cx = x + s / 2; dot(cx, yc, s * 0.42, c); g.fillStyle = bg || TH.card; g.fillRect(cx - s * 0.24, yc - s * 0.07, s * 0.48, s * 0.14); } // a no-entry sign
+function gPencil(x, yc, s, c) { // a pencil, its point bottom left
+  const at = (a, b) => [x + s * (0.5 + a), yc + s * b];
+  g.beginPath(); g.moveTo(...at(0.2, -0.42)); g.lineTo(...at(0.42, -0.2)); g.lineTo(...at(-0.14, 0.36)); g.lineTo(...at(-0.42, 0.42)); g.lineTo(...at(-0.36, 0.14)); g.closePath(); g.fillStyle = c; g.fill();
+}
 function gMerge(x, yc, s, c) { const a = x + s * 0.25, b = x + s * 0.75; g.beginPath(); g.moveTo(a, yc - s * 0.35); g.lineTo(a, yc + s * 0.35); g.moveTo(a, yc - s * 0.15); g.quadraticCurveTo(a, yc + s * 0.1, b, yc + s * 0.1); g.strokeStyle = c; g.lineWidth = s * 0.13; g.stroke(); dot(b, yc + s * 0.1, s * 0.13, c); }
 function gZ(x, yc, s, c) { mark(() => text("z", x + s / 2, yc, s * 0.95, 700, c, "center")); }
 // Where a session runs: Linux a terminal prompt, Windows an app window, macOS a command-key
@@ -282,6 +288,7 @@ const cloudItem = on => (on ? glyphItem(12, (x, y) => gCloud(x, y, 12, TH.muted)
 // CI badge: a filled circle with a check or cross; running is a ring (its sweep drawn every frame).
 function ciBadge(x, yc, st, r) {
   r = r || 5;
+  if (window.__bwMark) __bwMark("ci-" + st, x, yc - r, r * 2, r * 2);
   if (st === "pass") { dot(x + r, yc, r, TH.ok); gCheck(x + r - r * 0.75, yc, r * 1.5, isLight() ? "#fff" : "#0f2416"); }
   else if (st === "fail") { dot(x + r, yc, r, TH.bad); gCross(x + r - r * 0.75, yc, r * 1.5, isLight() ? "#fff" : "#2a0d08"); }
   else if (st === "running") { ring(x + r, yc, r - 1, TH.faint, 2); DYN.push({ k: "spin", x: x + r, y: yc, r: r - 1 }); }
@@ -333,9 +340,9 @@ function stateChip(x, yc, state, word, o) {
 
 // ---------------------------------------------------------------- markers as chips
 const REVIEW = {
-  conflict: m => ({ s: "conflict", fg: TH.bad, bg: TH.badBg, glyph: (x, y, s) => gBang(x, y, s, TH.bad) }),
-  blocked: m => ({ s: "blocked", fg: TH.bad, bg: TH.badBg }),
-  changes: m => ({ s: "changes requested", fg: TH.bad, bg: TH.badBg }),
+  conflict: m => ({ s: "conflict", fg: TH.bad, bg: TH.badBg, glyph: (x, y, s) => gBang(x, y, s, TH.bad, TH.badBg) }),
+  blocked: m => ({ s: "blocked", fg: TH.bad, bg: TH.badBg, glyph: (x, y, s) => gStop(x, y, s, TH.bad, TH.badBg) }),
+  changes: m => ({ s: "changes requested", fg: TH.bad, bg: TH.badBg, glyph: (x, y, s) => gPencil(x, y, s, TH.bad) }),
   review: m => ({ s: m.text ? "review " + m.text : "review", fg: TH.warn, bg: TH.warnBg, glyph: (x, y, s) => gClock(x, y, s, TH.warn) }),
   approved: m => ({ s: "approved", fg: TH.ok, bg: TH.okBg, glyph: (x, y, s) => gCheck(x, y, s, TH.ok) }),
   draft: m => ({ s: "draft", fg: TH.muted, line: TH.chipLine, dashed: true }),
@@ -347,19 +354,15 @@ function markChip(m) {
     return { s: m.text, fg: TH.text, bg: TH.chip, line: TH.chipLine, dot: isLight() ? c.bg : c.edge, label: true, mark: true };
   }
   const f = REVIEW[m.k];
-  return f ? Object.assign(f(m), { mark: true }) : null;
+  return f ? Object.assign(f(m), { mark: true, kind: m.k }, m.short ? { s: "", pad: 3 } : null) : null; // short (fitBranch): the icon alone
 }
-// Fit the name and its markers into room: state markers first, then the name (at least
-// minName), then labels with what is left. Returns { name, chips }.
-function fitLabel(label, marks, room, minName, size) {
-  const list = (marks || []).map(markChip).filter(Boolean), status = list.filter(c => !c.label), labels = list.filter(c => c.label);
-  const cw = c => chipW(c.s, Object.assign({ size: 9 }, c)) + GAP;
-  const nameW = tw(label, size, 600);
-  let used = 0; const out = [];
-  for (const c of status) { if (used + cw(c) > room - Math.min(nameW, minName) - GAP) break; out.push(c); used += cw(c); }
-  const name = fit(label, Math.max(minName, room - used - GAP), size, 600), nw = tw(name, size, 600);
-  if (out.length === status.length) for (const c of labels) { if (nw + GAP + used + cw(c) > room) break; out.push(c); used += cw(c); }
-  return { name, chips: out };
+// Fit the name and its markers into room, giving way in the order every style shares
+// (BWMarkers.fitBranch): problem markers are always there, as an icon when their words do
+// not fit. locW: the local chip's width. Returns { name, loc (draw the local chip), chips }.
+const markLook = m => Object.assign({ size: 9 }, markChip(m));
+function fitLabel(label, marks, room, minName, size, locW) {
+  const f = BWMarkers.fitBranch(marks, tw(label, size, 600), minName, room, { gap: GAP, w: m => { const c = markLook(m); return chipW(c.s, c); }, chip: locW ? locW + GAP : 0 });
+  return { name: fit(label, f.nameMax, size, 600), loc: f.chip, chips: f.marks.map(markLook) };
 }
 
 // ---------------------------------------------------------------- lanes: cards and titles
@@ -578,28 +581,26 @@ function tagChip(F, tg, fresh) {
 // The branch's label: name, CI, local, markers; then at the tip who is on it.
 function openLabel(i, F, r, b) {
   const P = pointsOf(F, r, b), size = 10.5;
-  if (!(SC.labelEnd && !VERT)) {
-    const A = labelSpot(i, F, P.af, P.cr, P.at, P.side);
-    const ci = ciItem(b.ci, 4.5), loc = localText(b), locItem = loc ? chipItem(loc, { size: 9, fg: TH.local, line: TH.local }) : null;
-    if (VERT) { // columns: the name and CI, and under them the markers, as room allows
-      const name = tItem(fit(b.label, A.room - (ci ? ci.w + GAP : 0), size, 600), size, 600, b.state === "none" ? TH.muted : TH.text);
-      run([name, ci], A.x, A.y, A.align);
-      const f = fitLabel("", b.marks, A.room - (locItem ? locItem.w + GAP : 0), 0, size);
-      run([locItem].concat(f.chips.map(c => chipItem(c.s, Object.assign({ size: 9 }, c)))), A.x, A.y2, A.align);
-      const kx = A.x + (A.align === "right" ? -20 : 20);
-      if (b.ci === "running") key("ciRun", kx, A.y); else if (b.ci) key("ci", kx, A.y);
-      for (const c of f.chips) key(c.label ? "label" : "review", kx, A.y2);
-      if (b.who) sessionTag(i, P, b); else idleNote(i, P, b);
-      return;
-    }
-    const room = A.room - (ci ? ci.w + GAP : 0) - (locItem ? locItem.w + GAP : 0);
-    const f = fitLabel(b.label, b.marks, room, Math.min(60, tw(b.label, size, 600), Math.max(16, room)), size);
-    const items = [tItem(f.name, size, 600, b.state === "none" ? TH.muted : TH.text), ci, locItem].concat(f.chips.map(c => chipItem(c.s, Object.assign({ size: 9 }, c))));
-    run(items, A.x, A.y, A.align);
+  const A = labelSpot(i, F, P.af, P.cr, P.at, P.side);
+  const ci = ciItem(b.ci, 4.5), loc = localText(b), locItem = loc ? chipItem(loc, { size: 9, fg: TH.local, line: TH.local }) : null;
+  if (VERT) { // columns: the name and CI, and under them the markers, as room allows
+    const name = tItem(fit(b.label, A.room - (ci ? ci.w + GAP : 0), size, 600), size, 600, b.state === "none" ? TH.muted : TH.text);
+    run([name, ci], A.x, A.y, A.align);
+    const f = fitLabel("", b.marks, A.room + GAP, 0, size, locItem ? locItem.w : 0);
+    run([f.loc ? locItem : null].concat(f.chips.map(c => chipItem(c.s, c))), A.x, A.y2, A.align);
     const kx = A.x + (A.align === "right" ? -20 : 20);
     if (b.ci === "running") key("ciRun", kx, A.y); else if (b.ci) key("ci", kx, A.y);
-    for (const c of f.chips) key(c.label ? "label" : "review", kx, A.y);
+    for (const c of f.chips) key(c.label ? "label" : "review", kx, A.y2);
+    if (b.who) sessionTag(i, P, b); else idleNote(i, P, b);
+    return;
   }
+  // display.branch_label "end": the name is after the person's, the rest takes its place here.
+  const f = fitLabel(SC.labelEnd ? "" : b.label, b.marks, A.room - (ci ? ci.w + GAP : 0) - (SC.labelEnd ? 0 : GAP), 60, size, locItem ? locItem.w : 0);
+  const items = [tItem(f.name, size, 600, b.state === "none" ? TH.muted : TH.text), ci, f.loc ? locItem : null].concat(f.chips.map(c => chipItem(c.s, c)));
+  run(items, A.x, A.y, A.align);
+  const kx = A.x + (A.align === "right" ? -20 : 20);
+  if (b.ci === "running") key("ciRun", kx, A.y); else if (b.ci) key("ci", kx, A.y);
+  for (const c of f.chips) key(c.label ? "label" : "review", kx, A.y);
   if (b.who) sessionTag(i, P, b);
   else idleNote(i, P, b);
 }
@@ -608,7 +609,8 @@ function mergedLabel(i, F, r, b) {
   const how = b.style === "squash" ? "squashed" : b.style === "rebase" ? "rebased" : "merged";
   let word = tItem(b.mergingNow ? how + " just now" : how, 9, 600, TH.ok);
   if (VERT && A.room - 14 - word.w - GAP < 60) word = A.room - 14 - tw(how, 9, 600) - GAP >= 60 ? tItem(how, 9, 600, TH.ok) : null; // a narrow column: the name first
-  const room = VERT ? A.room - 14 - (word ? word.w + GAP : 0) : 170;
+  // Bands: up to 170 px of name, less where the lane ends first.
+  const room = VERT ? A.room - 14 - (word ? word.w + GAP : 0) : Math.min(170, (FLIP ? A.x : W - A.x) - 12 - 10 - 4 - GAP - word.w);
   run([tItem(fit(b.label, Math.max(20, room), 10, 500), 10, 500, TH.dim), glyphItem(10, (x, y) => gMerge(x, y, 10, TH.ok)), word], A.x, A.y, A.align);
 }
 // Where a session's disc and words go. Bands: the disc on the tip, the name after it, then
@@ -660,10 +662,10 @@ function sessionTag(i, P, b) {
     } };
   }
   key(b.state, T0.x + 40, T0.y2);
-  // display.branch_label "end" (bands): the branch's name after the person's.
-  if (SC.labelEnd && !VERT) line1.push(tItem(b.label, 10, 500, TH.muted));
   // Bands: the state after the name, except on the lowest row and for your turn and asleep (adapter.js tagSlots).
-  if (!T0.two && b.level !== 1 && b.state !== "idle" && b.state !== "asleep") { run(line1.concat([stateItem]), T0.x, T0.y, T0.align); return; }
+  const after = !T0.two && b.level !== 1 && b.state !== "idle" && b.state !== "asleep";
+  if (SC.labelEnd && !VERT) line1.push(tItem(fit(b.label, (FLIP ? T0.x : W - T0.x) - 12 - runW(line1) - GAP - (after ? stateItem.w + GAP : 0), 10, 500), 10, 500, TH.muted));
+  if (after) { run(line1.concat([stateItem]), T0.x, T0.y, T0.align); return; }
   const oneLine = [os, cl, extra, stateItem];
   if (b.anon && T0.two && !(word && os && runW(oneLine) > T0.room)) { run(oneLine, T0.x, T0.dy, T0.align); return; }
   run(line1, T0.x, T0.y, T0.align);
@@ -677,8 +679,9 @@ function idleNote(i, P, b) {
     run([tItem(fit(b.idleText, Math.max(16, room), 9.5, 500), 9.5, 500, TH.dim)], x, p[1], P.side > 0 ? "left" : "right");
     return;
   }
-  const items = [SC.labelEnd ? tItem(b.label, 10.5, 600, TH.muted) : null, b.idleText ? tItem(b.idleText, 9.5, 500, TH.dim) : null];
-  run(items, P.tip[0] + (FLIP ? -9 : 9), P.tip[1], FLIP ? "right" : "left");
+  const note = b.idleText ? tItem(b.idleText, 9.5, 500, TH.dim) : null, x = P.tip[0] + (FLIP ? -9 : 9);
+  const items = [SC.labelEnd ? tItem(fit(b.label, (FLIP ? x : W - x) - 12 - (note ? note.w + GAP : 0), 10.5, 600), 10.5, 600, TH.muted) : null, note];
+  run(items, x, P.tip[1], FLIP ? "right" : "left");
 }
 
 // ---------------------------------------------------------------- header
@@ -1081,7 +1084,10 @@ function setScale(s) {
 // session's words right of the tip. Columns: slots up the column's height, one lane unit
 // per COL_MIN px of width, names beside the lines (adapter opts.side).
 function layoutFor(w, h) {
-  if (!VERT) return { slots: PORT ? Math.floor((w - X0 - 130) / SEG) : 56 + Math.floor((w - WL) / SEG), pageUnits: PAGE_U0 + (h - H0) / LANE_H };
+  if (!VERT) { // tip: px a slot, and the room right of the last slot for a session's words, for the adapter
+    const slots = PORT ? Math.floor((w - X0 - 130) / SEG) : 56 + Math.floor((w - WL) / SEG);
+    return { slots, pageUnits: PAGE_U0 + (h - H0) / LANE_H, tip: { step: SEG, room: w - at(slots) - 10, dx: 0 } };
+  }
   const along = h - HEADER - FOOT0V - TITLE_H - 6 - TIP_ROOM - X0V - 8;
   return {
     slots: Math.max(16, Math.floor(along / SEG) - 1), pageUnits: Math.max(1, w / COL_MIN), pageUnitsMin: 1,
