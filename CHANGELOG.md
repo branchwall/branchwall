@@ -7,6 +7,15 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.4.1 (2026-12-30)
+
+A fix for the TV: problem markers and labels stay in view on short branches and near the screen's edge.
+
+### Fixed
+- TV: a marker that signals a problem or waits for someone (conflict, blocked, changes requested, waiting for review) is no longer left out on a short branch, and no longer comes and goes as its time changes. Where its words do not fit it is drawn as an icon, and the branch name gets shorter instead. Ledger's up and down directions left out most of them.
+- TV, Ledger: with branch names after the tip (`branch_label` "end"), a branch's CI badge and markers are drawn; they were missing.
+- TV: "your turn 17m", "asleep 15m" and branch names no longer run past the edge of the screen when a branch ends near the end of its lane.
+
 ## v0.4.0 (2026-12-30)
 
 One addition for programs that embed the server: a recorder for the wall's state. Nothing changes for a self-hosted server.
