@@ -89,8 +89,16 @@ type Options struct {
 	// It is called for GET /admin/api/me, after Auth.Check, so it may
 	// depend on who is signed in. See SettingsLink. Optional.
 	SettingsLinks func(r *http.Request) []SettingsLink
-	Now           func() time.Time
-	Logger        *slog.Logger
+	// Recorder, when set, is given the state of the wall as it changes,
+	// with the privacy settings applied (see StateRecorder). Optional;
+	// without it nothing is recorded. Not used in state-file mode, where
+	// there are no privacy settings to apply.
+	Recorder StateRecorder
+	// RecordEvery is the shortest time between two calls to Recorder.
+	// Defaults to 10 seconds (also when negative).
+	RecordEvery time.Duration
+	Now         func() time.Time
+	Logger      *slog.Logger
 }
 
 type Server struct {
@@ -119,6 +127,10 @@ type Server struct {
 	encMu  sync.Mutex
 	encs   map[string]*stateEncoder // the same for each view in use, by name
 	builds atomic.Int64             // states built and encoded (tests)
+
+	recorder    StateRecorder // nil: nothing is recorded (record.go)
+	recordEvery time.Duration
+	recordDue   chan struct{} // the recorder's notify; nil without a recorder
 
 	// Lifecycle: Start, Close, Done.
 	lifeMu      sync.Mutex
@@ -319,6 +331,14 @@ func New(o Options) (*Server, error) {
 		privKey:     make([]byte, 32),
 	}
 	rand.Read(s.privKey)
+	if o.Recorder != nil && s.cfg.StateFile == "" {
+		s.recorder, s.recordEvery = o.Recorder, o.RecordEvery
+		if s.recordEvery <= 0 {
+			s.recordEvery = defaultRecordEvery
+		}
+		s.recordDue = make(chan struct{}, 1)
+		s.recordDue <- struct{}{} // the state at the start
+	}
 	{
 		m := allowedMarkers(lim.Markers)
 		s.markers.Store(&m)
@@ -634,10 +654,15 @@ func (s *Server) recentTicker(n int) []protocol.TickerEvent {
 	return out
 }
 
-// changed asks the broadcaster to push a new state. Never blocks.
+// changed asks the broadcaster to push a new state, and the recorder's loop
+// to record one. Never blocks.
 func (s *Server) changed() {
 	select {
 	case s.notify <- struct{}{}:
+	default:
+	}
+	select {
+	case s.recordDue <- struct{}{}: // nil without a recorder: never ready
 	default:
 	}
 }
@@ -672,6 +697,9 @@ func (s *Server) Start(ctx context.Context) {
 		run(s.retentionLoop)
 	}
 	run(s.housekeeping)
+	if s.recorder != nil {
+		run(s.recordLoop)
+	}
 	if s.feed != nil {
 		run(func(ctx context.Context) { s.feed.loop(ctx, s.feedFirst, s.feedEvery) })
 	}
@@ -683,13 +711,13 @@ func (s *Server) Start(ctx context.Context) {
 
 // Close stops the server: it ends the background loops, ends every open
 // state stream (SSE) with the end of its response, refuses new streams
-// (503), and unsubscribes from Options.Source. It then waits for all of
-// that to finish, or for ctx to end (returning ctx.Err(); the stop goes on
-// in the background). Close may be called more than once, and without
-// Start. It does not close the Store, the PackStore or the Source, and it
-// does not stop Handler from serving: stop routing requests to the server
-// first. The agent and admin routes still work after Close but nothing is
-// pushed.
+// (503), unsubscribes from Options.Source and gives Options.Recorder the
+// last state. It then waits for all of that to finish, or for ctx to end
+// (returning ctx.Err(); the stop goes on in the background). Close may be
+// called more than once, and without Start. It does not close the Store,
+// the PackStore or the Source, and it does not stop Handler from serving:
+// stop routing requests to the server first. The agent and admin routes
+// still work after Close but nothing is pushed.
 func (s *Server) Close(ctx context.Context) error {
 	s.lifeMu.Lock()
 	s.closing = true
