@@ -7,6 +7,13 @@ each release's entry becomes its GitHub release notes (see [docs/releasing.md](d
 
 Changes waiting for the next release are in [changelog.d/](changelog.d/), one file per pull request; `make changelog` gathers them here when a release is cut.
 
+## v0.4.0 (2026-12-30)
+
+One addition for programs that embed the server: a recorder for the wall's state. Nothing changes for a self-hosted server.
+
+### Added
+- For programs that embed the server: `Options.Recorder` is given the wall's state as it changes, with the privacy settings applied, so an embedder can record it, for example to show it later ([docs/embedding.md](docs/embedding.md#recording-the-wall)). Without a recorder nothing is recorded, and `branchwall-server` does not set one.
+
 ## v0.3.1 (2026-12-29)
 
 ### Changed
